@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Valheim: Web Edition</title>
+	<style>
+		html, body, #canvas {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #0f151b;
+			font-family: system-ui, -apple-system, sans-serif;
+			color: #f0e6d2;
+		}
+		#canvas { display: block; }
+		#loading-screen {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			background: radial-gradient(circle at center, #1c2833 0%, #0b1015 100%);
+			z-index: 10;
+		}
+		h1 { letter-spacing: 0.14em; color: #f5cc6b; margin-bottom: 12px; }
+		.progress-bar {
+			width: 340px;
+			height: 14px;
+			background: #1c242d;
+			border: 1px solid #4a5562;
+			border-radius: 4px;
+			overflow: hidden;
+		}
+		#progress {
+			width: 0%;
+			height: 100%;
+			background: linear-gradient(90deg, #b86e28, #f5cc6b);
+			transition: width 0.12s linear;
+		}
+		#status-text { margin-top: 10px; font-size: 13px; color: #b5c3d1; }
+	</style>
+	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<link rel="manifest" href="index.manifest.json">
+
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+	<div id="loading-screen">
+		<h1>VALHEIM: WEB EDITION</h1>
+		<div class="progress-bar"><div id="progress"></div></div>
+		<p id="status-text">Forging the Tenth World...</p>
+	</div>
+	<script src="index.js"></script>
+	<script>
+		const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":285396,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+		const engine = new Engine(GODOT_CONFIG);
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (total > 0) {
+					const pct = Math.floor((current / total) * 100);
+					document.getElementById('progress').style.width = pct + '%';
+					document.getElementById('status-text').innerText = `Loading Valheim WebGL 2.0 (${pct}%)`;
+				}
+			}
+		}).then(() => {
+			document.getElementById('loading-screen').style.display = 'none';
+		}).catch((err) => {
+			document.getElementById('status-text').innerText = 'Error: ' + err.message;
+		});
+	</script>
+</body>
+</html>
+
