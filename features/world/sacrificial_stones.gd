@@ -1,0 +1,134 @@
+class_name SacrificialStones
+extends Node3D
+## Central World Origin monument at (0, 0) featuring 8 Boss Trophy Hooks.
+## Hang defeated Boss Trophies to unlock their Forsaken Power; interact again to equip it.
+
+var _hook_visuals: Dictionary = {} # StringName -> MeshInstance3D
+
+
+func _ready() -> void:
+	_build_stone_circle()
+	refresh_hung_trophies()
+
+
+func _build_stone_circle() -> void:
+	# Central carved Nordic rune dais
+	var dais: MeshInstance3D = MeshInstance3D.new()
+	var dm: CylinderMesh = CylinderMesh.new()
+	dm.top_radius = 6.5
+	dm.bottom_radius = 7.2
+	dm.height = 0.45
+	dm.radial_segments = 16
+	dais.mesh = dm
+	dais.position.y = 0.2
+	dais.material_override = PixelMaterialLibrary.get_material(&"sacrificial_dais", Color(0.42, 0.44, 0.48))
+	add_child(dais)
+
+	var order: Array[StringName] = ItemDatabase.boss_order
+	var count: int = maxi(1, order.size())
+	for i: int in range(count):
+		var boss_id: StringName = order[i]
+		var boss: BossData = ItemDatabase.get_boss(boss_id)
+		var angle: float = (float(i) / float(count)) * TAU
+		var radius: float = 9.5
+
+		var hook_body: StaticBody3D = StaticBody3D.new()
+		hook_body.name = "Stone_%s" % String(boss_id)
+		hook_body.position = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		hook_body.look_at_from_position(hook_body.position, Vector3(0.0, 0.0, 0.0), Vector3.UP)
+		hook_body.collision_layer = 1 | 16
+		hook_body.collision_mask = 0
+		hook_body.set_script(_create_stone_hook_script())
+		hook_body.set(&"boss_id", boss_id)
+		hook_body.set(&"parent_circle", self)
+		add_child(hook_body)
+
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var bs: BoxShape3D = BoxShape3D.new()
+		bs.size = Vector3(1.6, 4.4, 0.9)
+		col.shape = bs
+		col.position.y = 2.2
+		hook_body.add_child(col)
+
+		var monolith: MeshInstance3D = MeshInstance3D.new()
+		var mm: BoxMesh = BoxMesh.new()
+		mm.size = Vector3(1.5, 4.3, 0.75)
+		monolith.mesh = mm
+		monolith.position.y = 2.15
+		monolith.material_override = PixelMaterialLibrary.get_material(&"monolith", Color(0.36, 0.38, 0.42), 0.9, boss.accent_color * 0.15)
+		hook_body.add_child(monolith)
+
+		var trophy_mesh: MeshInstance3D = MeshInstance3D.new()
+		var tm: SphereMesh = SphereMesh.new()
+		tm.radius = 0.48
+		tm.height = 0.96
+		trophy_mesh.mesh = tm
+		trophy_mesh.position = Vector3(0.0, 2.3, -0.52)
+		trophy_mesh.material_override = PixelMaterialLibrary.get_material(boss.trophy_item_id, boss.accent_color, 0.4, boss.accent_color * 0.85)
+		trophy_mesh.visible = false
+		hook_body.add_child(trophy_mesh)
+		_hook_visuals[boss_id] = trophy_mesh
+
+
+func refresh_hung_trophies() -> void:
+	for boss_id: StringName in _hook_visuals.keys():
+		var mesh: MeshInstance3D = _hook_visuals[boss_id]
+		if is_instance_valid(mesh):
+			mesh.visible = SaveManager.is_trophy_hung(boss_id)
+
+
+func interact_stone(boss_id: StringName, player: Node) -> void:
+	var boss: BossData = ItemDatabase.get_boss(boss_id)
+	if boss == null:
+		return
+
+	if SaveManager.is_trophy_hung(boss_id):
+		var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
+		if stats != null and stats.has_method(&"equip_forsaken_power"):
+			stats.call(&"equip_forsaken_power", boss_id)
+			ProceduralAudio.play_sfx(&"forsaken_power", -6.0)
+			EventBus.notification_posted.emit("Equipped Forsaken Power: %s (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+		return
+
+	var inv: Node = player.get_node_or_null("InventoryComponent")
+	if inv != null and inv.call(&"has_item", boss.trophy_item_id, 1):
+		inv.call(&"remove_item", boss.trophy_item_id, 1)
+		SaveManager.mark_trophy_hung(boss_id)
+		NetworkManager.broadcast_world_delta(&"hang_trophy", {"boss_id": String(boss_id)})
+		refresh_hung_trophies()
+		var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
+		if stats != null and stats.has_method(&"equip_forsaken_power"):
+			stats.call(&"equip_forsaken_power", boss_id)
+		ProceduralAudio.play_sfx(&"forsaken_power", -4.0)
+		EventBus.notification_posted.emit(
+			"Hung %s Trophy! Unlocked %s — Press [F] to activate." % [boss.display_name, boss.forsaken_power_name],
+			boss.accent_color
+		)
+	else:
+		EventBus.notification_posted.emit(
+			"Defeat %s and bring its Trophy to unlock %s." % [boss.display_name, boss.forsaken_power_name],
+			Color(0.85, 0.80, 0.65)
+		)
+
+
+static func _create_stone_hook_script() -> GDScript:
+	var s: GDScript = GDScript.new()
+	s.source_code = """
+extends StaticBody3D
+var boss_id: StringName = &"eikthyr"
+var parent_circle: Node = null
+
+func get_interact_prompt() -> String:
+	var boss: BossData = ItemDatabase.get_boss(boss_id)
+	if boss == null:
+		return "[E] Sacrificial Stone"
+	if SaveManager.is_trophy_hung(boss_id):
+		return "[E] Equip Power: %s (%s)" % [boss.forsaken_power_name, boss.display_name]
+	return "[E] Hang %s Trophy" % boss.display_name
+
+func interact(player: Node) -> void:
+	if parent_circle != null:
+		parent_circle.call(&"interact_stone", boss_id, player)
+"""
+	s.reload()
+	return s

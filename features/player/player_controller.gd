@@ -1,0 +1,530 @@
+class_name PlayerController
+extends CharacterBody3D
+## Third-Person Viking CharacterController following godot-master composition rules:
+## - Separate Yaw/Pitch camera variables (no gimbal lock)
+## - All movement in _physics_process (zero jitter, no gravity while is_on_floor())
+## - Sprint, Jump, Sneak, Swim, Dodge Roll (Block+Space with i-frames), Exponential Fall Damage > 4m
+## - Sailing Helm takeover, Gravestone death drop, Bed/Origin respawn, and ZDO network sync.
+
+const WALK_SPEED: float = 5.4
+const SPRINT_SPEED: float = 9.0
+const SNEAK_SPEED: float = 3.0
+const SWIM_SPEED: float = 3.4
+const JUMP_VELOCITY: float = 6.8
+const GRAVITY: float = 18.0
+const MOUSE_SENSITIVITY: float = 0.0028
+
+@onready var camera_pivot: Node3D = %CameraPivot
+@onready var spring_arm: SpringArm3D = %SpringArm3D
+@onready var camera: Camera3D = %Camera3D
+@onready var visual_root: Node3D = %VisualRoot
+@onready var health_component: HealthComponent = %HealthComponent
+@onready var survival_stats: SurvivalStatsComponent = %SurvivalStatsComponent
+@onready var skill_component: SkillComponent = %SkillComponent
+@onready var inventory_component: InventoryComponent = %InventoryComponent
+@onready var combat_component: CombatComponent = %CombatComponent
+@onready var interaction_component: InteractionComponent = %InteractionComponent
+
+var yaw: float = 0.0
+var pitch: float = -0.22
+var respawn_position: Vector3 = Vector3(0.0, 7.5, 4.0)
+var ui_blocking_input: bool = false
+var current_ship: Node = null # ShipController when piloting a boat
+var build_system: Node = null
+
+var _dodge_timer: float = 0.0
+var _dodge_direction: Vector3 = Vector3.ZERO
+var _fall_start_y: float = 0.0
+var _was_on_floor: bool = true
+var _env_check_timer: float = 0.0
+var _walk_bob_time: float = 0.0
+var _swing_anim_timer: float = 0.0
+var _right_arm: Node3D
+var _left_shield: Node3D
+
+
+func _ready() -> void:
+	add_to_group(&"players")
+	collision_layer = 4 # Layer 3: Player
+	collision_mask = 1 | 2 | 8 | 64 # Terrain, Building, Enemy, Ship
+
+	survival_stats.initialize(health_component)
+	combat_component.initialize(self, survival_stats, skill_component, inventory_component, health_component)
+
+	inventory_component.equipment_changed.connect(_on_equipment_changed)
+	health_component.died.connect(_on_player_died)
+	health_component.damaged.connect(_on_player_damaged)
+	combat_component.attack_performed.connect(_on_attack_performed)
+
+	_build_viking_mesh()
+
+	# F6-safe fallback if launched in isolation
+	if inventory_component.get_item_count(&"stone_axe") == 0 and SaveManager.player_state.is_empty():
+		inventory_component.grant_starter_kit()
+	_on_equipment_changed()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if ui_blocking_input or health_component.is_dead:
+		return
+
+	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		yaw -= mm.relative.x * MOUSE_SENSITIVITY
+		pitch = clampf(pitch - mm.relative.y * MOUSE_SENSITIVITY, -1.15, 0.75)
+		camera_pivot.rotation = Vector3(pitch, yaw, 0.0)
+		return
+
+	if event.is_action_pressed(&"interact"):
+		if current_ship != null and is_instance_valid(current_ship):
+			dismount_ship()
+		else:
+			interaction_component.try_interact(self)
+		get_viewport().set_input_as_handled()
+		return
+
+	if event.is_action_pressed(&"forsaken_power"):
+		survival_stats.activate_forsaken_power()
+		get_viewport().set_input_as_handled()
+		return
+
+	# Hotbar 1-8
+	for i: int in range(8):
+		var act: StringName = StringName("hotbar_%d" % (i + 1))
+		if event.is_action_pressed(act):
+			var slot: Variant = inventory_component.slots[i]
+			if slot != null:
+				var it: ItemData = ItemDatabase.get_item(slot["id"])
+				if it != null and it.category == ItemData.Category.FOOD:
+					inventory_component.use_slot(i, survival_stats)
+				else:
+					inventory_component.select_hotbar_slot(i)
+			else:
+				inventory_component.select_hotbar_slot(i)
+			get_viewport().set_input_as_handled()
+			return
+
+	# Sailing throttle controls if on a ship
+	if current_ship != null and is_instance_valid(current_ship):
+		if event.is_action_pressed(&"move_forward"):
+			current_ship.call(&"adjust_throttle", 1)
+		elif event.is_action_pressed(&"move_back"):
+			current_ship.call(&"adjust_throttle", -1)
+		return
+
+	# Combat / Building inputs
+	var active_item: ItemData = inventory_component.get_active_hotbar_item()
+	var hammer_active: bool = active_item != null and active_item.is_hammer
+
+	if hammer_active and build_system != null:
+		if event.is_action_pressed(&"attack_primary"):
+			build_system.call(&"try_place_piece", self)
+		elif event.is_action_pressed(&"block_secondary"):
+			build_system.call(&"try_dismantle_piece", self)
+		elif event.is_action_pressed(&"rotate_left"):
+			build_system.call(&"rotate_step", -1)
+		elif event.is_action_pressed(&"rotate_right"):
+			build_system.call(&"rotate_step", 1)
+		elif event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				build_system.call(&"rotate_step", 1)
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				build_system.call(&"rotate_step", -1)
+		return
+
+	if event.is_action_pressed(&"attack_primary"):
+		combat_component.begin_primary_action(camera.global_position, -camera.global_transform.basis.z)
+	elif event.is_action_released(&"attack_primary"):
+		combat_component.release_bow_shot(-camera.global_transform.basis.z, camera.global_position)
+	elif event.is_action_pressed(&"attack_special"):
+		combat_component.perform_secondary_attack(camera.global_position, -camera.global_transform.basis.z)
+	elif event.is_action_pressed(&"block_secondary"):
+		combat_component.set_blocking(true)
+	elif event.is_action_released(&"block_secondary"):
+		combat_component.set_blocking(false)
+
+
+func _physics_process(delta: float) -> void:
+	if health_component.is_dead:
+		return
+
+	if current_ship != null and is_instance_valid(current_ship):
+		_process_sailing_mount(delta)
+		return
+
+	_process_movement(delta)
+	interaction_component.scan(camera, self)
+
+	_env_check_timer += delta
+	if _env_check_timer >= 0.5:
+		_env_check_timer = 0.0
+		_update_environment_status()
+
+	var anim_state: StringName = &"run" if velocity.length() > 1.0 else &"idle"
+	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, anim_state, survival_stats.pvp_enabled)
+
+
+func _process_movement(delta: float) -> void:
+	var input_vec: Vector2 = Vector2.ZERO
+	if not ui_blocking_input:
+		input_vec = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+
+	var cam_basis: Basis = Basis(Vector3.UP, yaw)
+	var move_dir: Vector3 = (cam_basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
+
+	var water_y: float = OceanPlane.sample_wave_height(global_position.x, global_position.z, Time.get_ticks_msec() * 0.001)
+	var is_swimming: bool = global_position.y < water_y - 0.65
+
+	# Dodge Roll: Block + Space
+	if not ui_blocking_input and combat_component.is_blocking and Input.is_action_just_pressed(&"jump") and _dodge_timer <= 0.0 and is_on_floor():
+		if survival_stats.consume_stamina(15.0):
+			_dodge_timer = 0.42
+			_dodge_direction = move_dir if move_dir.length_squared() > 0.01 else -cam_basis.z
+			health_component.grant_iframes(0.38)
+			ProceduralAudio.play_sfx(&"swing", -9.0)
+
+	if _dodge_timer > 0.0:
+		_dodge_timer -= delta
+		velocity.x = _dodge_direction.x * 11.5
+		velocity.z = _dodge_direction.z * 11.5
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		return
+
+	var encumbered: bool = inventory_component.is_encumbered(survival_stats.get_extra_carry_weight())
+	var is_sneaking: bool = not ui_blocking_input and Input.is_action_pressed(&"sneak")
+	var wants_sprint: bool = not ui_blocking_input and Input.is_action_pressed(&"sprint") and move_dir.length_squared() > 0.01 and not is_sneaking and not encumbered
+
+	var target_speed: float = WALK_SPEED * survival_stats.get_move_speed_multiplier()
+	if encumbered:
+		target_speed *= 0.42
+		if move_dir.length_squared() > 0.01:
+			survival_stats.drain_stamina_continuous(10.0, delta)
+	elif is_swimming:
+		target_speed = SWIM_SPEED
+		if move_dir.length_squared() > 0.01:
+			var swim_drain: float = 9.0 * skill_component.get_stamina_cost_multiplier(&"swimming")
+			if survival_stats.drain_stamina_continuous(swim_drain, delta):
+				skill_component.gain_xp(&"swimming", delta * 0.8, survival_stats.is_rested())
+			else:
+				# Drowning damage when out of stamina in water
+				var drown: DamageData = DamageData.create(6.0 * delta, DamageData.DamageType.BLUNT, 0.0, 0.0)
+				health_component.take_damage(drown)
+	elif wants_sprint:
+		var sprint_drain: float = 11.0 * skill_component.get_stamina_cost_multiplier(&"running") * survival_stats.get_sprint_jump_stamina_multiplier()
+		if survival_stats.drain_stamina_continuous(sprint_drain, delta):
+			target_speed = SPRINT_SPEED * skill_component.get_sprint_speed_multiplier() * survival_stats.get_move_speed_multiplier()
+			skill_component.gain_xp(&"running", delta * 0.9, survival_stats.is_rested())
+	elif is_sneaking:
+		target_speed = SNEAK_SPEED
+		if move_dir.length_squared() > 0.01:
+			var sneak_drain: float = 4.0 * skill_component.get_stamina_cost_multiplier(&"sneaking")
+			if survival_stats.drain_stamina_continuous(sneak_drain, delta):
+				skill_component.gain_xp(&"sneaking", delta * 0.7, survival_stats.is_rested())
+
+	if move_dir.length_squared() > 0.01:
+		velocity.x = lerpf(velocity.x, move_dir.x * target_speed, 12.0 * delta)
+		velocity.z = lerpf(velocity.z, move_dir.z * target_speed, 12.0 * delta)
+		var target_yaw: float = atan2(-move_dir.x, -move_dir.z)
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, 12.0 * delta)
+	else:
+		velocity.x = lerpf(velocity.x, 0.0, 14.0 * delta)
+		velocity.z = lerpf(velocity.z, 0.0, 14.0 * delta)
+
+	# Vertical physics (strictly no gravity applied when is_on_floor() per godot-master)
+	if is_swimming:
+		velocity.y = lerpf(velocity.y, (water_y - 0.65 - global_position.y) * 5.0, 8.0 * delta)
+		_was_on_floor = true
+	elif is_on_floor():
+		if not _was_on_floor:
+			_apply_fall_damage(_fall_start_y - global_position.y)
+		_was_on_floor = true
+		velocity.y = 0.0
+		if not ui_blocking_input and Input.is_action_just_pressed(&"jump") and not combat_component.is_blocking:
+			var jump_cost: float = 10.0 * skill_component.get_stamina_cost_multiplier(&"jumping") * survival_stats.get_sprint_jump_stamina_multiplier()
+			if survival_stats.consume_stamina(jump_cost):
+				velocity.y = JUMP_VELOCITY * skill_component.get_jump_height_multiplier()
+				skill_component.gain_xp(&"jumping", 0.9, survival_stats.is_rested())
+				_was_on_floor = false
+				_fall_start_y = global_position.y
+	else:
+		if _was_on_floor:
+			_was_on_floor = false
+			_fall_start_y = global_position.y
+		else:
+			_fall_start_y = maxf(_fall_start_y, global_position.y)
+		velocity.y -= GRAVITY * delta
+
+	move_and_slide()
+	_animate_viking_rig(delta, move_dir.length_squared() > 0.01)
+
+
+func _process_sailing_mount(delta: float) -> void:
+	var steer: float = 0.0
+	if not ui_blocking_input:
+		steer = Input.get_axis(&"move_right", &"move_left")
+	current_ship.call(&"set_rudder_input", steer, survival_stats.is_forsaken_active(&"moder"))
+	var helm_pos: Vector3 = current_ship.call(&"get_helm_world_position")
+	global_position = helm_pos
+	visual_root.rotation.y = (current_ship as Node3D).rotation.y
+	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"sail", survival_stats.pvp_enabled)
+
+
+func mount_ship(ship: Node) -> void:
+	current_ship = ship
+	EventBus.notification_posted.emit("Piloting %s — [W/S] Sail Throttle, [A/D] Rudder, [E] Leave Helm" % String(ship.get(&"display_name")), Color(0.55, 0.88, 1.0))
+
+
+func dismount_ship() -> void:
+	if current_ship != null and is_instance_valid(current_ship):
+		current_ship.call(&"release_helm")
+		global_position += Vector3(0.0, 1.2, 0.0)
+	current_ship = null
+	EventBus.sailing_state_changed.emit(false, "", 0, 0.0, 0.0)
+
+
+func receive_damage(data: DamageData, attacker: Node = null) -> float:
+	var dealt: float = combat_component.process_incoming_attack(data, attacker)
+	if dealt > 0.0:
+		DamagePopup3D.spawn(get_tree().current_scene, global_position, "-%d" % int(round(dealt)), &"normal")
+	return dealt
+
+
+func give_item(item_id: StringName, amount: int) -> bool:
+	return inventory_component.add_item(item_id, amount)
+
+
+func get_nearby_crafting_stations() -> Array[StringName]:
+	var stations: Array[StringName] = []
+	for node: Node in get_tree().get_nodes_in_group(&"crafting_stations"):
+		if node is Node3D and (node as Node3D).global_position.distance_to(global_position) <= 20.0:
+			var st: StringName = node.get(&"provides_station")
+			if st != &"" and not stations.has(st):
+				stations.append(st)
+	return stations
+
+
+func set_respawn_point(pos: Vector3) -> void:
+	respawn_position = pos
+	EventBus.notification_posted.emit("Spawn point set to Bed!", Color(0.65, 0.95, 0.65))
+
+
+func _apply_fall_damage(fall_height: float) -> void:
+	if fall_height <= 4.0:
+		return
+	# Exponential fall damage scaling past 4 meters (CONTEXT.md)
+	var dmg_amt: float = minf(100.0, pow(fall_height - 4.0, 1.75) * 4.5)
+	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.BLUNT, 0.0, 0.0)
+	health_component.take_damage(dmg)
+	DamagePopup3D.spawn(get_tree().current_scene, global_position, "FALL -%d" % int(round(dmg_amt)), &"normal")
+
+
+func _update_environment_status() -> void:
+	var streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
+	var biome: WorldSeedGenerator.Biome = WorldSeedGenerator.Biome.MEADOWS
+	if streamer != null and streamer.has_method(&"get_biome_at"):
+		biome = streamer.call(&"get_biome_at", global_position.x, global_position.z)
+
+	var in_water: bool = global_position.y < WorldSeedGenerator.SEA_LEVEL - 0.1
+	var near_fire: bool = false
+	var comfort_groups: Dictionary = {}
+	var comfort_total: int = 1
+
+	for p: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+		if not (p is Node3D):
+			continue
+		var dist: float = (p as Node3D).global_position.distance_to(global_position)
+		if dist <= 10.0:
+			if p.has_method(&"is_lit_fire") and bool(p.call(&"is_lit_fire")):
+				near_fire = true
+			var c_bonus: int = int(p.get(&"comfort_bonus"))
+			var c_group: StringName = p.get(&"comfort_group")
+			if c_bonus > 0 and c_group != &"":
+				comfort_groups[c_group] = maxi(int(comfort_groups.get(c_group, 0)), c_bonus)
+
+	for v: Variant in comfort_groups.values():
+		comfort_total += int(v)
+
+	# Roof shelter raycast upward
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+		global_position + Vector3(0.0, 1.5, 0.0),
+		global_position + Vector3(0.0, 8.0, 0.0),
+		2 # Layer 2: Building
+	)
+	var sheltered: bool = not space.intersect_ray(ray).is_empty()
+
+	# Check nearby smoke volumes
+	var in_smoke: bool = false
+	for sm: Node in get_tree().get_nodes_in_group(&"smoke_volumes"):
+		if sm is Node3D and (sm as Node3D).global_position.distance_to(global_position + Vector3(0.0, 1.4, 0.0)) < 1.65:
+			in_smoke = true
+			break
+
+	survival_stats.update_environment(
+		biome,
+		in_water,
+		inventory_component.has_frost_resist_gear(),
+		near_fire,
+		sheltered,
+		in_smoke,
+		comfort_total
+	)
+
+
+func _on_equipment_changed() -> void:
+	health_component.armor = inventory_component.get_total_armor()
+	if _left_shield != null:
+		_left_shield.visible = inventory_component.get_equipped_shield_data() != null
+
+
+func _on_player_damaged(final_dmg: float, _data: DamageData, _tag: StringName) -> void:
+	if final_dmg > 0.0:
+		ProceduralAudio.play_sfx(&"hit_flesh", -5.0)
+
+
+func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> void:
+	_swing_anim_timer = 0.28
+
+
+func _on_player_died(_killer: DamageData) -> void:
+	dismount_ship()
+	var death_pos: Vector3 = global_position
+	var no_drain: bool = survival_stats.has_effect(&"no_skill_drain")
+	skill_component.apply_death_penalty(no_drain)
+
+	var dropped: Array[Dictionary] = inventory_component.extract_all_items_for_gravestone()
+	if not dropped.is_empty() and get_tree().current_scene != null:
+		var grave: Gravestone = Gravestone.new()
+		grave.owner_name = NetworkManager.local_player_name
+		grave.stored_items = dropped
+		get_tree().current_scene.add_child(grave)
+		grave.global_position = death_pos
+
+	EventBus.player_died.emit(death_pos)
+	EventBus.notification_posted.emit("YOU DIED — Respawning with 10m No Skill Drain...", Color(0.95, 0.24, 0.22))
+
+	# Respawn cleanly after brief delay
+	var timer: SceneTreeTimer = get_tree().create_timer(2.2)
+	timer.timeout.connect(_respawn_player, CONNECT_ONE_SHOT)
+
+
+func _respawn_player() -> void:
+	global_position = respawn_position
+	velocity = Vector3.ZERO
+	survival_stats.on_player_respawned()
+	EventBus.player_respawned.emit(respawn_position)
+
+
+func _build_viking_mesh() -> void:
+	# Stylized low-poly Norse warrior avatar
+	var torso: MeshInstance3D = MeshInstance3D.new()
+	var tm: BoxMesh = BoxMesh.new()
+	tm.size = Vector3(0.62, 0.85, 0.36)
+	torso.mesh = tm
+	torso.position = Vector3(0.0, 1.05, 0.0)
+	torso.material_override = PixelMaterialLibrary.get_material(&"viking_tunic", Color(0.42, 0.28, 0.18))
+	visual_root.add_child(torso)
+
+	var cape: MeshInstance3D = MeshInstance3D.new()
+	var cm: BoxMesh = BoxMesh.new()
+	cm.size = Vector3(0.68, 0.95, 0.08)
+	cape.mesh = cm
+	cape.position = Vector3(0.0, 0.98, 0.22)
+	cape.material_override = PixelMaterialLibrary.get_material(&"viking_cape", Color(0.55, 0.18, 0.16))
+	visual_root.add_child(cape)
+
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var hm: BoxMesh = BoxMesh.new()
+	hm.size = Vector3(0.38, 0.40, 0.38)
+	head.mesh = hm
+	head.position = Vector3(0.0, 1.68, 0.0)
+	head.material_override = PixelMaterialLibrary.get_material(&"viking_skin", Color(0.86, 0.68, 0.54))
+	visual_root.add_child(head)
+
+	var helm: MeshInstance3D = MeshInstance3D.new()
+	var hlm: SphereMesh = SphereMesh.new()
+	hlm.radius = 0.24
+	hlm.height = 0.28
+	helm.mesh = hlm
+	helm.position = Vector3(0.0, 1.84, 0.0)
+	helm.material_override = PixelMaterialLibrary.get_material(&"viking_helm", Color(0.58, 0.62, 0.68), 0.45)
+	visual_root.add_child(helm)
+
+	_right_arm = Node3D.new()
+	_right_arm.position = Vector3(0.42, 1.32, 0.0)
+	visual_root.add_child(_right_arm)
+
+	var weapon_mesh: MeshInstance3D = MeshInstance3D.new()
+	var wm: BoxMesh = BoxMesh.new()
+	wm.size = Vector3(0.12, 0.95, 0.12)
+	weapon_mesh.mesh = wm
+	weapon_mesh.position = Vector3(0.0, -0.15, -0.35)
+	weapon_mesh.rotation_degrees.x = -65.0
+	weapon_mesh.material_override = PixelMaterialLibrary.get_material(&"viking_weapon", Color(0.76, 0.72, 0.64), 0.4)
+	_right_arm.add_child(weapon_mesh)
+
+	_left_shield = Node3D.new()
+	_left_shield.position = Vector3(-0.44, 1.15, -0.22)
+	visual_root.add_child(_left_shield)
+	var shield_mesh: MeshInstance3D = MeshInstance3D.new()
+	var sm: CylinderMesh = CylinderMesh.new()
+	sm.top_radius = 0.38
+	sm.bottom_radius = 0.38
+	sm.height = 0.08
+	sm.radial_segments = 10
+	shield_mesh.mesh = sm
+	shield_mesh.rotation_degrees.x = 90.0
+	shield_mesh.material_override = PixelMaterialLibrary.get_material(&"wood_shield", Color(0.64, 0.44, 0.24))
+	_left_shield.add_child(shield_mesh)
+
+
+func _animate_viking_rig(delta: float, moving: bool) -> void:
+	if moving:
+		_walk_bob_time += delta * 10.0
+		visual_root.position.y = absf(sin(_walk_bob_time)) * 0.07
+	else:
+		visual_root.position.y = lerpf(visual_root.position.y, 0.0, 10.0 * delta)
+
+	if _right_arm != null:
+		if _swing_anim_timer > 0.0:
+			_swing_anim_timer = maxf(0.0, _swing_anim_timer - delta)
+			_right_arm.rotation_degrees.x = lerpf(65.0, -55.0, _swing_anim_timer / 0.28)
+		else:
+			_right_arm.rotation_degrees.x = lerpf(_right_arm.rotation_degrees.x, 0.0, 12.0 * delta)
+
+	if _left_shield != null:
+		var target_z: float = -0.45 if combat_component.is_blocking else -0.22
+		_left_shield.position.z = lerpf(_left_shield.position.z, target_z, 14.0 * delta)
+
+
+func serialize_player() -> Dictionary:
+	return {
+		"pos": [global_position.x, global_position.y, global_position.z],
+		"respawn": [respawn_position.x, respawn_position.y, respawn_position.z],
+		"stats": survival_stats.serialize(),
+		"skills": skill_component.serialize(),
+		"inventory": inventory_component.serialize(),
+	}
+
+
+func deserialize_player(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	var p: Array = data.get("pos", [])
+	if p.size() == 3:
+		global_position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+	var rp: Array = data.get("respawn", [])
+	if rp.size() == 3:
+		respawn_position = Vector3(float(rp[0]), float(rp[1]), float(rp[2]))
+	if data.has("stats"):
+		survival_stats.deserialize(data["stats"])
+	if data.has("skills"):
+		skill_component.deserialize(data["skills"])
+	if data.has("inventory"):
+		inventory_component.deserialize(data["inventory"])
+	_on_equipment_changed()

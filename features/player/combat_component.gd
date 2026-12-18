@@ -1,0 +1,330 @@
+class_name CombatComponent
+extends Node
+## Valheim tactile action combat:
+## - 3-hit melee combo (3rd hit = 2x damage) & specialized secondary attacks (Middle-click)
+## - Bow charge-to-aim with gravity arc, Crossbow flat bolt, Elemental & Blood Magic staves
+## - Blocking + 0.25-second Parry window (multiplies Block Armor by parry_bonus & staggers attacker)
+## - Consensual PvP enforcement (both attacker and target must have pvp_enabled == true)
+
+const PARRY_WINDOW_SECONDS: float = 0.25
+const COMBO_RESET_SECONDS: float = 1.35
+
+signal attack_performed(combo_step: int, is_secondary: bool, weapon_name: StringName)
+signal parry_succeeded(attacker: Node)
+signal bow_charge_changed(charge_ratio: float, active: bool)
+
+var owner_body: CharacterBody3D
+var stats: SurvivalStatsComponent
+var skills: SkillComponent
+var inventory: InventoryComponent
+var health: HealthComponent
+
+var is_blocking: bool = false
+var _block_started_at: float = -10.0
+var _combo_step: int = 0
+var _combo_timer: float = 0.0
+var _attack_cooldown: float = 0.0
+var _bow_charging: bool = false
+var _bow_charge: float = 0.0
+
+
+func initialize(p_owner: CharacterBody3D, p_stats: SurvivalStatsComponent, p_skills: SkillComponent, p_inv: InventoryComponent, p_health: HealthComponent) -> void:
+	owner_body = p_owner
+	stats = p_stats
+	skills = p_skills
+	inventory = p_inv
+	health = p_health
+
+
+func _physics_process(delta: float) -> void:
+	if _attack_cooldown > 0.0:
+		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	if _combo_timer > 0.0:
+		_combo_timer -= delta
+		if _combo_timer <= 0.0:
+			_combo_step = 0
+
+	if _bow_charging:
+		var draw_speed: float = skills.get_bow_draw_speed_multiplier() if skills != null else 1.0
+		_bow_charge = minf(1.0, _bow_charge + delta * 0.85 * draw_speed)
+		if stats != null and not stats.drain_stamina_continuous(8.0 * skills.get_stamina_cost_multiplier(&"bows"), delta):
+			release_bow_shot(Vector3.FORWARD)
+		bow_charge_changed.emit(_bow_charge, true)
+
+
+func set_blocking(active: bool) -> void:
+	if active and not is_blocking:
+		_block_started_at = Time.get_ticks_msec() * 0.001
+	is_blocking = active
+
+
+func is_in_parry_window() -> bool:
+	if not is_blocking:
+		return false
+	var now: float = Time.get_ticks_msec() * 0.001
+	return (now - _block_started_at) <= PARRY_WINDOW_SECONDS
+
+
+func begin_primary_action(aim_origin: Vector3, aim_dir: Vector3) -> void:
+	if _attack_cooldown > 0.0 or health.is_dead:
+		return
+	var weapon: ItemData = inventory.get_equipped_weapon_data()
+	if weapon != null and weapon.is_hammer:
+		return # Hammer left-click is handled by BuildSystem
+
+	if weapon != null and weapon.category == ItemData.Category.BOW:
+		if not inventory.has_item(&"wood_arrow", 1):
+			EventBus.notification_posted.emit("Out of Wood Arrows!", Color(0.95, 0.45, 0.25))
+			return
+		_bow_charging = true
+		_bow_charge = 0.05
+		bow_charge_changed.emit(_bow_charge, true)
+		return
+
+	if weapon != null and weapon.category == ItemData.Category.CROSSBOW:
+		_fire_crossbow(weapon, aim_origin, aim_dir)
+		return
+
+	if weapon != null and weapon.category in [ItemData.Category.STAFF_ELEMENTAL, ItemData.Category.STAFF_BLOOD]:
+		_cast_staff(weapon, aim_origin, aim_dir)
+		return
+
+	_perform_melee_attack(weapon, aim_origin, aim_dir, false)
+
+
+func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> void:
+	if not _bow_charging:
+		return
+	_bow_charging = false
+	bow_charge_changed.emit(0.0, false)
+
+	var weapon: ItemData = inventory.get_equipped_weapon_data()
+	if weapon == null or weapon.category != ItemData.Category.BOW:
+		return
+	if not inventory.remove_item(&"wood_arrow", 1):
+		return
+
+	var charge_factor: float = clampf(0.35 + _bow_charge * 0.95, 0.35, 1.3)
+	var skill_mult: float = skills.get_damage_multiplier(&"bows")
+	var dmg_amt: float = weapon.damage * charge_factor * skill_mult * stats.get_damage_bonus_multiplier()
+	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, aim_dir, true)
+	dmg.tool_tier = weapon.tier
+
+	var spawn_pos: Vector3 = aim_origin if aim_origin != Vector3.ZERO else owner_body.global_position + Vector3(0.0, 1.5, 0.0) + aim_dir * 0.9
+	var proj: Projectile = Projectile.new()
+	proj.setup(aim_dir.normalized() * lerpf(18.0, 44.0, _bow_charge), 1.0, dmg, owner_body, Color(0.86, 0.72, 0.42))
+	get_tree().current_scene.add_child(proj)
+	proj.global_position = spawn_pos
+
+	skills.gain_xp(&"bows", 1.2, stats.is_rested())
+	ProceduralAudio.play_sfx(&"bow_shoot", -6.0)
+	_attack_cooldown = 0.45
+	attack_performed.emit(1, false, weapon.id)
+
+
+func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:
+	if _attack_cooldown > 0.0 or health.is_dead:
+		return
+	var weapon: ItemData = inventory.get_equipped_weapon_data()
+	if weapon == null or weapon.is_hammer:
+		return
+
+	# Spear secondary: throw spear projectile!
+	if weapon.skill_id == &"spears":
+		var stam_cost: float = weapon.stamina_cost * 1.4 * skills.get_stamina_cost_multiplier(&"spears")
+		if not stats.consume_stamina(stam_cost):
+			return
+		var dmg_amt: float = weapon.damage * 1.65 * skills.get_damage_multiplier(&"spears") * stats.get_damage_bonus_multiplier()
+		var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.2, 5.0, aim_dir, true)
+		var proj: Projectile = Projectile.new()
+		proj.setup(aim_dir.normalized() * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
+		get_tree().current_scene.add_child(proj)
+		proj.global_position = aim_origin + aim_dir * 0.9
+		skills.gain_xp(&"spears", 1.5, stats.is_rested())
+		ProceduralAudio.play_sfx(&"swing", -5.0)
+		_attack_cooldown = 0.75
+		attack_performed.emit(3, true, weapon.id)
+		return
+
+	_perform_melee_attack(weapon, aim_origin, aim_dir, true)
+
+
+func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> void:
+	var stam_cost: float = weapon.stamina_cost * skills.get_stamina_cost_multiplier(&"crossbows")
+	if not stats.consume_stamina(stam_cost):
+		return
+	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"crossbows") * stats.get_damage_bonus_multiplier()
+	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.3, 8.0, aim_dir, true)
+	var proj: Projectile = Projectile.new()
+	proj.setup(aim_dir.normalized() * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
+	get_tree().current_scene.add_child(proj)
+	proj.global_position = aim_origin + aim_dir * 0.9
+	skills.gain_xp(&"crossbows", 1.6, stats.is_rested())
+	ProceduralAudio.play_sfx(&"bow_shoot", -4.0)
+	_attack_cooldown = 1.65 # Fixed reload time
+	attack_performed.emit(1, false, weapon.id)
+
+
+func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> void:
+	var skill_id: StringName = weapon.skill_id
+	var eitr_cost: float = weapon.eitr_cost * skills.get_stamina_cost_multiplier(skill_id)
+	if not stats.consume_eitr(eitr_cost):
+		EventBus.notification_posted.emit("Not enough Eitr! Eat Mistlands Eitr food (e.g. Seeker Aspic).", Color(0.75, 0.35, 0.95))
+		return
+
+	if weapon.category == ItemData.Category.STAFF_BLOOD:
+		# Blood Magic Protective Bubble
+		var shield_amt: float = 200.0 * skills.get_damage_multiplier(&"blood_magic")
+		health.blood_shield_hp = shield_amt
+		skills.gain_xp(&"blood_magic", 2.0, stats.is_rested())
+		ProceduralAudio.play_sfx(&"magic_cast", -5.0)
+		EventBus.notification_posted.emit("Blood Bubble active (+%d Shield HP)!" % int(shield_amt), Color(0.92, 0.25, 0.45))
+		_attack_cooldown = 1.1
+		attack_performed.emit(1, false, weapon.id)
+		return
+
+	var is_fire: bool = (weapon.damage_type & DamageData.DamageType.FIRE) != 0
+	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"elemental_magic") * stats.get_damage_bonus_multiplier()
+	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.8, 5.5, aim_dir, true)
+	var proj: Projectile = Projectile.new()
+	proj.setup(
+		aim_dir.normalized() * (28.0 if is_fire else 36.0),
+		0.45 if is_fire else 0.1,
+		dmg,
+		owner_body,
+		Color(1.0, 0.40, 0.14) if is_fire else Color(0.45, 0.88, 1.0),
+		3.8 if is_fire else 0.0
+	)
+	get_tree().current_scene.add_child(proj)
+	proj.global_position = aim_origin + aim_dir * 0.9
+	skills.gain_xp(&"elemental_magic", 1.5, stats.is_rested())
+	ProceduralAudio.play_sfx(&"magic_cast", -6.0)
+	_attack_cooldown = 0.9 / maxf(0.4, weapon.attack_speed)
+	attack_performed.emit(1, false, weapon.id)
+
+
+func _perform_melee_attack(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3, is_secondary: bool) -> void:
+	var skill_id: StringName = weapon.skill_id if weapon != null else &"unarmed"
+	var base_stam: float = weapon.stamina_cost if weapon != null else 5.0
+	var base_dmg: float = weapon.damage if weapon != null else 8.0
+	var dmg_type: int = weapon.damage_type if weapon != null else DamageData.DamageType.BLUNT
+	var reach: float = weapon.attack_range if weapon != null else 2.2
+	var speed: float = weapon.attack_speed if weapon != null else 1.2
+
+	var stam_mult: float = 1.6 if is_secondary else 1.0
+	var stam_cost: float = base_stam * stam_mult * skills.get_stamina_cost_multiplier(skill_id)
+	if not stats.consume_stamina(stam_cost):
+		return
+
+	if is_secondary:
+		_combo_step = 0
+	else:
+		_combo_step = (_combo_step % 3) + 1
+		_combo_timer = COMBO_RESET_SECONDS
+
+	# 3rd hit of primary combo deals 2x damage; secondary deals 2.2x cleave/thrust
+	var combo_mult: float = 2.2 if is_secondary else (2.0 if _combo_step == 3 else 1.0)
+	var skill_mult: float = skills.get_damage_multiplier(skill_id)
+	var final_dmg: float = base_dmg * combo_mult * skill_mult * stats.get_damage_bonus_multiplier()
+
+	var is_chop: bool = weapon != null and weapon.is_chop_tool
+	var is_pick: bool = weapon != null and weapon.is_pickaxe_tool
+	if is_chop and stats.is_forsaken_active(&"the_elder"):
+		final_dmg *= 1.60
+	if is_pick and stats.is_forsaken_active(&"the_queen"):
+		final_dmg *= 1.50
+
+	var dmg_data: DamageData = DamageData.create(final_dmg, dmg_type, final_dmg * (1.4 if is_secondary else 0.9), 4.5 if is_secondary else 2.6, aim_dir, true)
+	dmg_data.is_chop = is_chop
+	dmg_data.is_pickaxe = is_pick
+	dmg_data.tool_tier = weapon.tier if weapon != null else 0
+	dmg_data.source_name = weapon.id if weapon != null else &"unarmed"
+
+	# Nodeless PhysicsDirectSpaceState3D.intersect_shape sweep (godot-master combat pattern)
+	var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state
+	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
+	var sphere: SphereShape3D = SphereShape3D.new()
+	sphere.radius = 1.35 if (weapon != null and weapon.category == ItemData.Category.WEAPON_2H) or is_secondary else 0.95
+	query.shape = sphere
+	var hit_center: Vector3 = aim_origin + aim_dir.normalized() * (reach * 0.65)
+	query.transform = Transform3D(Basis.IDENTITY, hit_center)
+	query.collision_mask = 1 | 2 | 4 | 8 | 16 # Terrain/Trees, Building, Player, Enemy, Interactables
+	query.exclude = [owner_body.get_rid()]
+
+	var results: Array[Dictionary] = space.intersect_shape(query, 16)
+	var hit_nodes: Dictionary = {}
+	var hit_any_enemy: bool = false
+	var hit_any_resource: bool = false
+
+	for res: Dictionary in results:
+		var col: Object = res.get("collider")
+		if col == null or hit_nodes.has(col.get_instance_id()):
+			continue
+		hit_nodes[col.get_instance_id()] = true
+
+		# Consensual PvP gate
+		if col.is_in_group(&"players") and col != owner_body:
+			if not stats.pvp_enabled:
+				continue
+			var target_stats: Node = (col as Node).get_node_or_null("SurvivalStatsComponent")
+			if target_stats == null or not bool(target_stats.get(&"pvp_enabled")):
+				continue
+
+		if col.has_method(&"receive_damage"):
+			col.call(&"receive_damage", dmg_data, owner_body)
+			hit_any_enemy = true
+		elif col.has_method(&"take_damage"):
+			var dealt: float = float(col.call(&"take_damage", dmg_data))
+			if dealt > 0.0:
+				hit_any_resource = true
+
+	if hit_any_enemy:
+		skills.gain_xp(skill_id, 1.5, stats.is_rested())
+		ProceduralAudio.play_sfx(&"hit_flesh", -6.0)
+	elif hit_any_resource:
+		if is_chop:
+			skills.gain_xp(&"wood_cutting", 1.4, stats.is_rested())
+		elif is_pick:
+			skills.gain_xp(&"pickaxes", 1.4, stats.is_rested())
+	else:
+		ProceduralAudio.play_sfx(&"swing", -10.0)
+
+	_attack_cooldown = (0.58 if is_secondary else 0.42) / maxf(0.4, speed)
+	attack_performed.emit(_combo_step, is_secondary, dmg_data.source_name)
+
+
+func process_incoming_attack(data: DamageData, attacker: Node) -> float:
+	if health == null or health.is_dead:
+		return 0.0
+
+	if is_blocking:
+		var shield: ItemData = inventory.get_equipped_shield_data()
+		var weapon: ItemData = inventory.get_equipped_weapon_data()
+		var base_block: float = shield.block_armor if shield != null else (weapon.damage * 0.45 if weapon != null else 8.0)
+		var parry_mult: float = shield.parry_bonus if shield != null else 1.5
+		var block_armor: float = base_block * skills.get_block_armor_multiplier()
+
+		if is_in_parry_window():
+			var parry_power: float = block_armor * parry_mult
+			if data.amount <= parry_power:
+				# Perfect Parry! Zero damage, stagger attacker for 1.5s -> 2x crit!
+				stats.consume_stamina(8.0)
+				skills.gain_xp(&"blocking", 2.5, stats.is_rested())
+				ProceduralAudio.play_sfx(&"parry_clang", -4.0, 0.03)
+				DamagePopup3D.spawn(get_tree().current_scene, owner_body.global_position, "PARRY!", &"parry")
+				if attacker != null and attacker.has_method(&"on_parried"):
+					attacker.call(&"on_parried", 1.5)
+				parry_succeeded.emit(attacker)
+				return 0.0
+
+		# Standard Block
+		var blocked_excess: float = maxf(0.0, data.amount - block_armor)
+		stats.consume_stamina(12.0)
+		skills.gain_xp(&"blocking", 1.2, stats.is_rested())
+		ProceduralAudio.play_sfx(&"block_thud", -6.0)
+		if blocked_excess <= 0.01:
+			return 0.0
+		var reduced: DamageData = DamageData.create(blocked_excess, data.damage_type, blocked_excess * 1.4, data.knockback_force * 0.5, data.knockback_direction)
+		return health.take_damage(reduced, stats.get_forsaken_resist_flags())
+
+	return health.take_damage(data, stats.get_forsaken_resist_flags())

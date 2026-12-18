@@ -1,0 +1,7 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+.agents/
+.agents/skills/godot-master/SKILL.md
+.agents/skills/godot-master/references/2d-animation-cutout-and-skeletal.md
+.agents/skills/godot-master/

@@ -1,0 +1,66 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://features/player/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://features/combat/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://features/player/survival_stats_component.gd" id="3_stats"]
+[ext_resource type="Script" path="res://features/player/skill_component.gd" id="4_skills"]
+[ext_resource type="Script" path="res://features/player/inventory_component.gd" id="5_inv"]
+[ext_resource type="Script" path="res://features/player/combat_component.gd" id="6_combat"]
+[ext_resource type="Script" path="res://features/player/interaction_component.gd" id="7_interact"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.42
+height = 1.85
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 75
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="CameraPivot" type="Node3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+unique_name_in_owner = true
+collision_mask = 3
+spring_length = 4.6
+margin = 0.25
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+unique_name_in_owner = true
+near = 0.1
+far = 420.0
+
+[node name="HealthComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_health")
+max_hp = 25.0
+stagger_threshold = 30.0
+
+[node name="SurvivalStatsComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_stats")
+
+[node name="SkillComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("4_skills")
+
+[node name="InventoryComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("5_inv")
+
+[node name="CombatComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("6_combat")
+
+[node name="InteractionComponent" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("7_interact")

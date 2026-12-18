@@ -1,0 +1,346 @@
+class_name EnemyBase
+extends CharacterBody3D
+## Modular Valheim enemy with FSM (IDLE, PATROL, CHASE, ATTACK, STAGGERED, DEAD),
+## starred night variants (0-2 stars), damage-type weaknesses/resistances,
+## parry stagger handling, floating HP bar, and loot drops.
+
+enum AIState {
+	IDLE,
+	PATROL,
+	CHASE,
+	ATTACK,
+	STAGGERED,
+	DEAD,
+}
+
+var archetype_id: StringName = &"greyling"
+var display_name: String = "Greyling"
+var star_level: int = 0 # 0, 1, or 2 stars (night spawns)
+var move_speed: float = 4.2
+var detect_range: float = 16.0
+var attack_range: float = 2.3
+var attack_damage: float = 9.0
+var attack_damage_type: int = DamageData.DamageType.BLUNT
+var attack_cooldown: float = 1.6
+var body_scale: float = 1.0
+var body_color: Color = Color(0.32, 0.36, 0.28)
+var is_passive: bool = false
+var loot_table: Array[Dictionary] = [] # [{"id": StringName, "min": int, "max": int, "chance": float}]
+
+var health: HealthComponent
+var state: AIState = AIState.IDLE
+var target_player: Node3D = null
+
+var _state_timer: float = 0.0
+var _attack_timer: float = 0.0
+var _patrol_target: Vector3 = Vector3.ZERO
+var _home_pos: Vector3 = Vector3.ZERO
+var _hp_label: Label3D
+var _visual_root: Node3D
+
+
+func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
+	archetype_id = arch_id
+	star_level = clampi(p_stars, 0, 2)
+	var star_hp_mult: float = 1.0 + float(star_level)
+	var star_dmg_mult: float = 1.0 + float(star_level) * 0.5
+
+	var cfg: Dictionary = _get_archetype_config(arch_id)
+	display_name = String(cfg["name"])
+	if star_level > 0:
+		display_name += " " + "★".repeat(star_level)
+	move_speed = float(cfg["speed"])
+	detect_range = float(cfg["detect"])
+	attack_range = float(cfg["range"])
+	attack_damage = float(cfg["damage"]) * star_dmg_mult
+	attack_damage_type = int(cfg["dtype"])
+	body_scale = float(cfg["scale"]) * (1.0 + float(star_level) * 0.14)
+	body_color = cfg["color"]
+	is_passive = bool(cfg.get("passive", false))
+	loot_table = cfg["loot"]
+
+	health = HealthComponent.new()
+	health.name = "HealthComponent"
+	health.max_hp = float(cfg["hp"]) * star_hp_mult
+	health.hp = health.max_hp
+	health.stagger_threshold = health.max_hp * 0.35
+	health.weak_types = int(cfg.get("weak", 0))
+	health.resist_types = int(cfg.get("resist", 0))
+	add_child(health)
+	health.died.connect(_on_died)
+	health.health_changed.connect(_on_health_changed)
+	health.staggered.connect(_on_staggered)
+
+
+func _ready() -> void:
+	add_to_group(&"enemies")
+	collision_layer = 8 # Layer 4: Enemy
+	collision_mask = 1 | 2 | 4 | 8 # Terrain, Building, Player, Enemy
+
+	if health == null:
+		configure_archetype(archetype_id, star_level)
+
+	_home_pos = global_position
+	_patrol_target = _home_pos
+	_build_body_and_mesh()
+
+
+func _physics_process(delta: float) -> void:
+	if state == AIState.DEAD:
+		return
+
+	if _attack_timer > 0.0:
+		_attack_timer -= delta
+
+	if health.is_staggered():
+		state = AIState.STAGGERED
+		velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = lerpf(velocity.z, 0.0, 8.0 * delta)
+		_apply_vertical_and_slide(delta)
+		return
+	elif state == AIState.STAGGERED:
+		state = AIState.CHASE if target_player != null else AIState.IDLE
+
+	_update_target()
+	_tick_ai(delta)
+	_apply_vertical_and_slide(delta)
+
+
+func receive_damage(data: DamageData, attacker: Node = null) -> float:
+	if state == AIState.DEAD:
+		return 0.0
+	var dealt: float = health.take_damage(data)
+	var tag: StringName = &"normal"
+	if health.is_staggered() or data.is_crit:
+		tag = &"crit"
+	elif (data.damage_type & health.weak_types) != 0:
+		tag = &"weak"
+	elif (data.damage_type & health.resist_types) != 0:
+		tag = &"resist"
+	if dealt > 0.0:
+		DamagePopup3D.spawn(get_tree().current_scene, global_position, "%d" % int(round(dealt)), tag)
+		velocity += data.knockback_direction * data.knockback_force
+		if attacker is Node3D:
+			target_player = attacker as Node3D
+			if not is_passive:
+				state = AIState.CHASE
+	return dealt
+
+
+func on_parried(stagger_duration: float) -> void:
+	health.apply_stagger(stagger_duration)
+	state = AIState.STAGGERED
+	DamagePopup3D.spawn(get_tree().current_scene, global_position, "STAGGERED!", &"parry")
+
+
+func _update_target() -> void:
+	if target_player != null and is_instance_valid(target_player):
+		var th: Node = target_player.get_node_or_null("HealthComponent")
+		if th != null and bool(th.get(&"is_dead")):
+			target_player = null
+		elif target_player.global_position.distance_to(global_position) > detect_range * 1.9:
+			target_player = null
+
+	if target_player == null:
+		for p: Node in get_tree().get_nodes_in_group(&"players"):
+			if not (p is Node3D):
+				continue
+			var d: float = (p as Node3D).global_position.distance_to(global_position)
+			if d <= detect_range:
+				target_player = p as Node3D
+				break
+
+
+func _tick_ai(delta: float) -> void:
+	match state:
+		AIState.IDLE:
+			_state_timer -= delta
+			velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
+			velocity.z = lerpf(velocity.z, 0.0, 8.0 * delta)
+			if target_player != null:
+				state = AIState.CHASE
+			elif _state_timer <= 0.0:
+				var ang: float = randf() * TAU
+				var dist: float = randf_range(4.0, 12.0)
+				_patrol_target = _home_pos + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+				state = AIState.PATROL
+				_state_timer = randf_range(3.0, 6.0)
+
+		AIState.PATROL:
+			_state_timer -= delta
+			if target_player != null:
+				state = AIState.CHASE
+				return
+			var to_patrol: Vector3 = _patrol_target - global_position
+			to_patrol.y = 0.0
+			if to_patrol.length() < 1.2 or _state_timer <= 0.0:
+				state = AIState.IDLE
+				_state_timer = randf_range(1.5, 4.0)
+			else:
+				_steer_toward(to_patrol.normalized(), move_speed * 0.55, delta)
+
+		AIState.CHASE:
+			if target_player == null:
+				state = AIState.IDLE
+				return
+			var to_target: Vector3 = target_player.global_position - global_position
+			var horiz_dist: float = Vector2(to_target.x, to_target.z).length()
+			if is_passive:
+				# Deer flee from the player
+				_steer_toward((-to_target).normalized(), move_speed * 1.25, delta)
+				return
+			if horiz_dist <= attack_range:
+				state = AIState.ATTACK
+			else:
+				_steer_toward(to_target.normalized(), move_speed, delta)
+
+		AIState.ATTACK:
+			if target_player == null:
+				state = AIState.IDLE
+				return
+			var to_target: Vector3 = target_player.global_position - global_position
+			var horiz_dist: float = Vector2(to_target.x, to_target.z).length()
+			velocity.x = lerpf(velocity.x, 0.0, 10.0 * delta)
+			velocity.z = lerpf(velocity.z, 0.0, 10.0 * delta)
+			if horiz_dist > attack_range * 1.35:
+				state = AIState.CHASE
+				return
+			if _attack_timer <= 0.0:
+				_execute_attack(target_player)
+				_attack_timer = attack_cooldown
+
+
+func _execute_attack(target: Node3D) -> void:
+	var dir: Vector3 = (target.global_position - global_position).normalized()
+	var dmg: DamageData = DamageData.create(attack_damage, attack_damage_type, attack_damage * 0.8, 4.0, dir, false)
+	dmg.source_name = archetype_id
+	if target.has_method(&"receive_damage"):
+		target.call(&"receive_damage", dmg, self)
+	if _visual_root != null:
+		var tw: Tween = create_tween()
+		tw.tween_property(_visual_root, "position:z", -0.35, 0.09)
+		tw.tween_property(_visual_root, "position:z", 0.0, 0.14)
+
+
+func _steer_toward(dir: Vector3, speed: float, delta: float) -> void:
+	var flat: Vector3 = Vector3(dir.x, 0.0, dir.z).normalized()
+	velocity.x = lerpf(velocity.x, flat.x * speed, 8.0 * delta)
+	velocity.z = lerpf(velocity.z, flat.z * speed, 8.0 * delta)
+	if flat.length_squared() > 0.01:
+		rotation.y = lerp_angle(rotation.y, atan2(-flat.x, -flat.z), 9.0 * delta)
+
+
+func _apply_vertical_and_slide(delta: float) -> void:
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= 18.0 * delta
+	move_and_slide()
+
+
+func _on_health_changed(cur_hp: float, m_hp: float) -> void:
+	if _hp_label != null:
+		_hp_label.text = "%s\n%d / %d" % [display_name, int(ceil(cur_hp)), int(m_hp)]
+		_hp_label.visible = cur_hp < m_hp
+
+
+func _on_staggered(_dur: float) -> void:
+	if _hp_label != null:
+		_hp_label.modulate = Color(1.0, 0.78, 0.25)
+
+
+func _on_died(_killer: DamageData) -> void:
+	state = AIState.DEAD
+	var col: Node = get_node_or_null("CollisionShape3D")
+	if col is CollisionShape3D:
+		(col as CollisionShape3D).set_deferred(&"disabled", true)
+	_drop_loot()
+	queue_free()
+
+
+func _drop_loot() -> void:
+	var parent_node: Node = get_tree().current_scene
+	if parent_node == null:
+		return
+	var star_mult: int = 1 + star_level
+	for entry: Dictionary in loot_table:
+		if randf() <= float(entry.get("chance", 1.0)):
+			var amt: int = randi_range(int(entry.get("min", 1)), int(entry.get("max", 1))) * star_mult
+			var pickup: LootPickup = LootPickup.new()
+			pickup.item_id = StringName(entry["id"])
+			pickup.amount = amt
+			parent_node.add_child(pickup)
+			pickup.global_position = global_position + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
+
+
+func _build_body_and_mesh() -> void:
+	var col: CollisionShape3D = CollisionShape3D.new()
+	col.name = "CollisionShape3D"
+	var cap: CapsuleShape3D = CapsuleShape3D.new()
+	cap.radius = 0.45 * body_scale
+	cap.height = 1.65 * body_scale
+	col.shape = cap
+	col.position.y = cap.height * 0.5
+	add_child(col)
+
+	_visual_root = Node3D.new()
+	_visual_root.name = "VisualRoot"
+	add_child(_visual_root)
+
+	var body_mesh: MeshInstance3D = MeshInstance3D.new()
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.75, 1.25, 0.55) * body_scale
+	body_mesh.mesh = bm
+	body_mesh.position.y = 0.8 * body_scale
+	body_mesh.material_override = PixelMaterialLibrary.get_material(archetype_id, body_color)
+	_visual_root.add_child(body_mesh)
+
+	var eye: MeshInstance3D = MeshInstance3D.new()
+	var em: BoxMesh = BoxMesh.new()
+	em.size = Vector3(0.45, 0.14, 0.12) * body_scale
+	eye.mesh = em
+	eye.position = Vector3(0.0, 1.22 * body_scale, -0.28 * body_scale)
+	var eye_col: Color = Color(0.3, 0.95, 0.35) if not is_passive else Color(0.95, 0.85, 0.65)
+	eye.material_override = PixelMaterialLibrary.get_material(&"enemy_eye", eye_col, 0.2, eye_col * 1.4)
+	_visual_root.add_child(eye)
+
+	_hp_label = Label3D.new()
+	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hp_label.position = Vector3(0.0, 1.95 * body_scale + 0.4, 0.0)
+	_hp_label.font_size = 26
+	_hp_label.visible = false
+	add_child(_hp_label)
+
+
+static func _get_archetype_config(arch_id: StringName) -> Dictionary:
+	match arch_id:
+		&"greyling":
+			return {"name": "Greyling", "hp": 25.0, "damage": 6.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.2, "detect": 14.0, "range": 2.1, "scale": 0.95, "color": Color(0.32, 0.40, 0.26), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"wood", "min": 1, "max": 2, "chance": 0.9}, {"id": &"resin", "min": 1, "max": 2, "chance": 0.8}]}
+		&"boar":
+			return {"name": "Boar", "hp": 20.0, "damage": 8.0, "dtype": DamageData.DamageType.BLUNT, "speed": 5.0, "detect": 12.0, "range": 2.0, "scale": 0.78, "color": Color(0.48, 0.32, 0.22), "loot": [{"id": &"leather_scraps", "min": 1, "max": 2, "chance": 1.0}, {"id": &"cooked_boar_meat", "min": 1, "max": 1, "chance": 0.75}]}
+		&"deer":
+			return {"name": "Stag", "hp": 18.0, "damage": 0.0, "dtype": DamageData.DamageType.BLUNT, "speed": 6.8, "detect": 15.0, "range": 1.0, "scale": 1.0, "color": Color(0.66, 0.48, 0.30), "passive": true, "loot": [{"id": &"deer_hide", "min": 2, "max": 3, "chance": 1.0}, {"id": &"cooked_deer_meat", "min": 1, "max": 2, "chance": 0.9}, {"id": &"deer_trophy", "min": 1, "max": 1, "chance": 0.65}]}
+		&"greydwarf":
+			return {"name": "Greydwarf", "hp": 50.0, "damage": 14.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.8, "detect": 16.0, "range": 2.3, "scale": 1.05, "color": Color(0.22, 0.34, 0.24), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"wood", "min": 2, "max": 3, "chance": 1.0}, {"id": &"stone", "min": 1, "max": 2, "chance": 0.8}, {"id": &"ancient_seed", "min": 1, "max": 1, "chance": 0.35}]}
+		&"skeleton":
+			return {"name": "Skeleton", "hp": 45.0, "damage": 18.0, "dtype": DamageData.DamageType.SLASH, "speed": 4.4, "detect": 16.0, "range": 2.3, "scale": 1.0, "color": Color(0.84, 0.82, 0.74), "weak": DamageData.DamageType.BLUNT | DamageData.DamageType.FIRE, "resist": DamageData.DamageType.PIERCE, "loot": [{"id": &"withered_bone", "min": 1, "max": 2, "chance": 0.75}]}
+		&"troll":
+			return {"name": "Forest Troll", "hp": 320.0, "damage": 42.0, "dtype": DamageData.DamageType.BLUNT, "speed": 5.2, "detect": 22.0, "range": 3.8, "scale": 2.2, "color": Color(0.24, 0.46, 0.62), "weak": DamageData.DamageType.PIERCE, "resist": DamageData.DamageType.BLUNT, "loot": [{"id": &"leather_scraps", "min": 5, "max": 8, "chance": 1.0}, {"id": &"ancient_seed", "min": 1, "max": 2, "chance": 0.6}]}
+		&"draugr":
+			return {"name": "Draugr", "hp": 110.0, "damage": 32.0, "dtype": DamageData.DamageType.SLASH, "speed": 4.8, "detect": 18.0, "range": 2.5, "scale": 1.12, "color": Color(0.26, 0.42, 0.32), "resist": DamageData.DamageType.POISON, "loot": [{"id": &"withered_bone", "min": 2, "max": 3, "chance": 0.85}, {"id": &"sausages", "min": 1, "max": 1, "chance": 0.45}]}
+		&"blob":
+			return {"name": "Swamp Blob", "hp": 75.0, "damage": 24.0, "dtype": DamageData.DamageType.POISON, "speed": 3.5, "detect": 14.0, "range": 2.4, "scale": 1.05, "color": Color(0.42, 0.76, 0.24), "weak": DamageData.DamageType.BLUNT, "resist": DamageData.DamageType.SLASH | DamageData.DamageType.PIERCE, "loot": [{"id": &"iron_scrap", "min": 1, "max": 2, "chance": 0.55}]}
+		&"wolf":
+			return {"name": "Mountain Wolf", "hp": 120.0, "damage": 46.0, "dtype": DamageData.DamageType.SLASH, "speed": 7.0, "detect": 20.0, "range": 2.3, "scale": 0.95, "color": Color(0.74, 0.76, 0.80), "loot": [{"id": &"wolf_pelt", "min": 2, "max": 3, "chance": 1.0}]}
+		&"fuling":
+			return {"name": "Fuling", "hp": 185.0, "damage": 62.0, "dtype": DamageData.DamageType.SLASH, "speed": 6.2, "detect": 20.0, "range": 2.4, "scale": 0.9, "color": Color(0.48, 0.72, 0.28), "loot": [{"id": &"black_metal", "min": 1, "max": 2, "chance": 1.0}, {"id": &"fuling_totem", "min": 1, "max": 1, "chance": 0.35}]}
+		&"seeker":
+			return {"name": "Seeker", "hp": 260.0, "damage": 78.0, "dtype": DamageData.DamageType.PIERCE, "speed": 6.6, "detect": 22.0, "range": 2.6, "scale": 1.25, "color": Color(0.36, 0.24, 0.52), "resist": DamageData.DamageType.BLUNT | DamageData.DamageType.SLASH | DamageData.DamageType.PIERCE, "weak": DamageData.DamageType.FIRE | DamageData.DamageType.FROST, "loot": [{"id": &"refined_eitr", "min": 1, "max": 2, "chance": 0.65}, {"id": &"sealbreaker", "min": 1, "max": 1, "chance": 0.15}]}
+		&"charred":
+			return {"name": "Charred Warrior", "hp": 340.0, "damage": 94.0, "dtype": DamageData.DamageType.FIRE, "speed": 5.8, "detect": 22.0, "range": 2.8, "scale": 1.2, "color": Color(0.28, 0.18, 0.16), "resist": DamageData.DamageType.FIRE, "weak": DamageData.DamageType.SPIRIT, "loot": [{"id": &"flametal", "min": 1, "max": 2, "chance": 0.6}, {"id": &"faders_bell", "min": 1, "max": 1, "chance": 0.25}]}
+		&"frost_giant":
+			return {"name": "Frost Giant", "hp": 460.0, "damage": 110.0, "dtype": DamageData.DamageType.FROST, "speed": 5.2, "detect": 24.0, "range": 3.5, "scale": 2.4, "color": Color(0.56, 0.84, 0.96), "resist": DamageData.DamageType.FROST, "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"frost_alloy", "min": 2, "max": 3, "chance": 0.75}, {"id": &"jotunn_heart", "min": 1, "max": 1, "chance": 0.30}]}
+		&"sea_serpent":
+			return {"name": "Sea Serpent", "hp": 360.0, "damage": 55.0, "dtype": DamageData.DamageType.PIERCE, "speed": 6.4, "detect": 28.0, "range": 3.6, "scale": 2.0, "color": Color(0.14, 0.56, 0.54), "weak": DamageData.DamageType.FROST, "loot": [{"id": &"chitin", "min": 3, "max": 5, "chance": 1.0}]}
+		_:
+			return {"name": "Greyling", "hp": 25.0, "damage": 6.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.2, "detect": 14.0, "range": 2.1, "scale": 0.95, "color": Color(0.32, 0.40, 0.26), "loot": [{"id": &"wood", "min": 1, "max": 2, "chance": 1.0}]}

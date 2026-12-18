@@ -1,0 +1,421 @@
+class_name SurvivalStatsComponent
+extends Node
+## Owns player survival state: Health (base 25), Stamina (base 50), Eitr (base 0),
+## 3-Slot Food System (no duplicates, decays below 50%), Comfort & Rested Buff,
+## Environmental Status Effects (Wet, Cold, Freezing, Poison, Smoke, No Skill Drain),
+## PvP toggle, and Forsaken Power activation (F: 5m buff / 20m cooldown).
+
+const BASE_HEALTH: float = 25.0
+const BASE_STAMINA: float = 50.0
+const BASE_EITR: float = 0.0
+const MAX_FOOD_SLOTS: int = 3
+const FORSAKEN_DURATION: float = 300.0 # 5 minutes
+const FORSAKEN_COOLDOWN: float = 1200.0 # 20 minutes
+const NO_SKILL_DRAIN_DURATION: float = 600.0 # 10 minutes
+
+signal died(death_pos: Vector3)
+
+var health_component: HealthComponent
+var stamina: float = BASE_STAMINA
+var max_stamina: float = BASE_STAMINA
+var eitr: float = BASE_EITR
+var max_eitr: float = BASE_EITR
+
+var food_slots: Array[FoodSlotState] = []
+var active_effects: Dictionary = {} # StringName -> float (seconds remaining)
+var comfort_level: int = 1
+var is_sheltered: bool = false
+var is_near_fire: bool = false
+var is_in_smoke: bool = false
+var pvp_enabled: bool = false
+
+# Forsaken Power
+var equipped_forsaken_power: StringName = &""
+var forsaken_active_remaining: float = 0.0
+var forsaken_cooldown_remaining: float = 0.0
+
+var _stamina_pause_timer: float = 0.0
+var _eitr_pause_timer: float = 0.0
+var _rested_charge_timer: float = 0.0
+var _dot_accumulator: float = 0.0
+var _emit_accumulator: float = 0.0
+
+
+func initialize(p_health: HealthComponent) -> void:
+	health_component = p_health
+	health_component.max_hp = BASE_HEALTH
+	health_component.hp = BASE_HEALTH
+	_recompute_max_pools()
+	_emit_hud_update()
+
+
+func _physics_process(delta: float) -> void:
+	if health_component == null or health_component.is_dead:
+		return
+
+	_tick_foods(delta)
+	_tick_status_effects(delta)
+	_tick_forsaken_power(delta)
+	_tick_regeneration(delta)
+
+	_emit_accumulator += delta
+	if _emit_accumulator >= 0.1:
+		_emit_accumulator = 0.0
+		_emit_hud_update()
+
+
+func eat_food(item: ItemData) -> bool:
+	if item == null or item.category != ItemData.Category.FOOD:
+		return false
+
+	# Check duplicate food rule
+	for i: int in range(food_slots.size()):
+		if food_slots[i].item_id == item.id:
+			if food_slots[i].can_refresh():
+				food_slots[i] = FoodSlotState.from_item(item)
+				_recompute_max_pools()
+				ProceduralAudio.play_sfx(&"eat_food", -7.0)
+				EventBus.notification_posted.emit("Refreshed %s" % item.display_name, Color(0.65, 0.95, 0.55))
+				_emit_hud_update()
+				return true
+			EventBus.notification_posted.emit("You are already full of %s!" % item.display_name, Color(0.95, 0.72, 0.30))
+			return false
+
+	if food_slots.size() >= MAX_FOOD_SLOTS:
+		# Replace a slot if one is below 50% duration
+		var replaceable_idx: int = -1
+		var lowest_ratio: float = 1.0
+		for i: int in range(food_slots.size()):
+			var r: float = food_slots[i].remaining_time / maxf(1.0, food_slots[i].total_duration)
+			if r <= 0.5 and r < lowest_ratio:
+				lowest_ratio = r
+				replaceable_idx = i
+		if replaceable_idx >= 0:
+			food_slots[replaceable_idx] = FoodSlotState.from_item(item)
+		else:
+			EventBus.notification_posted.emit("All 3 food slots are full! Wait until a food timer blinks (<50%).", Color(0.95, 0.65, 0.28))
+			return false
+	else:
+		food_slots.append(FoodSlotState.from_item(item))
+
+	_recompute_max_pools()
+	ProceduralAudio.play_sfx(&"eat_food", -7.0)
+	EventBus.notification_posted.emit("Ate %s (+%d HP, +%d Stam%s)" % [
+		item.display_name,
+		int(item.food_health),
+		int(item.food_stamina),
+		", +%d Eitr" % int(item.food_eitr) if item.food_eitr > 0.0 else ""
+	], Color(0.62, 0.95, 0.52))
+	_emit_hud_update()
+	return true
+
+
+func consume_stamina(cost: float) -> bool:
+	if cost <= 0.0:
+		return true
+	if stamina < cost:
+		return false
+	stamina = maxf(0.0, stamina - cost)
+	_stamina_pause_timer = 0.75
+	return true
+
+
+func drain_stamina_continuous(rate_per_sec: float, delta: float) -> bool:
+	var amt: float = rate_per_sec * delta
+	if stamina < amt:
+		stamina = 0.0
+		return false
+	stamina -= amt
+	_stamina_pause_timer = 0.65
+	return true
+
+
+func consume_eitr(cost: float) -> bool:
+	if cost <= 0.0:
+		return true
+	if eitr < cost:
+		return false
+	eitr = maxf(0.0, eitr - cost)
+	_eitr_pause_timer = 1.1
+	return true
+
+
+func add_status_effect(effect_id: StringName, duration: float) -> void:
+	active_effects[effect_id] = maxf(float(active_effects.get(effect_id, 0.0)), duration)
+	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
+
+
+func remove_status_effect(effect_id: StringName) -> void:
+	if active_effects.has(effect_id):
+		active_effects.erase(effect_id)
+		EventBus.player_status_effects_changed.emit(active_effects.duplicate())
+
+
+func has_effect(effect_id: StringName) -> bool:
+	return float(active_effects.get(effect_id, 0.0)) > 0.0
+
+
+func is_rested() -> bool:
+	return has_effect(&"rested")
+
+
+func equip_forsaken_power(boss_id: StringName) -> void:
+	equipped_forsaken_power = boss_id
+	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+
+
+func activate_forsaken_power() -> bool:
+	if equipped_forsaken_power == &"":
+		EventBus.notification_posted.emit("No Forsaken Power equipped! Hang a Boss Trophy at the Sacrificial Stones.", Color(0.95, 0.72, 0.30))
+		return false
+	if forsaken_cooldown_remaining > 0.0:
+		EventBus.notification_posted.emit("Forsaken Power cooling down (%ds remaining)." % int(forsaken_cooldown_remaining), Color(0.95, 0.55, 0.25))
+		return false
+
+	forsaken_active_remaining = FORSAKEN_DURATION
+	forsaken_cooldown_remaining = FORSAKEN_COOLDOWN
+	var boss: BossData = ItemDatabase.get_boss(equipped_forsaken_power)
+	ProceduralAudio.play_sfx(&"forsaken_power", -4.0)
+	if boss != null:
+		EventBus.notification_posted.emit("Activated %s! (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+	return true
+
+
+func is_forsaken_active(boss_id: StringName) -> bool:
+	return equipped_forsaken_power == boss_id and forsaken_active_remaining > 0.0
+
+
+func get_forsaken_resist_flags() -> int:
+	var flags: int = 0
+	if is_forsaken_active(&"bonemass"):
+		flags |= DamageData.DamageType.BLUNT | DamageData.DamageType.SLASH | DamageData.DamageType.PIERCE
+	if is_forsaken_active(&"yagluth"):
+		flags |= DamageData.DamageType.FIRE | DamageData.DamageType.FROST | DamageData.DamageType.LIGHTNING
+	return flags
+
+
+func get_damage_bonus_multiplier() -> float:
+	if is_forsaken_active(&"frost_sovereign"):
+		return 1.25
+	return 1.0
+
+
+func get_sprint_jump_stamina_multiplier() -> float:
+	if is_forsaken_active(&"eikthyr"):
+		return 0.40 # -60% Sprint & Jump stamina cost
+	return 1.0
+
+
+func get_extra_carry_weight() -> float:
+	if is_forsaken_active(&"fader"):
+		return 300.0
+	return 0.0
+
+
+func get_move_speed_multiplier() -> float:
+	if is_forsaken_active(&"fader"):
+		return 1.10
+	return 1.0
+
+
+func toggle_pvp() -> bool:
+	pvp_enabled = not pvp_enabled
+	EventBus.pvp_toggled.emit(pvp_enabled)
+	EventBus.notification_posted.emit("PvP %s" % ("ENABLED" if pvp_enabled else "DISABLED"), Color(0.95, 0.35, 0.25) if pvp_enabled else Color(0.6, 0.85, 0.65))
+	return pvp_enabled
+
+
+func update_environment(biome: WorldSeedGenerator.Biome, is_in_water: bool, has_frost_resist_gear: bool, near_fire: bool, sheltered: bool, in_smoke: bool, shelter_comfort: int) -> void:
+	is_near_fire = near_fire
+	is_sheltered = sheltered
+	is_in_smoke = in_smoke
+	comfort_level = maxi(1, shelter_comfort)
+
+	if is_in_water or (WorldClock.is_raining_or_storm() and not sheltered) or (biome == WorldSeedGenerator.Biome.SWAMPS and not sheltered):
+		add_status_effect(&"wet", 15.0)
+
+	var immune_freeze: bool = has_frost_resist_gear or near_fire or is_forsaken_active(&"frost_sovereign")
+	if biome in [WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH] and not immune_freeze:
+		add_status_effect(&"freezing", 5.0)
+		remove_status_effect(&"cold")
+	elif WorldClock.is_night() and not immune_freeze and not sheltered:
+		add_status_effect(&"cold", 5.0)
+		remove_status_effect(&"freezing")
+	else:
+		remove_status_effect(&"freezing")
+		remove_status_effect(&"cold")
+
+	if in_smoke:
+		add_status_effect(&"smoked", 3.0)
+
+
+func on_player_respawned() -> void:
+	food_slots.clear()
+	active_effects.clear()
+	add_status_effect(&"no_skill_drain", NO_SKILL_DRAIN_DURATION)
+	_recompute_max_pools()
+	health_component.revive(BASE_HEALTH)
+	stamina = BASE_STAMINA
+	eitr = 0.0
+	_emit_hud_update()
+
+
+func _tick_foods(delta: float) -> void:
+	var changed: bool = false
+	for i: int in range(food_slots.size() - 1, -1, -1):
+		food_slots[i].remaining_time -= delta
+		if food_slots[i].remaining_time <= 0.0:
+			food_slots.remove_at(i)
+			changed = true
+	if changed or not food_slots.is_empty():
+		_recompute_max_pools()
+
+
+func _tick_status_effects(delta: float) -> void:
+	var expired: Array[StringName] = []
+	for key: StringName in active_effects.keys():
+		active_effects[key] = float(active_effects[key]) - delta
+		if float(active_effects[key]) <= 0.0:
+			expired.append(key)
+	for k: StringName in expired:
+		active_effects.erase(k)
+
+	# Grant Rested Buff when sitting near fire under shelter
+	if is_near_fire and is_sheltered and not is_in_smoke:
+		_rested_charge_timer += delta
+		if _rested_charge_timer >= 4.0:
+			_rested_charge_timer = 0.0
+			var rested_dur: float = 480.0 + float(comfort_level) * 60.0 # 8m + 1m per Comfort
+			add_status_effect(&"rested", rested_dur)
+	else:
+		_rested_charge_timer = 0.0
+
+	# Continuous DoTs (Freezing, Poison, Smoke suffocation)
+	_dot_accumulator += delta
+	if _dot_accumulator >= 1.0:
+		_dot_accumulator = 0.0
+		if has_effect(&"freezing"):
+			var f_dmg: DamageData = DamageData.create(3.0, DamageData.DamageType.FROST, 0.0, 0.0)
+			health_component.take_damage(f_dmg, get_forsaken_resist_flags())
+		if has_effect(&"poison"):
+			var p_dmg: DamageData = DamageData.create(4.0, DamageData.DamageType.POISON, 0.0, 0.0)
+			health_component.take_damage(p_dmg, get_forsaken_resist_flags())
+		if has_effect(&"smoked"):
+			var s_dmg: DamageData = DamageData.create(2.5, DamageData.DamageType.POISON, 0.0, 0.0)
+			health_component.take_damage(s_dmg, get_forsaken_resist_flags())
+
+
+func _tick_forsaken_power(delta: float) -> void:
+	if forsaken_active_remaining > 0.0:
+		forsaken_active_remaining = maxf(0.0, forsaken_active_remaining - delta)
+	if forsaken_cooldown_remaining > 0.0:
+		forsaken_cooldown_remaining = maxf(0.0, forsaken_cooldown_remaining - delta)
+
+
+func _tick_regeneration(delta: float) -> void:
+	var hp_regen_mult: float = 1.0
+	var stam_regen_mult: float = 1.0
+	var eitr_regen_mult: float = 1.0
+
+	if is_rested():
+		hp_regen_mult += 0.50
+		stam_regen_mult += 1.00
+		eitr_regen_mult += 1.00
+	if is_forsaken_active(&"the_queen"):
+		eitr_regen_mult += 1.00
+	if has_effect(&"wet"):
+		hp_regen_mult -= 0.25
+		stam_regen_mult -= 0.15
+	if has_effect(&"cold") or has_effect(&"freezing"):
+		hp_regen_mult -= 0.50
+		stam_regen_mult -= 0.25
+
+	hp_regen_mult = maxf(0.1, hp_regen_mult)
+	stam_regen_mult = maxf(0.2, stam_regen_mult)
+
+	# Food HP regen per sec
+	var food_hp_regen: float = 0.35
+	for slot: FoodSlotState in food_slots:
+		food_hp_regen += slot.regen_per_sec
+	health_component.heal(food_hp_regen * hp_regen_mult * delta)
+
+	if _stamina_pause_timer > 0.0:
+		_stamina_pause_timer -= delta
+	else:
+		stamina = minf(max_stamina, stamina + 14.0 * stam_regen_mult * delta)
+
+	if max_eitr > 0.0:
+		if _eitr_pause_timer > 0.0:
+			_eitr_pause_timer -= delta
+		else:
+			eitr = minf(max_eitr, eitr + 9.0 * eitr_regen_mult * delta)
+
+
+func _recompute_max_pools() -> void:
+	var hp_bonus: float = 0.0
+	var stam_bonus: float = 0.0
+	var eitr_bonus: float = 0.0
+	for slot: FoodSlotState in food_slots:
+		hp_bonus += slot.get_effective_health()
+		stam_bonus += slot.get_effective_stamina()
+		eitr_bonus += slot.get_effective_eitr()
+
+	if health_component != null:
+		health_component.set_max_hp(BASE_HEALTH + hp_bonus, false)
+	max_stamina = BASE_STAMINA + stam_bonus
+	stamina = minf(stamina, max_stamina)
+	max_eitr = BASE_EITR + eitr_bonus
+	eitr = minf(eitr, max_eitr)
+
+
+func _emit_hud_update() -> void:
+	if health_component == null:
+		return
+	EventBus.player_vitals_changed.emit(health_component.hp, health_component.max_hp, stamina, max_stamina, eitr, max_eitr)
+	var food_payload: Array = []
+	for slot: FoodSlotState in food_slots:
+		food_payload.append({
+			"id": slot.item_id,
+			"name": slot.display_name,
+			"remaining": slot.remaining_time,
+			"total": slot.total_duration,
+			"color": slot.icon_color,
+			"blinking": slot.can_refresh(),
+		})
+	EventBus.player_foods_changed.emit(food_payload)
+	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
+	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+
+
+func serialize() -> Dictionary:
+	var foods_arr: Array = []
+	for slot: FoodSlotState in food_slots:
+		foods_arr.append(slot.serialize())
+	return {
+		"hp": health_component.hp if health_component != null else BASE_HEALTH,
+		"stamina": stamina,
+		"eitr": eitr,
+		"foods": foods_arr,
+		"equipped_forsaken": String(equipped_forsaken_power),
+		"pvp": pvp_enabled,
+	}
+
+
+func deserialize(data: Dictionary) -> void:
+	food_slots.clear()
+	for f: Variant in data.get("foods", []):
+		if f is Dictionary:
+			var it: ItemData = ItemDatabase.get_item(StringName(f.get("item_id", "")))
+			if it != null:
+				var slot: FoodSlotState = FoodSlotState.from_item(it)
+				slot.remaining_time = clampf(float(f.get("remaining_time", it.food_duration)), 1.0, it.food_duration)
+				food_slots.append(slot)
+	_recompute_max_pools()
+	if health_component != null:
+		health_component.hp = clampf(float(data.get("hp", BASE_HEALTH)), 1.0, health_component.max_hp)
+	stamina = clampf(float(data.get("stamina", BASE_STAMINA)), 0.0, max_stamina)
+	eitr = clampf(float(data.get("eitr", 0.0)), 0.0, max_eitr)
+	equipped_forsaken_power = StringName(data.get("equipped_forsaken", ""))
+	pvp_enabled = bool(data.get("pvp", false))
+	_emit_hud_update()
