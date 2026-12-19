@@ -230,7 +230,14 @@ func _update_target() -> void:
 			if ph != null and bool(ph.get(&"is_dead")):
 				continue
 			var d: float = (p as Node3D).global_position.distance_to(global_position)
-			if d <= best_dist:
+			var eff_range: float = detect_range
+			if bool(p.get(&"is_sneaking")):
+				var sneak_mult: float = 0.45
+				var sk: Node = p.get_node_or_null("SkillComponent")
+				if sk != null and sk.has_method(&"get_level"):
+					sneak_mult = maxf(0.22, 0.45 - float(int(sk.call(&"get_level", &"sneaking"))) * 0.0023)
+				eff_range *= sneak_mult
+			if d <= eff_range and d < best_dist:
 				best_dist = d
 				best_node = p as Node3D
 		target_player = best_node
@@ -412,9 +419,11 @@ static func _get_archetype_config(arch_id: StringName) -> Dictionary:
 		&"greyling":
 			return {"name": "Greyling", "hp": 25.0, "damage": 6.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.2, "detect": 14.0, "range": 2.1, "scale": 0.95, "color": Color(0.32, 0.40, 0.26), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"wood", "min": 1, "max": 2, "chance": 0.9}, {"id": &"resin", "min": 1, "max": 2, "chance": 0.8}]}
 		&"boar":
-			return {"name": "Boar", "hp": 20.0, "damage": 8.0, "dtype": DamageData.DamageType.BLUNT, "speed": 5.0, "detect": 12.0, "range": 2.0, "scale": 0.78, "color": Color(0.48, 0.32, 0.22), "loot": [{"id": &"leather_scraps", "min": 1, "max": 2, "chance": 1.0}, {"id": &"cooked_boar_meat", "min": 1, "max": 1, "chance": 0.75}]}
+			return {"name": "Boar", "hp": 20.0, "damage": 8.0, "dtype": DamageData.DamageType.BLUNT, "speed": 5.0, "detect": 12.0, "range": 2.0, "scale": 0.78, "color": Color(0.48, 0.32, 0.22), "loot": [{"id": &"leather_scraps", "min": 1, "max": 2, "chance": 1.0}, {"id": &"raw_meat", "min": 1, "max": 2, "chance": 0.9}]}
+		&"neck":
+			return {"name": "Neck", "hp": 14.0, "damage": 5.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.4, "detect": 11.0, "range": 1.9, "scale": 0.65, "color": Color(0.22, 0.58, 0.30), "loot": [{"id": &"raw_meat", "min": 1, "max": 1, "chance": 0.85}]}
 		&"deer":
-			return {"name": "Stag", "hp": 18.0, "damage": 0.0, "dtype": DamageData.DamageType.BLUNT, "speed": 6.8, "detect": 15.0, "range": 1.0, "scale": 1.0, "color": Color(0.66, 0.48, 0.30), "passive": true, "loot": [{"id": &"deer_hide", "min": 2, "max": 3, "chance": 1.0}, {"id": &"cooked_deer_meat", "min": 1, "max": 2, "chance": 0.9}, {"id": &"deer_trophy", "min": 1, "max": 1, "chance": 0.65}]}
+			return {"name": "Stag", "hp": 18.0, "damage": 0.0, "dtype": DamageData.DamageType.BLUNT, "speed": 6.8, "detect": 15.0, "range": 1.0, "scale": 1.0, "color": Color(0.66, 0.48, 0.30), "passive": true, "loot": [{"id": &"deer_hide", "min": 2, "max": 3, "chance": 1.0}, {"id": &"raw_meat", "min": 1, "max": 2, "chance": 0.95}, {"id": &"deer_trophy", "min": 1, "max": 1, "chance": 0.65}]}
 		&"greydwarf":
 			return {"name": "Greydwarf", "hp": 50.0, "damage": 14.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.8, "detect": 16.0, "range": 2.3, "scale": 1.05, "color": Color(0.22, 0.34, 0.24), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"wood", "min": 2, "max": 3, "chance": 1.0}, {"id": &"stone", "min": 1, "max": 2, "chance": 0.8}, {"id": &"ancient_seed", "min": 1, "max": 1, "chance": 0.35}]}
 		&"skeleton":
@@ -425,10 +434,18 @@ static func _get_archetype_config(arch_id: StringName) -> Dictionary:
 			return {"name": "Draugr", "hp": 110.0, "damage": 32.0, "dtype": DamageData.DamageType.SLASH, "speed": 4.8, "detect": 18.0, "range": 2.5, "scale": 1.12, "color": Color(0.26, 0.42, 0.32), "resist": DamageData.DamageType.POISON, "loot": [{"id": &"withered_bone", "min": 2, "max": 3, "chance": 0.85}, {"id": &"sausages", "min": 1, "max": 1, "chance": 0.45}]}
 		&"blob":
 			return {"name": "Swamp Blob", "hp": 75.0, "damage": 24.0, "dtype": DamageData.DamageType.POISON, "speed": 3.5, "detect": 14.0, "range": 2.4, "scale": 1.05, "color": Color(0.42, 0.76, 0.24), "weak": DamageData.DamageType.BLUNT, "resist": DamageData.DamageType.SLASH | DamageData.DamageType.PIERCE, "loot": [{"id": &"iron_scrap", "min": 1, "max": 2, "chance": 0.55}]}
+		&"abomination":
+			return {"name": "Abomination", "hp": 420.0, "damage": 52.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.2, "detect": 20.0, "range": 3.6, "scale": 2.3, "color": Color(0.28, 0.24, 0.18), "weak": DamageData.DamageType.FIRE, "resist": DamageData.DamageType.PIERCE | DamageData.DamageType.POISON, "loot": [{"id": &"ancient_bark", "min": 4, "max": 6, "chance": 1.0}, {"id": &"withered_bone", "min": 2, "max": 3, "chance": 0.8}]}
 		&"wolf":
 			return {"name": "Mountain Wolf", "hp": 120.0, "damage": 46.0, "dtype": DamageData.DamageType.SLASH, "speed": 7.0, "detect": 20.0, "range": 2.3, "scale": 0.95, "color": Color(0.74, 0.76, 0.80), "loot": [{"id": &"wolf_pelt", "min": 2, "max": 3, "chance": 1.0}]}
+		&"drake":
+			return {"name": "Frost Drake", "hp": 95.0, "damage": 42.0, "dtype": DamageData.DamageType.FROST, "speed": 6.2, "detect": 22.0, "range": 3.0, "scale": 1.15, "color": Color(0.55, 0.78, 0.96), "weak": DamageData.DamageType.FIRE, "resist": DamageData.DamageType.FROST, "loot": [{"id": &"silver", "min": 1, "max": 2, "chance": 0.4}]}
 		&"fuling":
 			return {"name": "Fuling", "hp": 185.0, "damage": 62.0, "dtype": DamageData.DamageType.SLASH, "speed": 6.2, "detect": 20.0, "range": 2.4, "scale": 0.9, "color": Color(0.48, 0.72, 0.28), "loot": [{"id": &"black_metal", "min": 1, "max": 2, "chance": 1.0}, {"id": &"fuling_totem", "min": 1, "max": 1, "chance": 0.35}]}
+		&"deathsquito":
+			return {"name": "Deathsquito", "hp": 25.0, "damage": 70.0, "dtype": DamageData.DamageType.PIERCE, "speed": 9.0, "detect": 24.0, "range": 2.2, "scale": 0.6, "color": Color(0.65, 0.22, 0.16), "loot": [{"id": &"cloudberry", "min": 1, "max": 2, "chance": 0.5}]}
+		&"lox":
+			return {"name": "Plains Lox", "hp": 520.0, "damage": 76.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.4, "detect": 16.0, "range": 3.4, "scale": 2.1, "color": Color(0.58, 0.42, 0.26), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"raw_meat", "min": 4, "max": 6, "chance": 1.0}]}
 		&"seeker":
 			return {"name": "Seeker", "hp": 260.0, "damage": 78.0, "dtype": DamageData.DamageType.PIERCE, "speed": 6.6, "detect": 22.0, "range": 2.6, "scale": 1.25, "color": Color(0.36, 0.24, 0.52), "resist": DamageData.DamageType.BLUNT | DamageData.DamageType.SLASH | DamageData.DamageType.PIERCE, "weak": DamageData.DamageType.FIRE | DamageData.DamageType.FROST, "loot": [{"id": &"refined_eitr", "min": 1, "max": 2, "chance": 0.65}, {"id": &"sealbreaker", "min": 1, "max": 1, "chance": 0.15}]}
 		&"charred":

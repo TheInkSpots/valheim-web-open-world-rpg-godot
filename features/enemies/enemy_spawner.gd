@@ -149,10 +149,12 @@ func _pick_enemy_for_biome(biome: WorldSeedGenerator.Biome) -> StringName:
 	var r: float = randf()
 	match biome:
 		WorldSeedGenerator.Biome.MEADOWS:
-			if r < 0.42:
+			if r < 0.34:
 				return &"greyling"
-			if r < 0.72:
+			if r < 0.58:
 				return &"boar"
+			if r < 0.78:
+				return &"neck"
 			return &"deer"
 		WorldSeedGenerator.Biome.BLACK_FOREST:
 			if r < 0.52:
@@ -161,11 +163,19 @@ func _pick_enemy_for_biome(biome: WorldSeedGenerator.Biome) -> StringName:
 				return &"skeleton"
 			return &"troll"
 		WorldSeedGenerator.Biome.SWAMPS:
-			return &"draugr" if r < 0.65 else &"blob"
+			if r < 0.52:
+				return &"draugr"
+			if r < 0.84:
+				return &"blob"
+			return &"abomination"
 		WorldSeedGenerator.Biome.MOUNTAINS:
-			return &"wolf"
+			return &"wolf" if r < 0.65 else &"drake"
 		WorldSeedGenerator.Biome.PLAINS:
-			return &"fuling"
+			if r < 0.55:
+				return &"fuling"
+			if r < 0.80:
+				return &"deathsquito"
+			return &"lox"
 		WorldSeedGenerator.Biome.MISTLANDS:
 			return &"seeker"
 		WorldSeedGenerator.Biome.ASHLANDS:

@@ -39,11 +39,15 @@ func _ready() -> void:
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.weather_changed.connect(_on_weather_changed)
 	EventBus.game_started.connect(_on_world_synced)
+	EventBus.biome_changed.connect(_on_biome_changed)
+	EventBus.crafting_station_interacted.connect(_on_crafting_station_interacted)
+	EventBus.chest_interacted.connect(_on_chest_interacted)
 	NetworkManager.remote_player_state_received.connect(_on_remote_player_state)
 	NetworkManager.peer_list_changed.connect(_on_peer_list_changed)
 	NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
 	NetworkManager.loot_grant_received.connect(_on_loot_grant_received)
 	NetworkManager.enemy_attack_player_received.connect(_on_enemy_attack_player_received)
+	NetworkManager.pvp_damage_received.connect(_on_pvp_damage_received)
 	NetworkManager.ship_snapshot_received.connect(_on_ship_snapshot_received)
 	NetworkManager.ship_control_requested.connect(_on_ship_control_requested)
 	NetworkManager.full_world_state_requested.connect(_on_full_world_state_requested)
@@ -370,15 +374,38 @@ func _on_time_updated(_day: int, norm_time: float, is_night: bool) -> void:
 func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:
 	if world_env == null:
 		return
+	var base_density: float = 0.0042
 	match new_weather:
 		WorldClock.WeatherState.FOG:
-			world_env.environment.fog_density = 0.018
+			base_density = 0.018
 		WorldClock.WeatherState.THUNDERSTORM:
-			world_env.environment.fog_density = 0.011
+			base_density = 0.011
 		WorldClock.WeatherState.RAIN, WorldClock.WeatherState.SNOWSTORM:
-			world_env.environment.fog_density = 0.0085
-		_:
-			world_env.environment.fog_density = 0.0042
+			base_density = 0.0085
+	if world_streamer != null and player != null:
+		if world_streamer.get_biome_at(player.global_position.x, player.global_position.z) == WorldSeedGenerator.Biome.MISTLANDS:
+			base_density = 0.008 if player.inventory_component.has_item(&"wisplight", 1) else 0.045
+	world_env.environment.fog_density = base_density
+
+
+func _on_biome_changed(_biome_id: int, _biome_name: String) -> void:
+	_on_weather_changed(WorldClock.current_weather)
+
+
+func _on_crafting_station_interacted(station_id: StringName, station_name: String) -> void:
+	if inventory_screen == null:
+		return
+	_close_all_modals()
+	inventory_screen.open_for_station(station_id, station_name)
+	_set_ui_mode(true)
+
+
+func _on_chest_interacted(chest_piece: Node) -> void:
+	if inventory_screen == null or not (chest_piece is BuildPiece):
+		return
+	_close_all_modals()
+	inventory_screen.open_chest(chest_piece as BuildPiece)
+	_set_ui_mode(true)
 
 
 func _compute_spawn_position(origin_y: float) -> Vector3:
@@ -586,6 +613,28 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 			pickup.queue_free()
 			NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": uid})
 			NetworkManager.grant_loot_to_peer(peer_id, item_id, amt)
+		&"forsaken_power_cast":
+			var p: Array = payload.get("pos", [])
+			var boss_id: StringName = StringName(String(payload.get("boss_id", "")))
+			if p.size() == 3 and boss_id != &"" and player != null:
+				var cast_pos: Vector3 = Vector3(float(p[0]), float(p[1]), float(p[2]))
+				if player.global_position.distance_to(cast_pos) <= 10.0:
+					player.survival_stats.apply_shared_forsaken_power(boss_id)
+		&"sleep_advance":
+			WorldClock.day_number = maxi(WorldClock.day_number, int(payload.get("day", WorldClock.day_number)))
+			WorldClock.time_of_day = float(payload.get("time", 0.05))
+			WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, false)
+			if player != null:
+				player.health_component.heal(999.0)
+				player.survival_stats.add_status_effect(&"rested", 480.0)
+			EventBus.notification_posted.emit("Day %d — Dawn breaks!" % WorldClock.day_number, Color(1.0, 0.90, 0.50))
+
+
+func _on_pvp_damage_received(attacker_peer_id: int, dmg_payload: Dictionary) -> void:
+	if player == null or not player.survival_stats.pvp_enabled:
+		return
+	var attacker_node: Node = _remote_avatars.get(attacker_peer_id, null)
+	player.receive_damage(NetworkManager.unpack_damage_data(dmg_payload), attacker_node)
 
 
 func _on_loot_grant_received(item_id: StringName, amount: int) -> void:

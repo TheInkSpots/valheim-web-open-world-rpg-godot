@@ -200,6 +200,8 @@ func _populate_items() -> void:
 	_mat(&"jotunn_heart", "Jotunn Heart", "Frozen heart used to summon The Frost Sovereign.", Color(0.45, 0.82, 1.0), 4.0, 8)
 	_mat(&"wood_arrow", "Wood Arrow", "Basic wooden arrows for bows.", Color(0.72, 0.58, 0.35), 0.1, 1)
 	_mat(&"bone_bolt", "Bone Bolt", "High-velocity crossbow bolts.", Color(0.88, 0.85, 0.75), 0.1, 4)
+	_mat(&"raw_meat", "Raw Meat", "Fresh hunted meat. Cook over a Campfire or Cauldron.", Color(0.82, 0.24, 0.22), 1.0, 1)
+	_key(&"wisplight", "Wisplight", "Dispels Mistlands fog around you.", Color(0.70, 0.92, 1.0), 5)
 
 	# --- 3-SLOT FOODS (Health, Stamina, Eitr Archetypes) ---
 	_food(&"raspberry", "Raspberries", "Sweet Meadows berries (+Stamina).", 7.0, 20.0, 0.0, 1.0, 600.0, Color(0.88, 0.18, 0.28), 1)
@@ -308,6 +310,11 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_staff_frost", &"staff_of_frost", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
 	_add_recipe(&"rec_staff_protection", &"staff_of_protection", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
 	_add_recipe(&"rec_seeker_aspic", &"seeker_aspic", 2, &"workbench", {&"refined_eitr": 2, &"honey": 2}, &"refined_eitr")
+	_add_recipe(&"rec_cook_boar_raw", &"cooked_boar_meat", 2, &"", {&"raw_meat": 2}, &"raw_meat")
+	_add_recipe(&"rec_sausages", &"sausages", 4, &"cauldron", {&"raw_meat": 2, &"withered_bone": 1}, &"withered_bone")
+	_add_recipe(&"rec_lox_pie", &"lox_meat_pie", 2, &"cauldron", {&"raw_meat": 4, &"cloudberry": 4}, &"cloudberry")
+	_add_recipe(&"rec_stuffed_mushroom", &"stuffed_mushroom", 2, &"cauldron", {&"refined_eitr": 2, &"raspberry": 4}, &"refined_eitr")
+	_add_recipe(&"rec_wisplight", &"wisplight", 1, &"artisan_table", {&"torn_spirit": 1, &"silver": 1}, &"torn_spirit")
 
 
 func _add_piece(p: BuildPieceData) -> void:
@@ -499,6 +506,42 @@ func _populate_build_pieces() -> void:
 	p.required_station = &"workbench"
 	p.provides_station = &"black_forge"
 	p.color = Color(0.28, 0.22, 0.34)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_chest"
+	p.display_name = "Wooden Chest"
+	p.category = BuildPieceData.PieceCategory.FURNITURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.2, 0.75, 0.75)
+	p.cost = {&"wood": 10}
+	p.required_station = &"workbench"
+	p.is_chest = true
+	p.color = Color(0.52, 0.34, 0.18)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"cauldron"
+	p.display_name = "Cauldron"
+	p.category = BuildPieceData.PieceCategory.CRAFTING
+	p.material_tier = BuildPieceData.MaterialTier.STONE
+	p.size = Vector3(1.1, 0.9, 1.1)
+	p.cost = {&"wood": 6, &"stone": 6, &"tin_ore": 4}
+	p.required_station = &"workbench"
+	p.provides_station = &"cauldron"
+	p.color = Color(0.28, 0.28, 0.32)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"artisan_table"
+	p.display_name = "Artisan Table"
+	p.category = BuildPieceData.PieceCategory.CRAFTING
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.8, 1.1, 1.2)
+	p.cost = {&"wood": 10, &"dragon_tear": 2}
+	p.required_station = &"workbench"
+	p.provides_station = &"artisan_table"
+	p.color = Color(0.46, 0.62, 0.72)
 	_add_piece(p)
 
 	p = BuildPieceData.new()

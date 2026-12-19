@@ -78,6 +78,13 @@ func is_night() -> bool:
 	return time_of_day >= DAYLIGHT_FRACTION
 
 
+func advance_to_morning() -> void:
+	day_number += 1
+	time_of_day = 0.05
+	time_updated.emit(day_number, time_of_day, false)
+	NetworkManager.broadcast_clock_now()
+
+
 func get_sun_elevation_rad() -> float:
 	if time_of_day < DAYLIGHT_FRACTION:
 		var day_progress: float = time_of_day / DAYLIGHT_FRACTION

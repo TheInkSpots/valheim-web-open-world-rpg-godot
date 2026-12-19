@@ -6,6 +6,8 @@ var item_id: StringName = &"wood"
 var amount: int = 1
 var loot_uid: String = ""
 var _claim_pending: bool = false
+var _picked_up: bool = false
+var _pickup_delay: float = 0.4
 var _bob_phase: float = 0.0
 var _mesh_pivot: Node3D
 
@@ -38,8 +40,9 @@ static func spawn_synced(
 
 func _ready() -> void:
 	collision_layer = 16 # Layer 5: Interactable
-	collision_mask = 0
+	collision_mask = 4 # Layer 3: Player (walk-over auto-pickup)
 	_bob_phase = randf() * TAU
+	body_entered.connect(_on_body_entered)
 
 	var col_shape: CollisionShape3D = CollisionShape3D.new()
 	var sphere: SphereShape3D = SphereShape3D.new()
@@ -66,6 +69,18 @@ func _process(delta: float) -> void:
 	if _mesh_pivot != null:
 		_mesh_pivot.position.y = 0.35 + sin(_bob_phase) * 0.12
 		_mesh_pivot.rotate_y(delta * 1.4)
+	if _pickup_delay > 0.0:
+		_pickup_delay -= delta
+		if _pickup_delay <= 0.0 and not _picked_up:
+			for b: Node3D in get_overlapping_bodies():
+				if b is PlayerController:
+					interact(b)
+					break
+
+
+func _on_body_entered(body: Node3D) -> void:
+	if _pickup_delay <= 0.0 and not _picked_up and body is PlayerController:
+		interact(body)
 
 
 func get_interact_prompt() -> String:
@@ -75,10 +90,13 @@ func get_interact_prompt() -> String:
 
 
 func interact(player: Node) -> void:
+	if _picked_up:
+		return
 	if NetworkManager.is_world_authority():
 		if player.has_method(&"give_item"):
 			var added: bool = player.call(&"give_item", item_id, amount)
 			if added:
+				_picked_up = true
 				ProceduralAudio.play_sfx(&"pickup", -10.0)
 				if not loot_uid.is_empty():
 					NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": loot_uid})

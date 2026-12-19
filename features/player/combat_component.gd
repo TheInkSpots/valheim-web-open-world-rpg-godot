@@ -104,15 +104,17 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	if not inventory.remove_item(&"wood_arrow", 1):
 		return
 
+	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir)
+	var launch_dir: Vector3 = launch["dir"]
+	var spawn_pos: Vector3 = launch["pos"]
 	var charge_factor: float = clampf(0.35 + _bow_charge * 0.95, 0.35, 1.3)
 	var skill_mult: float = skills.get_damage_multiplier(&"bows")
 	var dmg_amt: float = weapon.damage * charge_factor * skill_mult * stats.get_damage_bonus_multiplier()
-	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, aim_dir, true)
+	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, launch_dir, true)
 	dmg.tool_tier = weapon.tier
 
-	var spawn_pos: Vector3 = aim_origin if aim_origin != Vector3.ZERO else owner_body.global_position + Vector3(0.0, 1.5, 0.0) + aim_dir * 0.9
 	var proj: Projectile = Projectile.new()
-	proj.setup(aim_dir.normalized() * lerpf(18.0, 44.0, _bow_charge), 1.0, dmg, owner_body, Color(0.86, 0.72, 0.42))
+	proj.setup(launch_dir * lerpf(18.0, 44.0, _bow_charge), 1.0, dmg, owner_body, Color(0.86, 0.72, 0.42))
 	get_tree().current_scene.add_child(proj)
 	proj.global_position = spawn_pos
 
@@ -134,12 +136,14 @@ func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:
 		var stam_cost: float = weapon.stamina_cost * 1.4 * skills.get_stamina_cost_multiplier(&"spears")
 		if not stats.consume_stamina(stam_cost):
 			return
+		var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir)
+		var launch_dir: Vector3 = launch["dir"]
 		var dmg_amt: float = weapon.damage * 1.65 * skills.get_damage_multiplier(&"spears") * stats.get_damage_bonus_multiplier()
-		var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.2, 5.0, aim_dir, true)
+		var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.2, 5.0, launch_dir, true)
 		var proj: Projectile = Projectile.new()
-		proj.setup(aim_dir.normalized() * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
+		proj.setup(launch_dir * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
 		get_tree().current_scene.add_child(proj)
-		proj.global_position = aim_origin + aim_dir * 0.9
+		proj.global_position = launch["pos"]
 		skills.gain_xp(&"spears", 1.5, stats.is_rested())
 		ProceduralAudio.play_sfx(&"swing", -5.0)
 		_attack_cooldown = 0.75
@@ -153,12 +157,14 @@ func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> 
 	var stam_cost: float = weapon.stamina_cost * skills.get_stamina_cost_multiplier(&"crossbows")
 	if not stats.consume_stamina(stam_cost):
 		return
+	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir)
+	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"crossbows") * stats.get_damage_bonus_multiplier()
-	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.3, 8.0, aim_dir, true)
+	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.3, 8.0, launch_dir, true)
 	var proj: Projectile = Projectile.new()
-	proj.setup(aim_dir.normalized() * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
+	proj.setup(launch_dir * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
 	get_tree().current_scene.add_child(proj)
-	proj.global_position = aim_origin + aim_dir * 0.9
+	proj.global_position = launch["pos"]
 	skills.gain_xp(&"crossbows", 1.6, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -4.0)
 	_attack_cooldown = 1.65 # Fixed reload time
@@ -184,11 +190,13 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 		return
 
 	var is_fire: bool = (weapon.damage_type & DamageData.DamageType.FIRE) != 0
+	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir)
+	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"elemental_magic") * stats.get_damage_bonus_multiplier()
-	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.8, 5.5, aim_dir, true)
+	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.8, 5.5, launch_dir, true)
 	var proj: Projectile = Projectile.new()
 	proj.setup(
-		aim_dir.normalized() * (28.0 if is_fire else 36.0),
+		launch_dir * (28.0 if is_fire else 36.0),
 		0.45 if is_fire else 0.1,
 		dmg,
 		owner_body,
@@ -196,14 +204,30 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 		3.8 if is_fire else 0.0
 	)
 	get_tree().current_scene.add_child(proj)
-	proj.global_position = aim_origin + aim_dir * 0.9
+	proj.global_position = launch["pos"]
 	skills.gain_xp(&"elemental_magic", 1.5, stats.is_rested())
 	ProceduralAudio.play_sfx(&"magic_cast", -6.0)
 	_attack_cooldown = 0.9 / maxf(0.4, weapon.attack_speed)
 	attack_performed.emit(1, false, weapon.id)
 
 
-func _perform_melee_attack(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3, is_secondary: bool) -> void:
+func _resolve_projectile_launch(aim_origin: Vector3, aim_dir: Vector3) -> Dictionary:
+	var dir_n: Vector3 = aim_dir.normalized()
+	var spawn_origin: Vector3 = owner_body.global_position + Vector3(0.0, 1.5, 0.0)
+	var target_pos: Vector3 = spawn_origin + dir_n * 40.0
+	if aim_origin != Vector3.ZERO:
+		var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state
+		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + dir_n * 100.0, 1 | 2 | 4 | 8)
+		ray.exclude = [owner_body.get_rid()]
+		var hit: Dictionary = space.intersect_ray(ray)
+		target_pos = hit["position"] if not hit.is_empty() else (aim_origin + dir_n * 100.0)
+	var launch_dir: Vector3 = (target_pos - spawn_origin).normalized()
+	if launch_dir.length_squared() < 0.01:
+		launch_dir = dir_n
+	return {"pos": spawn_origin + launch_dir * 0.85, "dir": launch_dir}
+
+
+func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vector3, is_secondary: bool) -> void:
 	var skill_id: StringName = weapon.skill_id if weapon != null else &"unarmed"
 	var base_stam: float = weapon.stamina_cost if weapon != null else 5.0
 	var base_dmg: float = weapon.damage if weapon != null else 8.0
@@ -240,13 +264,15 @@ func _perform_melee_attack(weapon: ItemData, aim_origin: Vector3, aim_dir: Vecto
 	dmg_data.tool_tier = weapon.tier if weapon != null else 0
 	dmg_data.source_name = weapon.id if weapon != null else &"unarmed"
 
-	# Nodeless PhysicsDirectSpaceState3D.intersect_shape sweep (godot-master combat pattern)
+	# Sweep in front of the player body (not the pulled-back SpringArm camera)
 	var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state
 	var query: PhysicsShapeQueryParameters3D = PhysicsShapeQueryParameters3D.new()
 	var sphere: SphereShape3D = SphereShape3D.new()
-	sphere.radius = 1.35 if (weapon != null and weapon.category == ItemData.Category.WEAPON_2H) or is_secondary else 0.95
+	sphere.radius = 1.65 if (weapon != null and weapon.category == ItemData.Category.WEAPON_2H) or is_secondary else 1.35
 	query.shape = sphere
-	var hit_center: Vector3 = aim_origin + aim_dir.normalized() * (reach * 0.65)
+	var chest_pos: Vector3 = owner_body.global_position + Vector3(0.0, 1.15, 0.0)
+	var forward: Vector3 = aim_dir.normalized()
+	var hit_center: Vector3 = chest_pos + forward * (reach * 0.65)
 	query.transform = Transform3D(Basis.IDENTITY, hit_center)
 	query.collision_mask = 1 | 2 | 4 | 8 | 16 # Terrain/Trees, Building, Player, Enemy, Interactables
 	query.exclude = [owner_body.get_rid()]
@@ -255,6 +281,7 @@ func _perform_melee_attack(weapon: ItemData, aim_origin: Vector3, aim_dir: Vecto
 	var hit_nodes: Dictionary = {}
 	var hit_any_enemy: bool = false
 	var hit_any_resource: bool = false
+	var player_sneaking: bool = bool(owner_body.get(&"is_sneaking"))
 
 	for res: Dictionary in results:
 		var col: Object = res.get("collider")
@@ -266,15 +293,33 @@ func _perform_melee_attack(weapon: ItemData, aim_origin: Vector3, aim_dir: Vecto
 		if col.is_in_group(&"players") and col != owner_body:
 			if not stats.pvp_enabled:
 				continue
-			var target_stats: Node = (col as Node).get_node_or_null("SurvivalStatsComponent")
-			if target_stats == null or not bool(target_stats.get(&"pvp_enabled")):
-				continue
+			if col is RemoteVikingAvatar:
+				if not (col as RemoteVikingAvatar).pvp_enabled:
+					continue
+			else:
+				var target_stats: Node = (col as Node).get_node_or_null("SurvivalStatsComponent")
+				if target_stats == null or not bool(target_stats.get(&"pvp_enabled")):
+					continue
 
 		if col.has_method(&"receive_damage"):
-			col.call(&"receive_damage", dmg_data, owner_body)
+			var applied_dmg: DamageData = dmg_data
+			if player_sneaking and col is EnemyBase and (col as EnemyBase).state in [EnemyBase.AIState.IDLE, EnemyBase.AIState.PATROL]:
+				applied_dmg = DamageData.create(final_dmg * 2.5, dmg_type, dmg_data.stagger_damage * 2.0, dmg_data.knockback_force, forward, true)
+				applied_dmg.is_crit = true
+				applied_dmg.source_name = dmg_data.source_name
+			col.call(&"receive_damage", applied_dmg, owner_body)
 			hit_any_enemy = true
 		elif col.has_method(&"take_damage"):
-			var dealt: float = float(col.call(&"take_damage", dmg_data))
+			var res_dmg: DamageData = dmg_data
+			if is_chop:
+				res_dmg = DamageData.create(final_dmg * skills.get_damage_multiplier(&"wood_cutting"), dmg_type, dmg_data.stagger_damage, dmg_data.knockback_force, forward, true)
+				res_dmg.is_chop = true
+				res_dmg.tool_tier = dmg_data.tool_tier
+			elif is_pick:
+				res_dmg = DamageData.create(final_dmg * skills.get_damage_multiplier(&"pickaxes"), dmg_type, dmg_data.stagger_damage, dmg_data.knockback_force, forward, true)
+				res_dmg.is_pickaxe = true
+				res_dmg.tool_tier = dmg_data.tool_tier
+			var dealt: float = float(col.call(&"take_damage", res_dmg))
 			if dealt > 0.0:
 				hit_any_resource = true
 

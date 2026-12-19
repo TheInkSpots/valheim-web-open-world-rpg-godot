@@ -14,6 +14,9 @@ var provides_station: StringName = &""
 var comfort_bonus: int = 0
 var comfort_group: StringName = &""
 var fire_lit: bool = true
+var chest_items: Array[Dictionary] = [] # up to 10 stacks {"id": StringName, "amount": int}
+
+const MAX_CHEST_SLOTS: int = 10
 
 var _mesh_inst: MeshInstance3D
 var _flame_mesh: MeshInstance3D
@@ -111,13 +114,17 @@ func get_interact_prompt() -> String:
 	if piece_data == null:
 		return ""
 	if piece_data.is_bed:
+		if WorldClock.is_night():
+			return "[E] Sleep Until Dawn (Set Spawn)"
 		return "[E] Claim Bed (Set Spawn Point)"
+	if piece_data.is_chest:
+		return "[E] Open %s (%d/%d)" % [piece_data.display_name, chest_items.size(), MAX_CHEST_SLOTS]
 	if piece_data.is_portal:
 		return "[E] Enter Runic Portal"
 	if piece_data.emits_heat:
 		return "[E] %s Campfire" % ("Stoke" if not fire_lit else "Campfire (Warming)")
 	if provides_station != &"":
-		return "[E] %s (Open Crafting with [Tab])" % piece_data.display_name
+		return "[E] Open %s" % piece_data.display_name
 	return ""
 
 
@@ -126,6 +133,26 @@ func interact(player: Node) -> void:
 		return
 	if piece_data.is_bed and player.has_method(&"set_respawn_point"):
 		player.call(&"set_respawn_point", global_position + Vector3(0.0, 1.0, 0.0))
+		if WorldClock.is_night():
+			WorldClock.advance_to_morning()
+			NetworkManager.broadcast_world_delta(&"sleep_advance", {"day": WorldClock.day_number, "time": WorldClock.time_of_day})
+			var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
+			if stats != null:
+				stats.call(&"add_status_effect", &"rested", 480.0 + float(int(stats.get(&"comfort_level"))) * 60.0)
+			var hp_comp: Node = player.get_node_or_null("HealthComponent")
+			if hp_comp != null:
+				hp_comp.call(&"heal", 999.0)
+			if player.has_method(&"serialize_player"):
+				SaveManager.save_world(player.call(&"serialize_player"))
+			EventBus.notification_posted.emit("Day %d — Dawn breaks! You feel rested." % WorldClock.day_number, Color(1.0, 0.90, 0.50))
+		return
+	if piece_data.is_chest:
+		ProceduralAudio.play_sfx(&"ui_click", -10.0)
+		EventBus.chest_interacted.emit(self)
+		return
+	if provides_station != &"":
+		ProceduralAudio.play_sfx(&"ui_click", -10.0)
+		EventBus.crafting_station_interacted.emit(provides_station, piece_data.display_name)
 		return
 	if piece_data.emits_heat and not fire_lit:
 		fire_lit = true
@@ -135,6 +162,68 @@ func interact(player: Node) -> void:
 		return
 	if piece_data.is_portal:
 		_use_portal(player)
+
+
+func deposit_to_chest(item_id: StringName, amount: int) -> int:
+	if piece_data == null or not piece_data.is_chest or amount <= 0:
+		return 0
+	var it: ItemData = ItemDatabase.get_item(item_id)
+	if it == null:
+		return 0
+	var remaining: int = amount
+	for entry: Dictionary in chest_items:
+		if StringName(entry["id"]) == item_id:
+			var space: int = it.max_stack - int(entry["amount"])
+			if space > 0:
+				var add_amt: int = mini(space, remaining)
+				entry["amount"] = int(entry["amount"]) + add_amt
+				remaining -= add_amt
+				if remaining <= 0:
+					break
+	while remaining > 0 and chest_items.size() < MAX_CHEST_SLOTS:
+		var add_amt: int = mini(it.max_stack, remaining)
+		chest_items.append({"id": item_id, "amount": add_amt})
+		remaining -= add_amt
+	var deposited: int = amount - remaining
+	if deposited > 0:
+		_persist_chest()
+		NetworkManager.broadcast_world_delta(&"update_chest", {"uid": uid, "items": serialize_chest_items()})
+	return deposited
+
+
+func withdraw_from_chest(index: int) -> Dictionary:
+	if index < 0 or index >= chest_items.size():
+		return {}
+	var taken: Dictionary = chest_items[index].duplicate()
+	chest_items.remove_at(index)
+	_persist_chest()
+	NetworkManager.broadcast_world_delta(&"update_chest", {"uid": uid, "items": serialize_chest_items()})
+	return taken
+
+
+func serialize_chest_items() -> Array:
+	var out: Array = []
+	for entry: Dictionary in chest_items:
+		out.append({"id": String(entry["id"]), "amount": int(entry["amount"])})
+	return out
+
+
+func apply_chest_items(items_arr: Array) -> void:
+	chest_items.clear()
+	for entry_var: Variant in items_arr:
+		if entry_var is Dictionary and chest_items.size() < MAX_CHEST_SLOTS:
+			var d: Dictionary = entry_var as Dictionary
+			chest_items.append({"id": StringName(String(d.get("id", ""))), "amount": int(d.get("amount", 1))})
+	_persist_chest()
+
+
+func _persist_chest() -> void:
+	var saved: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	for i: int in range(saved.size()):
+		if saved[i] is Dictionary and String((saved[i] as Dictionary).get("uid", "")) == uid:
+			(saved[i] as Dictionary)["chest_items"] = serialize_chest_items()
+			SaveManager.has_unsaved_changes = true
+			return
 
 
 func _use_portal(player: Node) -> void:
@@ -243,9 +332,12 @@ func _build_geometry() -> void:
 
 
 func serialize() -> Dictionary:
-	return {
+	var out: Dictionary = {
 		"uid": uid,
 		"piece_id": String(piece_id),
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"rot_y": rotation.y,
 	}
+	if piece_data != null and piece_data.is_chest:
+		out["chest_items"] = serialize_chest_items()
+	return out

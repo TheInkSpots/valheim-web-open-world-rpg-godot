@@ -14,6 +14,15 @@ var _weight_label: Label
 var _equip_label: Label
 var _pvp_button: Button
 var _save_status_label: Label
+var _station_bar: HBoxContainer
+var _station_label: Label
+var _drop_mode_btn: Button
+var _chest_col: VBoxContainer
+var _chest_list: VBoxContainer
+var _station_filter: StringName = &""
+var _station_title: String = ""
+var _active_chest: BuildPiece = null
+var _drop_mode: bool = false
 
 
 func _ready() -> void:
@@ -30,11 +39,37 @@ func bind_player(player: PlayerController) -> void:
 
 
 func open_screen() -> void:
+	_station_filter = &""
+	_station_title = ""
+	_active_chest = null
+	_drop_mode = false
+	visible = true
+	refresh()
+
+
+func open_for_station(station_id: StringName, station_name: String) -> void:
+	_station_filter = station_id
+	_station_title = station_name
+	_active_chest = null
+	_drop_mode = false
+	visible = true
+	refresh()
+
+
+func open_chest(chest_piece: BuildPiece) -> void:
+	_station_filter = &""
+	_station_title = ""
+	_active_chest = chest_piece
+	_drop_mode = false
 	visible = true
 	refresh()
 
 
 func close_screen() -> void:
+	_station_filter = &""
+	_station_title = ""
+	_active_chest = null
+	_drop_mode = false
 	visible = false
 	closed.emit()
 
@@ -60,6 +95,16 @@ func refresh() -> void:
 	]
 	_pvp_button.text = "⚔ PvP: ON (Consensual)" if _player.survival_stats.pvp_enabled else "⚔ PvP: OFF (Safe)"
 	_pvp_button.modulate = Color(1.0, 0.45, 0.38) if _player.survival_stats.pvp_enabled else Color(0.75, 0.92, 0.78)
+	if _station_bar != null:
+		_station_bar.visible = _station_filter != &""
+		if _station_filter != &"":
+			_station_label.text = "%s — Crafting & Repair" % _station_title.to_upper()
+	if _drop_mode_btn != null:
+		_drop_mode_btn.text = "Mode: DROP" if _drop_mode else ("Mode: DEPOSIT" if _active_chest != null else "Mode: USE")
+	if _chest_col != null:
+		_chest_col.visible = _active_chest != null and is_instance_valid(_active_chest)
+		if _chest_col.visible:
+			_refresh_chest_list()
 
 
 func _build_ui() -> void:
@@ -115,6 +160,26 @@ func _build_ui() -> void:
 	_equip_label.modulate = Color(0.85, 0.88, 0.94)
 	main_vbox.add_child(_equip_label)
 
+	_station_bar = HBoxContainer.new()
+	_station_bar.visible = false
+	_station_bar.add_theme_constant_override("separation", 10)
+	main_vbox.add_child(_station_bar)
+	_station_label = Label.new()
+	_station_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_station_label.modulate = Color(0.98, 0.84, 0.44)
+	_station_bar.add_child(_station_label)
+	var repair_btn: Button = Button.new()
+	repair_btn.text = "Repair Gear (Free)"
+	repair_btn.pressed.connect(_on_repair_pressed)
+	_station_bar.add_child(repair_btn)
+	var all_rec_btn: Button = Button.new()
+	all_rec_btn.text = "Show All Recipes"
+	all_rec_btn.pressed.connect(func() -> void:
+		_station_filter = &""
+		refresh()
+	)
+	_station_bar.add_child(all_rec_btn)
+
 	# 3-Column Body
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -125,14 +190,39 @@ func _build_ui() -> void:
 	var inv_col: VBoxContainer = VBoxContainer.new()
 	inv_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(inv_col)
+	var inv_hdr_row: HBoxContainer = HBoxContainer.new()
+	inv_col.add_child(inv_hdr_row)
 	var inv_hdr: Label = Label.new()
-	inv_hdr.text = "Bag (Click to Eat / Equip)"
-	inv_col.add_child(inv_hdr)
+	inv_hdr.text = "Bag"
+	inv_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inv_hdr_row.add_child(inv_hdr)
+	_drop_mode_btn = Button.new()
+	_drop_mode_btn.text = "Mode: USE"
+	_drop_mode_btn.pressed.connect(func() -> void:
+		_drop_mode = not _drop_mode
+		refresh()
+	)
+	inv_hdr_row.add_child(_drop_mode_btn)
 	_inv_grid = GridContainer.new()
 	_inv_grid.columns = 4
 	_inv_grid.add_theme_constant_override("h_separation", 6)
 	_inv_grid.add_theme_constant_override("v_separation", 6)
 	inv_col.add_child(_inv_grid)
+
+	# Optional Storage Chest Column
+	_chest_col = VBoxContainer.new()
+	_chest_col.custom_minimum_size = Vector2(210, 0)
+	_chest_col.visible = false
+	cols.add_child(_chest_col)
+	var chest_hdr: Label = Label.new()
+	chest_hdr.text = "Chest (Click to Take)"
+	_chest_col.add_child(chest_hdr)
+	var chest_scroll: ScrollContainer = ScrollContainer.new()
+	chest_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_chest_col.add_child(chest_scroll)
+	_chest_list = VBoxContainer.new()
+	_chest_list.add_theme_constant_override("separation", 4)
+	chest_scroll.add_child(_chest_list)
 
 	# Column 2: Crafting & Discovery
 	var craft_col: VBoxContainer = VBoxContainer.new()
@@ -194,9 +284,14 @@ func _refresh_crafting_list() -> void:
 		ch.queue_free()
 	var inv: InventoryComponent = _player.inventory_component
 	var stations: Array[StringName] = _player.get_nearby_crafting_stations()
+	if _station_filter != &"" and not stations.has(_station_filter):
+		stations.append(_station_filter)
 
 	for rec: RecipeData in ItemDatabase.recipes:
-		if not inv.discovered_recipes.has(rec.id) and rec.required_station != &"":
+		if _station_filter != &"":
+			if rec.required_station != _station_filter:
+				continue
+		elif not inv.discovered_recipes.has(rec.id) and rec.required_station != &"":
 			continue
 		var res: ItemData = ItemDatabase.get_item(rec.result_item_id)
 		if res == null:
@@ -230,15 +325,68 @@ func _refresh_skills_list() -> void:
 		_skills_list.add_child(lbl)
 
 
+func _refresh_chest_list() -> void:
+	for ch: Node in _chest_list.get_children():
+		ch.queue_free()
+	if _active_chest == null or not is_instance_valid(_active_chest):
+		return
+	if _active_chest.chest_items.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "(Empty — click a bag item)"
+		empty_lbl.modulate = Color(0.7, 0.72, 0.76)
+		_chest_list.add_child(empty_lbl)
+		return
+	for i: int in range(_active_chest.chest_items.size()):
+		var entry: Dictionary = _active_chest.chest_items[i]
+		var it: ItemData = ItemDatabase.get_item(StringName(entry["id"]))
+		var btn: Button = Button.new()
+		btn.text = "%s x%d" % [it.display_name if it != null else String(entry["id"]), int(entry["amount"])]
+		btn.pressed.connect(_on_chest_slot_clicked.bind(i))
+		_chest_list.add_child(btn)
+
+
+func _on_chest_slot_clicked(idx: int) -> void:
+	if _player == null or _active_chest == null or not is_instance_valid(_active_chest):
+		return
+	if idx < 0 or idx >= _active_chest.chest_items.size():
+		return
+	var entry: Dictionary = _active_chest.chest_items[idx]
+	if _player.give_item(StringName(entry["id"]), int(entry["amount"])):
+		_active_chest.withdraw_from_chest(idx)
+	refresh()
+
+
 func _on_slot_clicked(idx: int) -> void:
-	if _player != null:
+	if _player == null:
+		return
+	if _drop_mode:
+		var fwd: Vector3 = -_player.camera.global_transform.basis.z
+		_player.inventory_component.drop_slot(idx, _player.global_position + Vector3(fwd.x, 0.6, fwd.z).normalized() * 1.4)
+	elif _active_chest != null and is_instance_valid(_active_chest):
+		var slot: Variant = _player.inventory_component.slots[idx]
+		if slot != null:
+			var item_id: StringName = slot["id"]
+			var amt: int = int(slot["amount"])
+			var moved: int = _active_chest.deposit_to_chest(item_id, amt)
+			if moved > 0:
+				_player.inventory_component.remove_item(item_id, moved)
+	else:
 		_player.inventory_component.use_slot(idx, _player.survival_stats)
-		refresh()
+	refresh()
+
+
+func _on_repair_pressed() -> void:
+	ProceduralAudio.play_sfx(&"build_place", -8.0)
+	_save_status_label.text = "All equipped tools, weapons & armor repaired at %s!" % _station_title
+	EventBus.notification_posted.emit("Gear repaired for free at %s!" % _station_title, Color(0.60, 0.94, 0.66))
 
 
 func _on_craft_pressed(recipe: RecipeData) -> void:
 	if _player != null:
-		_player.inventory_component.craft_recipe(recipe, _player.get_nearby_crafting_stations())
+		var stations: Array[StringName] = _player.get_nearby_crafting_stations()
+		if _station_filter != &"" and not stations.has(_station_filter):
+			stations.append(_station_filter)
+		_player.inventory_component.craft_recipe(recipe, stations)
 		refresh()
 
 

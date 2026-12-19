@@ -47,6 +47,7 @@ signal enemy_event_received(event_type: StringName, payload: Dictionary)
 signal enemy_damage_requested(sender_id: int, net_id: int, dmg_payload: Dictionary)
 signal enemy_parry_requested(sender_id: int, net_id: int, duration: float)
 signal enemy_attack_player_received(enemy_net_id: int, dmg_payload: Dictionary)
+signal pvp_damage_received(attacker_peer_id: int, dmg_payload: Dictionary)
 signal boss_summon_requested(sender_id: int, boss_id: StringName, spawn_pos: Vector3)
 signal ship_snapshot_received(ships: Array)
 signal ship_control_requested(sender_id: int, ship_uid: String, control: Dictionary)
@@ -542,6 +543,17 @@ func notify_enemy_attack_player(target_peer_id: int, enemy_net_id: int, dmg: Dam
 		_rpc_enemy_attack_player.rpc_id(target_peer_id, enemy_net_id, pack_damage_data(dmg))
 
 
+func request_pvp_damage(target_peer_id: int, dmg: DamageData) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return
+	var packed: Dictionary = pack_damage_data(dmg)
+	if multiplayer.is_server():
+		if bool(connected_peers.get(1, {}).get("pvp", false)) and bool(connected_peers.get(target_peer_id, {}).get("pvp", false)):
+			_rpc_receive_pvp_damage.rpc_id(target_peer_id, 1, packed)
+	else:
+		_rpc_request_pvp_damage.rpc_id(1, target_peer_id, packed)
+
+
 func request_summon_boss(boss_id: StringName, spawn_pos: Vector3) -> void:
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
 		_rpc_request_summon_boss.rpc_id(1, String(boss_id), [spawn_pos.x, spawn_pos.y, spawn_pos.z])
@@ -697,6 +709,26 @@ func _rpc_request_enemy_parry(net_id: int, duration: float) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_enemy_attack_player(enemy_net_id: int, dmg_payload: Dictionary) -> void:
 	enemy_attack_player_received.emit(enemy_net_id, dmg_payload)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_pvp_damage(target_peer_id: int, dmg_payload: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	if not bool(connected_peers.get(sender_id, {}).get("pvp", false)) or not bool(connected_peers.get(target_peer_id, {}).get("pvp", false)):
+		return
+	if target_peer_id == 1:
+		pvp_damage_received.emit(sender_id, dmg_payload)
+	else:
+		_rpc_receive_pvp_damage.rpc_id(target_peer_id, sender_id, dmg_payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_pvp_damage(attacker_peer_id: int, dmg_payload: Dictionary) -> void:
+	pvp_damage_received.emit(attacker_peer_id, dmg_payload)
 
 
 @rpc("any_peer", "reliable")

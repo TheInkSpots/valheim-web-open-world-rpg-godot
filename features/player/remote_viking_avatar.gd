@@ -1,5 +1,5 @@
 class_name RemoteVikingAvatar
-extends Node3D
+extends StaticBody3D
 ## Stylized 3D remote player Viking character matching PlayerController visuals,
 ## with deterministic per-peer cloak color, floating nameplate, smooth interpolation,
 ## and walk/swing animation.
@@ -35,10 +35,26 @@ var _walk_bob_time: float = 0.0
 func setup(p_peer_id: int, p_name: String, p_is_host: bool, p_pvp: bool) -> void:
 	peer_id = p_peer_id
 	name = "RemoteViking_%d" % p_peer_id
+	collision_layer = 4 # Layer 3: Player (allows consensual PvP hit detection)
+	collision_mask = 0
 	add_to_group(&"players")
 	add_to_group(&"remote_players")
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var cap: CapsuleShape3D = CapsuleShape3D.new()
+	cap.radius = 0.42
+	cap.height = 1.85
+	col.shape = cap
+	col.position.y = 0.925
+	add_child(col)
 	_build_visuals()
 	update_profile(p_name, p_is_host, p_pvp)
+
+
+func receive_damage(data: DamageData, _attacker: Node = null) -> float:
+	if not pvp_enabled:
+		return 0.0
+	NetworkManager.request_pvp_damage(peer_id, data)
+	return data.amount
 
 
 func update_profile(p_name: String, p_is_host: bool, p_pvp: bool) -> void:

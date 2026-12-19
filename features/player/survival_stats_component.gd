@@ -178,8 +178,23 @@ func activate_forsaken_power() -> bool:
 	ProceduralAudio.play_sfx(&"forsaken_power", -4.0)
 	if boss != null:
 		EventBus.notification_posted.emit("Activated %s! (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+	var parent_3d: Node3D = get_parent() as Node3D
+	if parent_3d != null:
+		NetworkManager.broadcast_world_delta(&"forsaken_power_cast", {
+			"boss_id": String(equipped_forsaken_power),
+			"pos": [parent_3d.global_position.x, parent_3d.global_position.y, parent_3d.global_position.z],
+		})
 	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
 	return true
+
+
+func apply_shared_forsaken_power(boss_id: StringName) -> void:
+	equipped_forsaken_power = boss_id
+	forsaken_active_remaining = FORSAKEN_DURATION
+	var boss: BossData = ItemDatabase.get_boss(boss_id)
+	if boss != null:
+		EventBus.notification_posted.emit("Nearby ally shared %s! (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
 
 
 func is_forsaken_active(boss_id: StringName) -> bool:
@@ -304,6 +319,9 @@ func _tick_status_effects(delta: float) -> void:
 		if has_effect(&"smoked"):
 			var s_dmg: DamageData = DamageData.create(2.5, DamageData.DamageType.POISON, 0.0, 0.0)
 			health_component.take_damage(s_dmg, get_forsaken_resist_flags())
+		if has_effect(&"burning"):
+			var b_dmg: DamageData = DamageData.create(4.0, DamageData.DamageType.FIRE, 0.0, 0.0)
+			health_component.take_damage(b_dmg, get_forsaken_resist_flags())
 
 
 func _tick_forsaken_power(delta: float) -> void:

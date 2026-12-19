@@ -451,6 +451,108 @@ func _test_scene_instantiation() -> void:
 
 	NetworkManager.disconnect_session()
 
+	# 7. Real Jolt 3D physics tests for melee attack, tree chopping (unarmed vs axe), workbench, chest, bed sleep, atomic craft & stealth
+	var p: PlayerController = game_inst.player
+	p.yaw = 0.0
+	p.pitch = 0.0
+	p.camera_pivot.rotation = Vector3.ZERO
+	p.visual_root.rotation = Vector3.ZERO
+	p.survival_stats.stamina = p.survival_stats.max_stamina
+	await get_tree().physics_frame
+
+	# Bot melee attack with camera pulled back 4.6m on SpringArm3D
+	var hit_bot: EnemyBase = EnemyBase.new()
+	hit_bot.configure_archetype(&"greyling", 0)
+	game_inst.add_child(hit_bot)
+	hit_bot.global_position = p.global_position + Vector3(0.0, 0.0, -1.8)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var bot_hp_start: float = hit_bot.health.hp
+	p.inventory_component.select_hotbar_slot(0) # Stone Axe
+	p.combat_component.set(&"_attack_cooldown", 0.0)
+	p.combat_component.begin_primary_action(p.camera.global_position, -p.camera.global_transform.basis.z)
+	_assert(hit_bot.health.hp < bot_hp_start, "Player melee attack hits Greyling in front despite 4.6m camera spring arm (%.1f -> %.1f)" % [bot_hp_start, hit_bot.health.hp])
+	hit_bot.queue_free()
+	await get_tree().physics_frame
+
+	# Tree chopping: unarmed succeeds slowly, Stone Axe is much faster
+	var tree_node: HarvestableNode = HarvestableNode.new()
+	tree_node.setup("test_beech", "0,0", HarvestableNode.NodeKind.TREE, "Beech Tree", &"wood", 10, 55.0, Color(0.24, 0.52, 0.20), 0)
+	game_inst.add_child(tree_node)
+	tree_node.global_position = p.global_position + Vector3(0.0, 0.0, -1.8)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var club_dmg: DamageData = DamageData.create(10.0, DamageData.DamageType.BLUNT, 5.0, 0.0, Vector3.FORWARD, true)
+	var axe_dmg: DamageData = DamageData.create(16.0, DamageData.DamageType.SLASH, 5.0, 0.0, Vector3.FORWARD, true)
+	axe_dmg.is_chop = true
+	var dealt_unarmed: float = tree_node.take_damage(club_dmg)
+	var dealt_axe: float = tree_node.take_damage(axe_dmg)
+	_assert(dealt_unarmed > 0.0 and dealt_axe > dealt_unarmed * 2.0, "Tier-0 tree choppable without axe (%.1f) and much faster with axe (%.1f)" % [dealt_unarmed, dealt_axe])
+	# Also verify live combat sweep hits tree in front of player
+	var hp_before_swing: float = tree_node.hp
+	p.survival_stats.stamina = p.survival_stats.max_stamina
+	p.combat_component.set(&"_attack_cooldown", 0.0)
+	p.combat_component.begin_primary_action(p.camera.global_position, -p.camera.global_transform.basis.z)
+	_assert(tree_node.hp < hp_before_swing, "Live player swing chops Beech Tree in front of Viking")
+	tree_node.queue_free()
+
+	# Workbench [E] interaction opens InventoryScreen filtered to workbench
+	var wb_data: BuildPieceData = ItemDatabase.get_build_piece(&"workbench")
+	var wb: BuildPiece = game_inst.build_system.spawn_piece("test_wb", wb_data, p.global_position + Vector3(2.0, 0.0, 0.0), 0.0)
+	wb.interact(p)
+	_assert(game_inst.inventory_screen.visible and game_inst.inventory_screen._station_filter == &"workbench", "Interacting with Workbench opens station crafting UI")
+	game_inst.inventory_screen.close_screen()
+
+	# Storage Chest deposit/withdraw + update_chest delta
+	var chest_data: BuildPieceData = ItemDatabase.get_build_piece(&"wood_chest")
+	var chest: BuildPiece = game_inst.build_system.spawn_piece("test_chest", chest_data, p.global_position + Vector3(4.0, 0.0, 0.0), 0.0)
+	var moved_in: int = chest.deposit_to_chest(&"wood", 8)
+	_assert(moved_in == 8 and chest.chest_items.size() == 1, "Wooden Chest deposits wood stack cleanly")
+	var taken_out: Dictionary = chest.withdraw_from_chest(0)
+	_assert(int(taken_out.get("amount", 0)) == 8 and chest.chest_items.is_empty(), "Wooden Chest withdraws wood stack cleanly")
+	NetworkManager.remote_world_delta_received.emit(&"update_chest", {"uid": "test_chest", "items": [{"id": "stone", "amount": 3}]})
+	_assert(chest.chest_items.size() == 1 and int(chest.chest_items[0]["amount"]) == 3, "update_chest delta syncs chest inventory across peers")
+
+	# Bed sleep skips night to dawn
+	var bed_data: BuildPieceData = ItemDatabase.get_build_piece(&"bed")
+	var bed: BuildPiece = game_inst.build_system.spawn_piece("test_bed", bed_data, p.global_position + Vector3(6.0, 0.0, 0.0), 0.0)
+	WorldClock.reset_clock(1234, 2, 0.85)
+	var day_before: int = WorldClock.day_number
+	bed.interact(p)
+	_assert(WorldClock.day_number == day_before + 1 and not WorldClock.is_night(), "Bed sleep skips night to morning")
+
+	# Atomic crafting refuses when bag is completely full with unrelated items
+	var full_inv: InventoryComponent = InventoryComponent.new()
+	game_inst.add_child(full_inv)
+	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+		full_inv.slots[i] = {"id": &"stone_axe", "amount": 1}
+	var club_rec: RecipeData = ItemDatabase.recipes[2] # rec_club: wood -> club
+	_assert(not full_inv.can_fit_after_craft(club_rec), "Atomic crafting blocks craft when bag has no room")
+	full_inv.queue_free()
+
+	# Stealth backstab & reduced detection
+	var stealth_bot: EnemyBase = EnemyBase.new()
+	stealth_bot.configure_archetype(&"greydwarf", 0)
+	game_inst.add_child(stealth_bot)
+	stealth_bot.global_position = p.global_position + Vector3(0.0, 0.0, -1.8)
+	stealth_bot.state = EnemyBase.AIState.PATROL
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var s_hp_before: float = stealth_bot.health.hp
+	p.is_sneaking = true
+	p.survival_stats.stamina = p.survival_stats.max_stamina
+	p.combat_component.set(&"_attack_cooldown", 0.0)
+	p.combat_component.begin_primary_action(p.camera.global_position, -p.camera.global_transform.basis.z)
+	var stealth_dealt: float = s_hp_before - stealth_bot.health.hp
+	_assert(stealth_dealt >= 30.0, "Sneak backstab deals 2.5x critical damage (%.1f)" % stealth_dealt)
+	p.is_sneaking = false
+	stealth_bot.queue_free()
+
+	# Encumbrance check (base 300)
+	p.inventory_component.add_item(&"silver", 30) # 30 * 12 = 360 > 300
+	_assert(p.inventory_component.is_encumbered(0.0), "InventoryComponent flags player encumbered past 300 weight")
+	p.inventory_component.remove_item(&"silver", 30)
+
 	_assert(game_inst.social_panel != null, "MainGame instantiates MultiplayerSocialPanel")
 	_assert(game_inst.social_panel._corner_chat_panel != null and game_inst.social_panel._corner_chat_panel.visible, "Persistent lower-right corner chat panel is always visible")
 	game_inst.social_panel.open_panel(false)

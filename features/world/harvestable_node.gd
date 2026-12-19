@@ -28,6 +28,7 @@ var requires_pickaxe: bool = false
 var vegvisir_boss_id: StringName = &"eikthyr"
 var _visual_root: Node3D
 var _is_felling: bool = false
+var _warned_no_axe: bool = false
 
 
 func setup(
@@ -207,7 +208,7 @@ func take_damage(data: DamageData) -> float:
 	if _is_felling or kind == NodeKind.VEGVISIR:
 		return 0.0
 
-	if kind == NodeKind.TREE and not data.is_chop:
+	if kind == NodeKind.TREE and required_tool_tier > 0 and not data.is_chop:
 		EventBus.notification_posted.emit("Need an Axe to chop %s" % display_name, Color(0.95, 0.72, 0.28))
 		return 0.0
 	if requires_pickaxe and not data.is_pickaxe:
@@ -217,8 +218,19 @@ func take_damage(data: DamageData) -> float:
 		EventBus.notification_posted.emit("Tool tier too low for %s" % display_name, Color(0.95, 0.45, 0.25))
 		return 0.0
 
-	var dealt: float = maxf(4.0, data.amount)
+	var mult: float = 1.0
+	if kind == NodeKind.TREE:
+		if data.is_chop:
+			mult = 1.85 # Axes chop trees significantly faster
+		else:
+			mult = 0.40 # Tier-0 trees can still be chopped bare-handed/non-axe, slowly
+			if not _warned_no_axe:
+				_warned_no_axe = true
+				EventBus.notification_posted.emit("Tip: Equip an Axe [1] to chop trees much faster!", Color(0.95, 0.80, 0.35))
+
+	var dealt: float = maxf(4.0, data.amount * mult)
 	hp -= dealt
+	DamagePopup3D.spawn(get_tree().current_scene, global_position + Vector3(0.0, 1.4, 0.0), "%d" % int(round(dealt)), &"weak" if data.is_chop and kind == NodeKind.TREE else &"normal")
 	if kind == NodeKind.TREE:
 		ProceduralAudio.play_sfx_3d(&"chop_wood", global_position)
 	else:

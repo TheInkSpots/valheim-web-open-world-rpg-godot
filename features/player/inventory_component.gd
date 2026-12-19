@@ -233,6 +233,25 @@ func use_slot(index: int, stats: SurvivalStatsComponent) -> bool:
 	return false
 
 
+func can_fit_after_craft(recipe: RecipeData) -> bool:
+	var res_data: ItemData = ItemDatabase.get_item(recipe.result_item_id)
+	if res_data == null:
+		return false
+	var free_slots: int = 0
+	var stack_space: int = 0
+	for slot: Variant in slots:
+		if slot == null:
+			free_slots += 1
+			continue
+		var sid: StringName = slot["id"]
+		var amt: int = int(slot["amount"]) - int(recipe.ingredients.get(sid, 0))
+		if amt <= 0:
+			free_slots += 1
+		elif sid == recipe.result_item_id:
+			stack_space += maxi(0, res_data.max_stack - amt)
+	return (stack_space + free_slots * res_data.max_stack) >= recipe.result_amount
+
+
 func can_craft(recipe: RecipeData, nearby_stations: Array[StringName]) -> bool:
 	if recipe == null:
 		return false
@@ -241,11 +260,40 @@ func can_craft(recipe: RecipeData, nearby_stations: Array[StringName]) -> bool:
 	for mat_id: StringName in recipe.ingredients.keys():
 		if not has_item(mat_id, int(recipe.ingredients[mat_id])):
 			return false
+	return can_fit_after_craft(recipe)
+
+
+func drop_slot(index: int, drop_pos: Vector3) -> bool:
+	if index < 0 or index >= TOTAL_SLOTS or slots[index] == null:
+		return false
+	var item_id: StringName = slots[index]["id"]
+	var amt: int = int(slots[index]["amount"])
+	slots[index] = null
+	if not has_item(item_id, 1):
+		if equipped_weapon == item_id:
+			equipped_weapon = &""
+		if equipped_shield == item_id:
+			equipped_shield = &""
+		if equipped_helm == item_id:
+			equipped_helm = &""
+		if equipped_chest == item_id:
+			equipped_chest = &""
+		if equipped_legs == item_id:
+			equipped_legs = &""
+		if equipped_cape == item_id:
+			equipped_cape = &""
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		LootPickup.spawn_synced(tree, item_id, amt, drop_pos, "", true)
+	inventory_changed.emit()
+	equipment_changed.emit()
 	return true
 
 
 func craft_recipe(recipe: RecipeData, nearby_stations: Array[StringName]) -> bool:
 	if not can_craft(recipe, nearby_stations):
+		if recipe != null and not can_fit_after_craft(recipe):
+			EventBus.notification_posted.emit("Inventory full — make room before crafting!", Color(0.95, 0.50, 0.25))
 		return false
 	for mat_id: StringName in recipe.ingredients.keys():
 		remove_item(mat_id, int(recipe.ingredients[mat_id]))

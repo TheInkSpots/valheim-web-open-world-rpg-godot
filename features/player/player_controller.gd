@@ -31,6 +31,7 @@ var respawn_position: Vector3 = Vector3(0.0, 7.5, 4.0)
 var ui_blocking_input: bool = false
 var current_ship: Node = null # ShipController when piloting a boat
 var build_system: Node = null
+var is_sneaking: bool = false
 
 var _dodge_timer: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
@@ -39,6 +40,8 @@ var _was_on_floor: bool = true
 var _env_check_timer: float = 0.0
 var _walk_bob_time: float = 0.0
 var _swing_anim_timer: float = 0.0
+var _encumbered_msg_timer: float = 0.0
+var _wishbone_ping_timer: float = 0.0
 var _right_arm: Node3D
 var _left_shield: Node3D
 
@@ -196,14 +199,22 @@ func _process_movement(delta: float) -> void:
 		return
 
 	var encumbered: bool = inventory_component.is_encumbered(survival_stats.get_extra_carry_weight())
-	var is_sneaking: bool = not ui_blocking_input and Input.is_action_pressed(&"sneak")
+	is_sneaking = not ui_blocking_input and Input.is_action_pressed(&"sneak")
 	var wants_sprint: bool = not ui_blocking_input and Input.is_action_pressed(&"sprint") and move_dir.length_squared() > 0.01 and not is_sneaking and not encumbered
+
+	if _encumbered_msg_timer > 0.0:
+		_encumbered_msg_timer -= delta
+	if _wishbone_ping_timer > 0.0:
+		_wishbone_ping_timer -= delta
 
 	var target_speed: float = WALK_SPEED * survival_stats.get_move_speed_multiplier()
 	if encumbered:
-		target_speed *= 0.42
+		target_speed = minf(target_speed * 0.42, 2.0)
 		if move_dir.length_squared() > 0.01:
 			survival_stats.drain_stamina_continuous(10.0, delta)
+			if _encumbered_msg_timer <= 0.0:
+				_encumbered_msg_timer = 6.0
+				EventBus.notification_posted.emit("Encumbered! Store items in a Chest or drop items.", Color(0.95, 0.62, 0.25))
 	elif is_swimming:
 		target_speed = SWIM_SPEED
 		if move_dir.length_squared() > 0.01:
@@ -372,6 +383,13 @@ func _update_environment_status() -> void:
 			in_smoke = true
 			break
 
+	if in_water and biome == WorldSeedGenerator.Biome.ASHLANDS and current_ship == null:
+		survival_stats.add_status_effect(&"burning", 2.0)
+
+	if biome == WorldSeedGenerator.Biome.MOUNTAINS and inventory_component.has_item(&"wishbone", 1) and _wishbone_ping_timer <= 0.0:
+		_wishbone_ping_timer = 12.0
+		EventBus.notification_posted.emit("Wishbone resonates — Silver veins lie nearby in the Mountains!", Color(0.84, 0.94, 1.0))
+
 	survival_stats.update_environment(
 		biome,
 		in_water,
@@ -396,6 +414,8 @@ func _on_player_damaged(final_dmg: float, _data: DamageData, _tag: StringName) -
 
 func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> void:
 	_swing_anim_timer = 0.28
+	if visual_root != null:
+		visual_root.rotation.y = yaw
 
 
 func _on_player_died(_killer: DamageData) -> void:

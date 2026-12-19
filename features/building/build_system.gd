@@ -55,8 +55,17 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 			var p: Array = payload.get("pos", [])
 			if d != null and p.size() == 3:
 				SaveManager.record_building_placed(payload)
-				spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
+				var sp: BuildPiece = spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
+				if payload.has("chest_items"):
+					sp.apply_chest_items(payload["chest_items"])
 				recalculate_structural_integrity()
+		&"update_chest":
+			var uid: String = String(payload.get("uid", ""))
+			var items_arr: Array = payload.get("items", [])
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					existing.apply_chest_items(items_arr)
+					break
 		&"remove_building":
 			var uid: String = String(payload.get("uid", ""))
 			SaveManager.remove_building_by_uid(uid)
@@ -377,5 +386,7 @@ func _restore_saved_buildings() -> void:
 		var d: BuildPieceData = ItemDatabase.get_build_piece(StringName(entry.get("piece_id", "")))
 		var p: Array = entry.get("pos", [])
 		if d != null and p.size() == 3:
-			spawn_piece(String(entry.get("uid", "")), d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(entry.get("rot_y", 0.0)))
+			var sp: BuildPiece = spawn_piece(String(entry.get("uid", "")), d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(entry.get("rot_y", 0.0)))
+			if entry.has("chest_items"):
+				sp.apply_chest_items(entry["chest_items"])
 	recalculate_structural_integrity()
