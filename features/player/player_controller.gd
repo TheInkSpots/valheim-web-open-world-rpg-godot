@@ -313,6 +313,13 @@ func set_respawn_point(pos: Vector3) -> void:
 	EventBus.notification_posted.emit("Spawn point set to Bed!", Color(0.65, 0.95, 0.65))
 
 
+func snap_to_ground(target_y: float) -> void:
+	global_position.y = target_y
+	velocity = Vector3.ZERO
+	_was_on_floor = true
+	_fall_start_y = target_y
+
+
 func _apply_fall_damage(fall_height: float) -> void:
 	if fall_height <= 4.0:
 		return

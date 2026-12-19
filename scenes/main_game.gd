@@ -23,10 +23,15 @@ var build_menu: BuildMenu
 var social_panel: MultiplayerSocialPanel
 var _pause_layer: CanvasLayer
 var _remote_avatars: Dictionary = {} # peer_id (int) -> RemoteVikingAvatar
+var _active_loot: Dictionary = {} # loot_uid (String) -> LootPickup
+var _active_ships: Dictionary = {} # ship_uid (String) -> ShipController
+var _ship_sync_timer: float = 0.0
 var _autosave_timer: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group(&"loot_manager")
+	add_to_group(&"ship_manager")
 	_setup_lighting_and_atmosphere()
 	_setup_world_and_systems()
 	_setup_ui()
@@ -36,6 +41,12 @@ func _ready() -> void:
 	EventBus.game_started.connect(_on_world_synced)
 	NetworkManager.remote_player_state_received.connect(_on_remote_player_state)
 	NetworkManager.peer_list_changed.connect(_on_peer_list_changed)
+	NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
+	NetworkManager.loot_grant_received.connect(_on_loot_grant_received)
+	NetworkManager.enemy_attack_player_received.connect(_on_enemy_attack_player_received)
+	NetworkManager.ship_snapshot_received.connect(_on_ship_snapshot_received)
+	NetworkManager.ship_control_requested.connect(_on_ship_control_requested)
+	NetworkManager.full_world_state_requested.connect(_on_full_world_state_requested)
 	WebPlatformBridge.pointer_lock_changed.connect(_on_pointer_lock_changed)
 
 	_on_peer_list_changed(NetworkManager.connected_peers)
@@ -54,6 +65,12 @@ func _process(delta: float) -> void:
 	if _autosave_timer >= 180.0 and player != null:
 		_autosave_timer = 0.0
 		SaveManager.save_world(player.serialize_player())
+
+	if NetworkManager.is_world_authority() and NetworkManager.is_multiplayer_active and not _active_ships.is_empty() and NetworkManager.connected_peers.size() > 1:
+		_ship_sync_timer += delta
+		if _ship_sync_timer >= 0.1:
+			_ship_sync_timer = 0.0
+			_broadcast_ship_snapshot()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -156,6 +173,8 @@ func _setup_world_and_systems() -> void:
 	enemy_spawner.name = "EnemySpawner"
 	add_child(enemy_spawner)
 	enemy_spawner.initialize(world_streamer, player)
+
+	reload_saved_ships()
 
 
 func _setup_ui() -> void:
@@ -375,6 +394,10 @@ func _compute_spawn_position(origin_y: float) -> Vector3:
 func _on_world_synced(world_seed: int, _world_name: String) -> void:
 	if world_streamer == null or player == null:
 		return
+	if not NetworkManager.is_world_authority():
+		if enemy_spawner != null:
+			enemy_spawner.clear_all_enemies()
+		_clear_all_loot()
 	world_streamer.initialize(world_seed, player)
 	var origin_y: float = world_streamer.get_height_at(0.0, 0.0)
 	if sacrificial_stones != null:
@@ -382,11 +405,214 @@ func _on_world_synced(world_seed: int, _world_name: String) -> void:
 		sacrificial_stones.refresh_hung_trophies()
 	if build_system != null:
 		build_system.reload_saved_buildings()
+	reload_saved_ships()
 	player.respawn_position = _compute_spawn_position(origin_y)
 	var py: float = world_streamer.get_height_at(player.global_position.x, player.global_position.z)
-	if player.global_position.y < py + 0.5:
-		player.global_position = Vector3(player.global_position.x, py + 1.2, player.global_position.z)
+	if absf(player.global_position.y - (py + 1.2)) > 2.5 or player.global_position.y < py + 0.5:
+		player.snap_to_ground(py + 1.2)
 	world_streamer.update_around_position(player.global_position)
+
+
+func spawn_world_loot(loot_uid: String, item_id: StringName, amount: int, world_pos: Vector3, broadcast: bool = true) -> LootPickup:
+	if _active_loot.has(loot_uid):
+		var existing: LootPickup = _active_loot[loot_uid]
+		if existing != null and is_instance_valid(existing):
+			return existing
+	var pickup: LootPickup = LootPickup.new()
+	pickup.loot_uid = loot_uid
+	pickup.item_id = item_id
+	pickup.amount = amount
+	add_child(pickup)
+	pickup.global_position = world_pos
+	_active_loot[loot_uid] = pickup
+	if broadcast:
+		NetworkManager.broadcast_world_delta(&"spawn_loot", {
+			"uid": loot_uid,
+			"item_id": String(item_id),
+			"amount": amount,
+			"pos": [snappedf(world_pos.x, 0.02), snappedf(world_pos.y, 0.02), snappedf(world_pos.z, 0.02)],
+		})
+	return pickup
+
+
+func untrack_world_loot(loot_uid: String) -> void:
+	_active_loot.erase(loot_uid)
+
+
+func _clear_all_loot() -> void:
+	for uid_var: Variant in _active_loot.keys():
+		var p: LootPickup = _active_loot[uid_var]
+		if p != null and is_instance_valid(p):
+			p.queue_free()
+	_active_loot.clear()
+
+
+func spawn_synced_ship(ship_uid: String, v_type: StringName, world_pos: Vector3, rot_y: float, broadcast: bool = true) -> ShipController:
+	if _active_ships.has(ship_uid):
+		var existing: ShipController = _active_ships[ship_uid]
+		if existing != null and is_instance_valid(existing):
+			return existing
+	var ship: ShipController = ShipController.new()
+	ship.ship_uid = ship_uid
+	ship.is_network_puppet = not NetworkManager.is_world_authority()
+	ship.configure_vessel(v_type)
+	add_child(ship)
+	ship.global_position = world_pos
+	ship.rotation.y = rot_y
+	_active_ships[ship_uid] = ship
+	if broadcast:
+		NetworkManager.broadcast_world_delta(&"spawn_ship", {
+			"uid": ship_uid,
+			"vessel_type": String(v_type),
+			"pos": [snappedf(world_pos.x, 0.02), snappedf(world_pos.y, 0.02), snappedf(world_pos.z, 0.02)],
+			"rot_y": snappedf(rot_y, 0.02),
+		})
+	return ship
+
+
+func reload_saved_ships() -> void:
+	for uid_var: Variant in _active_ships.keys():
+		var s: ShipController = _active_ships[uid_var]
+		if s != null and is_instance_valid(s):
+			s.queue_free()
+	_active_ships.clear()
+	var saved: Array = SaveManager.world_deltas.get("ships", [])
+	for entry_var: Variant in saved:
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var as Dictionary
+		var uid: String = String(entry.get("uid", ""))
+		var p: Array = entry.get("pos", [])
+		if not uid.is_empty() and p.size() == 3:
+			spawn_synced_ship(uid, StringName(String(entry.get("vessel_type", "karve"))), Vector3(float(p[0]), float(p[1]), float(p[2])), float(entry.get("rot_y", 0.0)), false)
+
+
+func _serialize_all_ships() -> Array:
+	var list: Array = []
+	var stale: Array[String] = []
+	for uid_var: Variant in _active_ships.keys():
+		var uid: String = String(uid_var)
+		var s: ShipController = _active_ships[uid]
+		if s == null or not is_instance_valid(s):
+			stale.append(uid)
+			continue
+		list.append(s.serialize_network_state())
+		SaveManager.update_ship_transform(uid, s.global_position, s.rotation.y)
+	for uid: String in stale:
+		_active_ships.erase(uid)
+	return list
+
+
+func _broadcast_ship_snapshot() -> void:
+	NetworkManager.broadcast_ship_snapshot(_serialize_all_ships())
+
+
+func _on_ship_snapshot_received(ships: Array) -> void:
+	if NetworkManager.is_world_authority():
+		return
+	var seen: Dictionary = {}
+	for entry_var: Variant in ships:
+		if not (entry_var is Dictionary):
+			continue
+		var d: Dictionary = entry_var as Dictionary
+		var uid: String = String(d.get("uid", ""))
+		if uid.is_empty():
+			continue
+		seen[uid] = true
+		var s: ShipController = _active_ships.get(uid, null)
+		if s == null or not is_instance_valid(s):
+			s = spawn_synced_ship(uid, StringName(String(d.get("vtype", "karve"))), Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0))), float(d.get("yaw", 0.0)), false)
+		s.apply_network_state(d)
+	var stale: Array[String] = []
+	for uid_var: Variant in _active_ships.keys():
+		var uid: String = String(uid_var)
+		if not seen.has(uid):
+			stale.append(uid)
+	for uid: String in stale:
+		var old_s: ShipController = _active_ships[uid]
+		if old_s != null and is_instance_valid(old_s):
+			old_s.queue_free()
+		_active_ships.erase(uid)
+
+
+func _on_ship_control_requested(sender_id: int, ship_uid: String, control: Dictionary) -> void:
+	if not NetworkManager.is_world_authority():
+		return
+	var ship: ShipController = _active_ships.get(ship_uid, null)
+	if ship == null or not is_instance_valid(ship):
+		return
+	var act: String = String(control.get("act", ""))
+	match act:
+		"mount":
+			if ship.pilot == null and ship.pilot_peer_id == 0:
+				ship.pilot_peer_id = sender_id
+		"release":
+			if ship.pilot_peer_id == sender_id:
+				ship.pilot_peer_id = 0
+				ship.rudder_input = 0.0
+		"throttle":
+			if ship.pilot_peer_id == sender_id:
+				ship.throttle = clampi(ship.throttle + int(control.get("step", 0)), -1, 3)
+		"rudder":
+			if ship.pilot_peer_id == sender_id:
+				ship.rudder_input = clampf(float(control.get("steer", 0.0)), -1.0, 1.0)
+				ship.moder_tailwind_active = bool(control.get("moder", false))
+
+
+func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void:
+	match delta_type:
+		&"spawn_loot":
+			var uid: String = String(payload.get("uid", ""))
+			var p: Array = payload.get("pos", [])
+			if not uid.is_empty() and p.size() == 3:
+				spawn_world_loot(uid, StringName(String(payload.get("item_id", "wood"))), int(payload.get("amount", 1)), Vector3(float(p[0]), float(p[1]), float(p[2])), false)
+		&"remove_loot":
+			var uid: String = String(payload.get("uid", ""))
+			var pickup: LootPickup = _active_loot.get(uid, null)
+			if pickup != null and is_instance_valid(pickup):
+				pickup.queue_free()
+			_active_loot.erase(uid)
+		&"claim_loot":
+			if not NetworkManager.is_world_authority():
+				return
+			var uid: String = String(payload.get("uid", ""))
+			var peer_id: int = int(payload.get("peer_id", 0))
+			var pickup: LootPickup = _active_loot.get(uid, null)
+			if pickup == null or not is_instance_valid(pickup) or peer_id <= 0:
+				return
+			var item_id: StringName = pickup.item_id
+			var amt: int = pickup.amount
+			_active_loot.erase(uid)
+			pickup.queue_free()
+			NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": uid})
+			NetworkManager.grant_loot_to_peer(peer_id, item_id, amt)
+
+
+func _on_loot_grant_received(item_id: StringName, amount: int) -> void:
+	if player != null and player.give_item(item_id, amount):
+		ProceduralAudio.play_sfx(&"pickup", -10.0)
+
+
+func _on_enemy_attack_player_received(enemy_net_id: int, dmg_payload: Dictionary) -> void:
+	if player == null:
+		return
+	var enemy_node: Node = enemy_spawner.get_enemy_by_id(enemy_net_id) if enemy_spawner != null else null
+	player.receive_damage(NetworkManager.unpack_damage_data(dmg_payload), enemy_node)
+
+
+func _on_full_world_state_requested(peer_id: int) -> void:
+	if not NetworkManager.is_world_authority():
+		return
+	for uid_var: Variant in _active_loot.keys():
+		var p: LootPickup = _active_loot[uid_var]
+		if p != null and is_instance_valid(p):
+			NetworkManager.send_world_delta_to_peer(peer_id, &"spawn_loot", {
+				"uid": p.loot_uid,
+				"item_id": String(p.item_id),
+				"amount": p.amount,
+				"pos": [snappedf(p.global_position.x, 0.02), snappedf(p.global_position.y, 0.02), snappedf(p.global_position.z, 0.02)],
+			})
+	NetworkManager.send_ship_snapshot_to_peer(peer_id, _serialize_all_ships())
 
 
 func _on_remote_player_state(peer_id: int, state: Dictionary) -> void:

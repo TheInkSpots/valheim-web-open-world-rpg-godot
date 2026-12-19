@@ -35,6 +35,8 @@ var _walk_bob_time: float = 0.0
 func setup(p_peer_id: int, p_name: String, p_is_host: bool, p_pvp: bool) -> void:
 	peer_id = p_peer_id
 	name = "RemoteViking_%d" % p_peer_id
+	add_to_group(&"players")
+	add_to_group(&"remote_players")
 	_build_visuals()
 	update_profile(p_name, p_is_host, p_pvp)
 

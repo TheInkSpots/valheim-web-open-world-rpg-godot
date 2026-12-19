@@ -92,4 +92,8 @@ func interact(player: Node) -> void:
 	ProceduralAudio.play_sfx(&"boss_horn", -3.0, 0.02)
 	EventBus.notification_posted.emit("%s awakens! (%s)" % [_boss_data.display_name, _boss_data.title], _boss_data.accent_color)
 	boss_summoned.emit(boss_id, global_position + Vector3(0.0, 1.5, 8.0))
-	get_tree().call_group(&"boss_spawner_listeners", &"spawn_forsaken_boss", boss_id, global_position + Vector3(0.0, 1.5, 8.0))
+	var spawn_pos: Vector3 = global_position + Vector3(0.0, 1.5, 8.0)
+	if NetworkManager.is_world_authority():
+		get_tree().call_group(&"boss_spawner_listeners", &"spawn_forsaken_boss", boss_id, spawn_pos)
+	else:
+		NetworkManager.request_summon_boss(boss_id, spawn_pos)

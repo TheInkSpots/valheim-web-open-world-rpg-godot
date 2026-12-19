@@ -9,6 +9,15 @@ var _hook_visuals: Dictionary = {} # StringName -> MeshInstance3D
 func _ready() -> void:
 	_build_stone_circle()
 	refresh_hung_trophies()
+	NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
+
+
+func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void:
+	if delta_type == &"hang_trophy":
+		var boss_id: StringName = StringName(String(payload.get("boss_id", "")))
+		if boss_id != &"":
+			SaveManager.mark_trophy_hung(boss_id)
+			refresh_hung_trophies()
 
 
 func _build_stone_circle() -> void:

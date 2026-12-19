@@ -10,6 +10,7 @@ var aoe_radius: float = 0.0
 var max_lifetime: float = 5.0
 var shooter: Node = null
 var color: Color = Color(0.95, 0.85, 0.5)
+var ignore_enemies: bool = false
 var _age: float = 0.0
 
 
@@ -31,7 +32,7 @@ func setup(
 
 func _ready() -> void:
 	collision_layer = 32 # Layer 6: Projectile
-	collision_mask = 1 | 2 | 4 | 8 # Terrain, Building, Player, Enemy
+	collision_mask = (1 | 2 | 4) if ignore_enemies else (1 | 2 | 4 | 8) # Terrain, Building, Player[, Enemy]
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var s: SphereShape3D = SphereShape3D.new()
@@ -91,7 +92,7 @@ func _trigger_aoe() -> void:
 	sphere.radius = aoe_radius
 	query.shape = sphere
 	query.transform = Transform3D(Basis.IDENTITY, global_position)
-	query.collision_mask = 4 | 8 # Player + Enemy
+	query.collision_mask = 4 if ignore_enemies else (4 | 8) # Player [+ Enemy]
 	var hits: Array[Dictionary] = space.intersect_shape(query, 24)
 	for hit: Dictionary in hits:
 		var collider: Object = hit.get("collider")

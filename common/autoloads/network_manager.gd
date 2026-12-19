@@ -19,9 +19,11 @@ const ZONE_SIZE: float = 64.0
 const INTEREST_RADIUS_ZONES: int = 3
 const SYNC_INTERVAL: float = 0.05 # 20 Hz
 const ROSTER_SYNC_INTERVAL: float = 2.0
+const CLOCK_SYNC_INTERVAL: float = 5.0
 const SIGNALING_KEEPALIVE_SEC: float = 25.0
 const SIGNALING_CONNECT_TIMEOUT_SEC: float = 10.0
-const MAX_RPC_PER_SECOND: int = 25
+const MAX_STATE_RPC_PER_SECOND: int = 35
+const MAX_ACTION_RPC_PER_SECOND: int = 45
 const MAX_CHAT_HISTORY: int = 100
 const MAX_CHAT_LEN: int = 180
 const MAX_DEBUG_LOGS: int = 40
@@ -40,6 +42,17 @@ signal debug_log_added(line: String)
 signal signaling_room_ready(is_host: bool, room_code: String, room_id: String)
 signal signaling_failed(reason: String)
 signal tunnel_test_completed(ok: bool, message: String)
+signal enemy_snapshot_received(enemies: Array)
+signal enemy_event_received(event_type: StringName, payload: Dictionary)
+signal enemy_damage_requested(sender_id: int, net_id: int, dmg_payload: Dictionary)
+signal enemy_parry_requested(sender_id: int, net_id: int, duration: float)
+signal enemy_attack_player_received(enemy_net_id: int, dmg_payload: Dictionary)
+signal boss_summon_requested(sender_id: int, boss_id: StringName, spawn_pos: Vector3)
+signal ship_snapshot_received(ships: Array)
+signal ship_control_requested(sender_id: int, ship_uid: String, control: Dictionary)
+signal loot_grant_received(item_id: StringName, amount: int)
+signal world_clock_synced(clock_data: Dictionary)
+signal full_world_state_requested(peer_id: int)
 
 var transport_mode: TransportMode = TransportMode.SINGLE_PLAYER
 var is_multiplayer_active: bool = false
@@ -53,10 +66,12 @@ var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": Stri
 var chat_history: Array[Dictionary] = []
 var debug_logs: PackedStringArray = PackedStringArray()
 
-var _rate_limit_counts: Dictionary = {} # peer_id -> int
+var _state_rate_counts: Dictionary = {} # peer_id -> int
+var _action_rate_counts: Dictionary = {} # peer_id -> int
 var _rate_limit_timer: float = 0.0
 var _sync_accumulator: float = 0.0
 var _roster_sync_timer: float = 0.0
+var _clock_sync_timer: float = 0.0
 var _force_immediate_sync: bool = false
 var _local_zone: Vector2i = Vector2i.ZERO
 var _last_peer_states: Dictionary = {} # peer_id (int) -> Dictionary
@@ -94,7 +109,8 @@ func _process(delta: float) -> void:
 	_rate_limit_timer += delta
 	if _rate_limit_timer >= 1.0:
 		_rate_limit_timer = 0.0
-		_rate_limit_counts.clear()
+		_state_rate_counts.clear()
+		_action_rate_counts.clear()
 
 	_poll_signaling(delta)
 	_tick_ice_flush_timers(delta)
@@ -105,6 +121,17 @@ func _process(delta: float) -> void:
 			_roster_sync_timer = 0.0
 			if connected_peers.size() > 1:
 				_rpc_sync_peer_roster.rpc(connected_peers)
+		_clock_sync_timer += delta
+		if _clock_sync_timer >= CLOCK_SYNC_INTERVAL:
+			_clock_sync_timer = 0.0
+			if connected_peers.size() > 1:
+				_rpc_sync_world_clock.rpc(WorldClock.serialize())
+
+
+func is_world_authority() -> bool:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return true
+	return multiplayer.is_server()
 
 
 static func normalize_signaling_url(raw_url: String) -> String:
@@ -435,6 +462,123 @@ func broadcast_world_delta(delta_type: StringName, payload: Dictionary) -> void:
 		_rpc_request_world_delta.rpc_id(1, String(delta_type), payload)
 
 
+func send_world_delta_to_peer(peer_id: int, delta_type: StringName, payload: Dictionary) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+		return
+	if peer_id > 1:
+		_rpc_apply_world_delta.rpc_id(peer_id, String(delta_type), payload)
+
+
+func broadcast_clock_now() -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
+		_rpc_sync_world_clock.rpc(WorldClock.serialize())
+
+
+static func pack_damage_data(d: DamageData) -> Dictionary:
+	if d == null:
+		return {}
+	return {
+		"amt": snappedf(d.amount, 0.05),
+		"type": d.damage_type,
+		"stg": snappedf(d.stagger_damage, 0.05),
+		"kb": snappedf(d.knockback_force, 0.05),
+		"dx": snappedf(d.knockback_direction.x, 0.01),
+		"dy": snappedf(d.knockback_direction.y, 0.01),
+		"dz": snappedf(d.knockback_direction.z, 0.01),
+		"pl": d.is_from_player,
+		"chop": d.is_chop,
+		"pick": d.is_pickaxe,
+		"tier": d.tool_tier,
+		"crit": d.is_crit,
+		"src": String(d.source_name),
+	}
+
+
+static func unpack_damage_data(dict: Dictionary) -> DamageData:
+	var dir: Vector3 = Vector3(float(dict.get("dx", 0.0)), float(dict.get("dy", 0.0)), float(dict.get("dz", 0.0)))
+	var d: DamageData = DamageData.create(
+		float(dict.get("amt", 0.0)),
+		int(dict.get("type", DamageData.DamageType.BLUNT)),
+		float(dict.get("stg", 0.0)),
+		float(dict.get("kb", 0.0)),
+		dir,
+		bool(dict.get("pl", false))
+	)
+	d.is_chop = bool(dict.get("chop", false))
+	d.is_pickaxe = bool(dict.get("pick", false))
+	d.tool_tier = int(dict.get("tier", 0))
+	d.is_crit = bool(dict.get("crit", false))
+	d.source_name = StringName(String(dict.get("src", "")))
+	return d
+
+
+func broadcast_enemy_snapshot(enemies: Array) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
+		_rpc_sync_enemies.rpc(enemies)
+
+
+func send_enemy_snapshot_to_peer(peer_id: int, enemies: Array) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and peer_id > 1:
+		_rpc_sync_enemies_reliable.rpc_id(peer_id, enemies)
+
+
+func broadcast_enemy_event(event_type: StringName, payload: Dictionary) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
+		_rpc_enemy_event.rpc(String(event_type), payload)
+
+
+func request_enemy_damage(net_id: int, dmg: DamageData) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		_rpc_request_enemy_damage.rpc_id(1, net_id, pack_damage_data(dmg))
+
+
+func request_enemy_parry(net_id: int, stagger_duration: float) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		_rpc_request_enemy_parry.rpc_id(1, net_id, stagger_duration)
+
+
+func notify_enemy_attack_player(target_peer_id: int, enemy_net_id: int, dmg: DamageData) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and target_peer_id > 1:
+		_rpc_enemy_attack_player.rpc_id(target_peer_id, enemy_net_id, pack_damage_data(dmg))
+
+
+func request_summon_boss(boss_id: StringName, spawn_pos: Vector3) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		_rpc_request_summon_boss.rpc_id(1, String(boss_id), [spawn_pos.x, spawn_pos.y, spawn_pos.z])
+
+
+func request_pickup_loot(loot_uid: String) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		_rpc_request_pickup_loot.rpc_id(1, loot_uid)
+
+
+func grant_loot_to_peer(peer_id: int, item_id: StringName, amount: int) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+		return
+	if peer_id == 1:
+		loot_grant_received.emit(item_id, amount)
+	elif peer_id > 1:
+		_rpc_grant_loot.rpc_id(peer_id, String(item_id), amount)
+
+
+func broadcast_ship_snapshot(ships: Array) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
+		_rpc_sync_ships.rpc(ships)
+
+
+func send_ship_snapshot_to_peer(peer_id: int, ships: Array) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and peer_id > 1:
+		_rpc_sync_ships_reliable.rpc_id(peer_id, ships)
+
+
+func request_ship_control(ship_uid: String, control: Dictionary, reliable: bool = false) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		if reliable:
+			_rpc_request_ship_control_reliable.rpc_id(1, ship_uid, control)
+		else:
+			_rpc_request_ship_control_unreliable.rpc_id(1, ship_uid, control)
+
+
 func send_chat_message(raw_text: String) -> void:
 	var clean: String = _sanitize_chat_text(raw_text)
 	if clean.is_empty():
@@ -458,7 +602,7 @@ func _rpc_submit_player_state(state: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not _check_rate_limit(sender_id):
+	if not _check_state_rate_limit(sender_id):
 		return
 	_relay_player_state(sender_id, state)
 
@@ -492,16 +636,129 @@ func _rpc_request_world_delta(delta_type: String, payload: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not _check_rate_limit(sender_id):
+	if not _check_action_rate_limit(sender_id):
 		return
 	if delta_type.is_empty() or payload.size() > 32:
 		return
-	_rpc_apply_world_delta.rpc(delta_type, payload)
+	# Apply locally on Host AND relay to all other connected clients (avoiding sender echo).
+	remote_world_delta_received.emit(StringName(delta_type), payload)
+	for peer_id_var: Variant in connected_peers.keys():
+		var pid: int = int(peer_id_var)
+		if pid != 1 and pid != sender_id:
+			_rpc_apply_world_delta.rpc_id(pid, delta_type, payload)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_world_delta(delta_type: String, payload: Dictionary) -> void:
 	remote_world_delta_received.emit(StringName(delta_type), payload)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_world_clock(clock_data: Dictionary) -> void:
+	WorldClock.deserialize(clock_data)
+	world_clock_synced.emit(clock_data)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_enemies(enemies: Array) -> void:
+	enemy_snapshot_received.emit(enemies)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_enemies_reliable(enemies: Array) -> void:
+	enemy_snapshot_received.emit(enemies)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_enemy_event(event_type: String, payload: Dictionary) -> void:
+	enemy_event_received.emit(StringName(event_type), payload)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_enemy_damage(net_id: int, dmg_payload: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	enemy_damage_requested.emit(sender_id, net_id, dmg_payload)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_enemy_parry(net_id: int, duration: float) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	enemy_parry_requested.emit(sender_id, net_id, clampf(duration, 0.2, 4.0))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_enemy_attack_player(enemy_net_id: int, dmg_payload: Dictionary) -> void:
+	enemy_attack_player_received.emit(enemy_net_id, dmg_payload)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_summon_boss(boss_id: String, pos_arr: Array) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	if boss_id.is_empty() or pos_arr.size() != 3:
+		return
+	boss_summon_requested.emit(sender_id, StringName(boss_id), Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2])))
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_pickup_loot(loot_uid: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	if loot_uid.is_empty():
+		return
+	remote_world_delta_received.emit(&"claim_loot", {"uid": loot_uid, "peer_id": sender_id})
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_grant_loot(item_id: String, amount: int) -> void:
+	if amount > 0 and not item_id.is_empty():
+		loot_grant_received.emit(StringName(item_id), amount)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_ships(ships: Array) -> void:
+	ship_snapshot_received.emit(ships)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_ships_reliable(ships: Array) -> void:
+	ship_snapshot_received.emit(ships)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_ship_control_reliable(ship_uid: String, control: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	if not ship_uid.is_empty():
+		ship_control_requested.emit(sender_id, ship_uid, control)
+
+
+@rpc("any_peer", "unreliable_ordered")
+func _rpc_request_ship_control_unreliable(ship_uid: String, control: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_state_rate_limit(sender_id):
+		return
+	if not ship_uid.is_empty():
+		ship_control_requested.emit(sender_id, ship_uid, control)
 
 
 @rpc("any_peer", "reliable")
@@ -515,7 +772,7 @@ func _rpc_register_profile(player_name: String) -> void:
 	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false)
 	peer_list_changed.emit(connected_peers)
 
-	_rpc_sync_world_seed.rpc_id(sender_id, SaveManager.active_world_seed, SaveManager.active_world_name, SaveManager.world_deltas)
+	_rpc_sync_world_seed.rpc_id(sender_id, SaveManager.active_world_seed, SaveManager.active_world_name, SaveManager.world_deltas, WorldClock.serialize())
 	_rpc_sync_peer_roster.rpc(connected_peers)
 
 	# Replay latest known positions of all currently active peers so joiners see everyone immediately
@@ -525,14 +782,18 @@ func _rpc_register_profile(player_name: String) -> void:
 			_rpc_receive_player_state.rpc_id(sender_id, pid, _last_peer_states[pid])
 	_force_immediate_sync = true
 
+	full_world_state_requested.emit(sender_id)
 	_broadcast_chat(0, "Valheim", "%s arrived in Midgard!" % safe_name, true)
 
 
 @rpc("authority", "reliable")
-func _rpc_sync_world_seed(world_seed: int, world_name: String, deltas: Dictionary) -> void:
+func _rpc_sync_world_seed(world_seed: int, world_name: String, deltas: Dictionary, clock_data: Dictionary) -> void:
 	SaveManager.active_world_seed = world_seed
 	SaveManager.active_world_name = world_name
 	SaveManager.world_deltas = deltas.duplicate(true)
+	if not clock_data.is_empty():
+		WorldClock.deserialize(clock_data)
+		world_clock_synced.emit(clock_data)
 	EventBus.game_started.emit(world_seed, world_name)
 
 
@@ -547,7 +808,7 @@ func _rpc_submit_chat_message(text: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not _check_rate_limit(sender_id):
+	if not _check_action_rate_limit(sender_id):
 		return
 	var clean: String = _sanitize_chat_text(text)
 	if clean.is_empty():
@@ -867,10 +1128,16 @@ func _time_str() -> String:
 	return "%02d:%02d" % [int(t.get("hour", 0)), int(t.get("minute", 0))]
 
 
-func _check_rate_limit(peer_id: int) -> bool:
-	var count: int = int(_rate_limit_counts.get(peer_id, 0)) + 1
-	_rate_limit_counts[peer_id] = count
-	return count <= MAX_RPC_PER_SECOND
+func _check_state_rate_limit(peer_id: int) -> bool:
+	var count: int = int(_state_rate_counts.get(peer_id, 0)) + 1
+	_state_rate_counts[peer_id] = count
+	return count <= MAX_STATE_RPC_PER_SECOND
+
+
+func _check_action_rate_limit(peer_id: int) -> bool:
+	var count: int = int(_action_rate_counts.get(peer_id, 0)) + 1
+	_action_rate_counts[peer_id] = count
+	return count <= MAX_ACTION_RPC_PER_SECOND
 
 
 func _on_peer_connected(peer_id: int) -> void:

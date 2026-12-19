@@ -49,7 +49,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
-	if state == AIState.DEAD or target_player == null or boss_data == null:
+	if is_network_puppet:
+		return
+	if state == AIState.DEAD or target_player == null or not is_instance_valid(target_player) or boss_data == null:
 		return
 	_special_cooldown -= delta
 	if _special_cooldown <= 0.0:
@@ -58,15 +60,32 @@ func _physics_process(delta: float) -> void:
 		_cast_boss_special(target_player, phase_2)
 
 
+func apply_network_state(d: Dictionary) -> void:
+	super.apply_network_state(d)
+	if boss_data != null and health != null:
+		EventBus.boss_encounter_updated.emit("%s — %s" % [boss_data.display_name, boss_data.title], health.hp, health.max_hp, health.hp > 0.0)
+
+
 func _cast_boss_special(target: Node3D, phase_2: bool) -> void:
 	var dir: Vector3 = (target.global_position + Vector3(0.0, 1.0, 0.0) - (global_position + Vector3(0.0, 2.0, 0.0))).normalized()
 	var dmg_amt: float = attack_damage * (1.35 if phase_2 else 1.0)
 	var dmg: DamageData = DamageData.create(dmg_amt, boss_data.damage_type, dmg_amt * 0.9, 6.0, dir, false)
+	var vel: Vector3 = dir * 22.0
+	var spawn_p: Vector3 = global_position + Vector3(0.0, 2.2, 0.0) + dir * 1.4
 	var proj: Projectile = Projectile.new()
-	proj.setup(dir * 22.0, 0.2, dmg, self, boss_data.accent_color, 3.2)
+	proj.setup(vel, 0.2, dmg, self, boss_data.accent_color, 3.2)
 	get_tree().current_scene.add_child(proj)
-	proj.global_position = global_position + Vector3(0.0, 2.2, 0.0) + dir * 1.4
+	proj.global_position = spawn_p
 	ProceduralAudio.play_sfx_3d(&"boss_horn", global_position, -6.0)
+	if NetworkManager.is_multiplayer_active:
+		NetworkManager.broadcast_enemy_event(&"boss_special", {
+			"id": net_id,
+			"pos": [spawn_p.x, spawn_p.y, spawn_p.z],
+			"vel": [vel.x, vel.y, vel.z],
+			"dmg": NetworkManager.pack_damage_data(dmg),
+			"col": [boss_data.accent_color.r, boss_data.accent_color.g, boss_data.accent_color.b],
+			"aoe": 3.2,
+		})
 
 
 func _on_boss_health_changed(cur_hp: float, m_hp: float) -> void:
@@ -78,6 +97,8 @@ func _on_boss_health_changed(cur_hp: float, m_hp: float) -> void:
 func _on_died(killer: DamageData) -> void:
 	if boss_data != null:
 		SaveManager.mark_boss_defeated(boss_data.id)
+		if not is_network_puppet and NetworkManager.is_multiplayer_active:
+			NetworkManager.broadcast_world_delta(&"defeat_boss", {"boss_id": String(boss_data.id)})
 		EventBus.boss_encounter_updated.emit(boss_data.display_name, 0.0, health.max_hp, false)
 		EventBus.notification_posted.emit(
 			"%s VANQUISHED! Bring the %s Trophy to the Sacrificial Stones!" % [boss_data.display_name.to_upper(), boss_data.display_name],

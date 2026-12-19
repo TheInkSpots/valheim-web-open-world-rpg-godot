@@ -94,13 +94,15 @@ func schedule_collapse_if_unsupported() -> void:
 
 func collapse_and_drop() -> void:
 	SaveManager.remove_building_by_uid(uid)
-	if piece_data != null and get_tree().current_scene != null:
-		for mat_id: StringName in piece_data.cost.keys():
-			var pickup: LootPickup = LootPickup.new()
-			pickup.item_id = mat_id
-			pickup.amount = int(piece_data.cost[mat_id])
-			get_tree().current_scene.add_child(pickup)
-			pickup.global_position = global_position + Vector3(0.0, 0.5, 0.0)
+	if NetworkManager.is_world_authority():
+		NetworkManager.broadcast_world_delta(&"remove_building", {"uid": uid})
+		var tree: SceneTree = get_tree()
+		if piece_data != null and tree != null:
+			var idx: int = 0
+			for mat_id: StringName in piece_data.cost.keys():
+				var l_uid: String = "col_%s_%d" % [uid, idx]
+				idx += 1
+				LootPickup.spawn_synced(tree, mat_id, int(piece_data.cost[mat_id]), global_position + Vector3(0.0, 0.5, 0.0), l_uid, true)
 	EventBus.notification_posted.emit("%s collapsed (insufficient structural support)!" % (piece_data.display_name if piece_data != null else "Structure"), Color(0.95, 0.36, 0.22))
 	queue_free()
 
@@ -128,6 +130,7 @@ func interact(player: Node) -> void:
 	if piece_data.emits_heat and not fire_lit:
 		fire_lit = true
 		_update_flame_visual()
+		NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": true})
 		EventBus.notification_posted.emit("Relit Campfire.", Color(0.98, 0.65, 0.24))
 		return
 	if piece_data.is_portal:
@@ -161,9 +164,11 @@ func _tick_campfire(delta: float) -> void:
 	var has_roof: bool = not space.intersect_ray(roof_ray).is_empty()
 
 	if fire_lit and WorldClock.is_raining_or_storm() and not has_roof:
-		fire_lit = false
-		_update_flame_visual()
-		EventBus.notification_posted.emit("Rain extinguished an unsheltered Campfire!", Color(0.60, 0.78, 0.95))
+		if NetworkManager.is_world_authority():
+			fire_lit = false
+			_update_flame_visual()
+			NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": false})
+			EventBus.notification_posted.emit("Rain extinguished an unsheltered Campfire!", Color(0.60, 0.78, 0.95))
 		return
 
 	if not fire_lit:
@@ -177,14 +182,20 @@ func _tick_campfire(delta: float) -> void:
 			if sm is SmokeVolume and (sm as SmokeVolume).source_fire_uid == uid and (sm as SmokeVolume).is_trapped:
 				trapped_count += 1
 		if trapped_count >= 4:
-			fire_lit = false
-			_update_flame_visual()
-			EventBus.notification_posted.emit("Campfire smothered by trapped smoke! Build a roof chimney vent.", Color(0.85, 0.65, 0.45))
+			if NetworkManager.is_world_authority():
+				fire_lit = false
+				_update_flame_visual()
+				NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": false})
+				EventBus.notification_posted.emit("Campfire smothered by trapped smoke! Build a roof chimney vent.", Color(0.85, 0.65, 0.45))
 			return
 		var puff: SmokeVolume = SmokeVolume.new()
 		puff.source_fire_uid = uid
 		get_tree().current_scene.add_child(puff)
 		puff.global_position = global_position + Vector3(0.0, 0.65, 0.0)
+
+
+func refresh_fire_visual() -> void:
+	_update_flame_visual()
 
 
 func _update_flame_visual() -> void:

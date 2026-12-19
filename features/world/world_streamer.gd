@@ -88,6 +88,7 @@ func reveal_boss_altar(boss_id: StringName) -> void:
 	var boss: BossData = ItemDatabase.get_boss(boss_id)
 	var altar_pos: Vector3 = generator.get_altar_position(boss_id)
 	SaveManager.discover_boss_altar(boss_id, altar_pos)
+	NetworkManager.broadcast_world_delta(&"discover_altar", {"boss_id": String(boss_id)})
 	var bname: String = boss.display_name if boss != null else String(boss_id)
 	EventBus.notification_posted.emit(
 		"Vegvisir revealed %s's Forsaken Altar at (%d, %d)! Open Map [M]." % [bname, int(altar_pos.x), int(altar_pos.z)],
@@ -111,11 +112,29 @@ func _load_chunk(coords: Vector2i) -> void:
 
 
 func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void:
-	if delta_type == &"remove_harvestable":
-		var ckey: String = String(payload.get("chunk", ""))
-		var uid: String = String(payload.get("uid", ""))
-		SaveManager.record_harvestable_removed(ckey, uid)
-		for chunk: TerrainChunk in active_chunks.values():
-			if chunk.chunk_key == ckey:
-				chunk.remove_harvestable_by_uid(uid)
-				break
+	match delta_type:
+		&"remove_harvestable":
+			var ckey: String = String(payload.get("chunk", ""))
+			var uid: String = String(payload.get("uid", ""))
+			SaveManager.record_harvestable_removed(ckey, uid)
+			for chunk: TerrainChunk in active_chunks.values():
+				if chunk.chunk_key == ckey:
+					chunk.remove_harvestable_by_uid(uid)
+					break
+		&"damage_harvestable":
+			var ckey: String = String(payload.get("chunk", ""))
+			var uid: String = String(payload.get("uid", ""))
+			var new_hp: float = float(payload.get("hp", 0.0))
+			for chunk: TerrainChunk in active_chunks.values():
+				if chunk.chunk_key == ckey:
+					chunk.apply_remote_harvestable_damage(uid, new_hp)
+					break
+		&"discover_altar":
+			if generator != null:
+				var boss_id: StringName = StringName(String(payload.get("boss_id", "")))
+				if boss_id != &"":
+					SaveManager.discover_boss_altar(boss_id, generator.get_altar_position(boss_id))
+		&"defeat_boss":
+			var boss_id: StringName = StringName(String(payload.get("boss_id", "")))
+			if boss_id != &"":
+				SaveManager.mark_boss_defeated(boss_id)

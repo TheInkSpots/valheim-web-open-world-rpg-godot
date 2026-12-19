@@ -34,6 +34,13 @@ func remove_harvestable_by_uid(uid: String) -> void:
 		_harvestables.erase(uid)
 
 
+func apply_remote_harvestable_damage(uid: String, new_hp: float) -> void:
+	if _harvestables.has(uid):
+		var node: Node = _harvestables[uid]
+		if is_instance_valid(node) and node.has_method(&"apply_remote_damage"):
+			node.call(&"apply_remote_damage", new_hp)
+
+
 func _generate_terrain_mesh() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

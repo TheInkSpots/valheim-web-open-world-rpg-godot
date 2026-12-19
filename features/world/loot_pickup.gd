@@ -4,8 +4,36 @@ extends Area3D
 
 var item_id: StringName = &"wood"
 var amount: int = 1
+var loot_uid: String = ""
+var _claim_pending: bool = false
 var _bob_phase: float = 0.0
 var _mesh_pivot: Node3D
+
+
+static func spawn_synced(
+	tree: SceneTree,
+	p_item_id: StringName,
+	p_amount: int,
+	world_pos: Vector3,
+	uid_override: String = "",
+	broadcast: bool = true
+) -> LootPickup:
+	if tree == null:
+		return null
+	var mgr: Node = tree.get_first_node_in_group(&"loot_manager")
+	var final_uid: String = uid_override if not uid_override.is_empty() else "loot_%d_%d" % [Time.get_ticks_msec(), randi() % 100000]
+	if mgr != null and mgr.has_method(&"spawn_world_loot"):
+		return mgr.call(&"spawn_world_loot", final_uid, p_item_id, p_amount, world_pos, broadcast) as LootPickup
+	var parent_node: Node = tree.current_scene
+	if parent_node == null:
+		return null
+	var pickup: LootPickup = LootPickup.new()
+	pickup.loot_uid = final_uid
+	pickup.item_id = p_item_id
+	pickup.amount = p_amount
+	parent_node.add_child(pickup)
+	pickup.global_position = world_pos
+	return pickup
 
 
 func _ready() -> void:
@@ -47,8 +75,19 @@ func get_interact_prompt() -> String:
 
 
 func interact(player: Node) -> void:
-	if player.has_method(&"give_item"):
-		var added: bool = player.call(&"give_item", item_id, amount)
-		if added:
-			ProceduralAudio.play_sfx(&"pickup", -10.0)
-			queue_free()
+	if NetworkManager.is_world_authority():
+		if player.has_method(&"give_item"):
+			var added: bool = player.call(&"give_item", item_id, amount)
+			if added:
+				ProceduralAudio.play_sfx(&"pickup", -10.0)
+				if not loot_uid.is_empty():
+					NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": loot_uid})
+					var mgr: Node = get_tree().get_first_node_in_group(&"loot_manager")
+					if mgr != null and mgr.has_method(&"untrack_world_loot"):
+						mgr.call(&"untrack_world_loot", loot_uid)
+				queue_free()
+	else:
+		if _claim_pending or loot_uid.is_empty():
+			return
+		_claim_pending = true
+		NetworkManager.request_pickup_loot(loot_uid)

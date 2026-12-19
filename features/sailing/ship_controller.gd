@@ -6,6 +6,9 @@ extends CharacterBody3D
 ## within 45° headwind dead-zone, and Moder's guaranteed tailwind Forsaken Power).
 
 var vessel_type: StringName = &"karve"
+var ship_uid: String = ""
+var pilot_peer_id: int = 0
+var is_network_puppet: bool = false
 var display_name: String = "Karve"
 var max_speed: float = 11.0
 var paddle_speed: float = 3.2
@@ -24,6 +27,9 @@ var cargo_items: Array[Dictionary] = []
 
 var _sail_mesh: MeshInstance3D
 var _helm_marker: Node3D
+var _net_target_pos: Vector3 = Vector3.ZERO
+var _net_target_yaw: float = 0.0
+var _net_has_state: bool = false
 
 
 func configure_vessel(v_type: StringName) -> void:
@@ -69,6 +75,22 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_network_puppet:
+		if _net_has_state:
+			var alpha: float = clampf(10.0 * delta, 0.0, 1.0)
+			global_position = global_position.lerp(_net_target_pos, alpha)
+			rotation.y = lerp_angle(rotation.y, _net_target_yaw, alpha)
+		if _sail_mesh != null:
+			_sail_mesh.visible = throttle >= 2
+			_sail_mesh.scale.y = 1.0 if throttle == 3 else 0.55
+		if pilot != null and is_instance_valid(pilot):
+			var p_fwd_3d: Vector3 = -global_transform.basis.z
+			var p_fwd_2d: Vector2 = Vector2(p_fwd_3d.x, p_fwd_3d.z).normalized()
+			var p_wind: Vector2 = p_fwd_2d if moder_tailwind_active else WorldClock.wind_direction.normalized()
+			var p_ang: float = rad_to_deg(p_fwd_2d.angle_to(p_wind))
+			EventBus.sailing_state_changed.emit(true, display_name, throttle, p_ang, Vector2(velocity.x, velocity.z).length())
+		return
+
 	var t_sec: float = Time.get_ticks_msec() * 0.001
 	var wave_y: float = OceanPlane.sample_wave_height(global_position.x, global_position.z, t_sec)
 	global_position.y = lerpf(global_position.y, wave_y + 0.15, 5.0 * delta)
@@ -126,18 +148,51 @@ static func compute_wind_speed(
 	return p_max_speed * sail_efficiency * throttle_factor * wind_factor
 
 
+func serialize_network_state() -> Dictionary:
+	return {
+		"uid": ship_uid,
+		"vtype": String(vessel_type),
+		"x": snappedf(global_position.x, 0.02),
+		"y": snappedf(global_position.y, 0.02),
+		"z": snappedf(global_position.z, 0.02),
+		"yaw": snappedf(rotation.y, 0.02),
+		"thr": throttle,
+		"pilot": pilot_peer_id,
+		"hp": snappedf(hp, 1.0),
+	}
+
+
+func apply_network_state(d: Dictionary) -> void:
+	_net_target_pos = Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
+	_net_target_yaw = float(d.get("yaw", 0.0))
+	throttle = int(d.get("thr", throttle))
+	pilot_peer_id = int(d.get("pilot", pilot_peer_id))
+	hp = float(d.get("hp", hp))
+	if not _net_has_state or global_position.distance_to(_net_target_pos) > 25.0:
+		_net_has_state = true
+		global_position = _net_target_pos
+		rotation.y = _net_target_yaw
+
+
 func adjust_throttle(step: int) -> void:
 	throttle = clampi(throttle + step, -1, 3)
+	if is_network_puppet and not ship_uid.is_empty():
+		NetworkManager.request_ship_control(ship_uid, {"act": "throttle", "step": step}, true)
 
 
 func set_rudder_input(steer: float, moder_active: bool) -> void:
 	rudder_input = clampf(steer, -1.0, 1.0)
 	moder_tailwind_active = moder_active
+	if is_network_puppet and not ship_uid.is_empty():
+		NetworkManager.request_ship_control(ship_uid, {"act": "rudder", "steer": rudder_input, "moder": moder_active}, false)
 
 
 func release_helm() -> void:
 	pilot = null
+	pilot_peer_id = 0
 	rudder_input = 0.0
+	if is_network_puppet and not ship_uid.is_empty():
+		NetworkManager.request_ship_control(ship_uid, {"act": "release"}, true)
 
 
 func get_helm_world_position() -> Vector3:
@@ -153,7 +208,10 @@ func get_interact_prompt() -> String:
 func interact(player: Node) -> void:
 	if player is PlayerController:
 		pilot = player as PlayerController
+		pilot_peer_id = NetworkManager.local_peer_id
 		pilot.mount_ship(self)
+		if is_network_puppet and not ship_uid.is_empty():
+			NetworkManager.request_ship_control(ship_uid, {"act": "mount"}, true)
 
 
 func _build_ship_visuals() -> void:

@@ -130,6 +130,31 @@ func discover_boss_altar(boss_id: StringName, world_pos: Vector3) -> void:
 	has_unsaved_changes = true
 
 
+func record_ship_spawned(entry: Dictionary) -> void:
+	var ships: Array = world_deltas["ships"]
+	var uid: String = String(entry.get("uid", ""))
+	if uid.is_empty():
+		return
+	for i: int in range(ships.size()):
+		if ships[i] is Dictionary and String((ships[i] as Dictionary).get("uid", "")) == uid:
+			ships[i] = entry.duplicate(true)
+			has_unsaved_changes = true
+			return
+	ships.append(entry.duplicate(true))
+	has_unsaved_changes = true
+
+
+func update_ship_transform(uid: String, pos: Vector3, rot_y: float) -> void:
+	var ships: Array = world_deltas["ships"]
+	for i: int in range(ships.size()):
+		if ships[i] is Dictionary and String((ships[i] as Dictionary).get("uid", "")) == uid:
+			var entry: Dictionary = ships[i] as Dictionary
+			entry["pos"] = [pos.x, pos.y, pos.z]
+			entry["rot_y"] = rot_y
+			has_unsaved_changes = true
+			return
+
+
 func build_save_payload(current_player_state: Dictionary) -> Dictionary:
 	player_state = current_player_state.duplicate(true)
 	return {

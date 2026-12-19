@@ -233,7 +233,20 @@ func take_damage(data: DamageData) -> float:
 
 	if hp <= 0.0:
 		_complete_harvest()
+	else:
+		NetworkManager.broadcast_world_delta(&"damage_harvestable", {"chunk": chunk_key, "uid": uid, "hp": snappedf(hp, 0.5)})
 	return dealt
+
+
+func apply_remote_damage(new_hp: float) -> void:
+	if _is_felling or kind == NodeKind.VEGVISIR:
+		return
+	hp = minf(hp, maxf(0.0, new_hp))
+	if _visual_root != null:
+		var tw: Tween = create_tween()
+		tw.tween_property(_visual_root, "rotation_degrees:z", 5.0, 0.05)
+		tw.tween_property(_visual_root, "rotation_degrees:z", -3.0, 0.06)
+		tw.tween_property(_visual_root, "rotation_degrees:z", 0.0, 0.06)
 
 
 func _complete_harvest() -> void:
@@ -251,17 +264,13 @@ func _complete_harvest() -> void:
 
 
 func _spawn_drops_and_free() -> void:
-	var parent_node: Node = get_tree().current_scene
-	if parent_node != null:
-		_spawn_loot(parent_node, drop_item_id, drop_amount, Vector3(0.0, 0.6, 0.0))
+	var tree: SceneTree = get_tree()
+	if tree != null:
+		_spawn_loot(tree, drop_item_id, drop_amount, Vector3(0.0, 0.6, 0.0), "%s_d0" % uid)
 		if secondary_drop_id != &"" and secondary_drop_amount > 0 and kind == NodeKind.TREE:
-			_spawn_loot(parent_node, secondary_drop_id, secondary_drop_amount, Vector3(0.6, 0.6, 0.3))
+			_spawn_loot(tree, secondary_drop_id, secondary_drop_amount, Vector3(0.6, 0.6, 0.3), "%s_d1" % uid)
 	queue_free()
 
 
-func _spawn_loot(parent_node: Node, id: StringName, amt: int, offset: Vector3) -> void:
-	var pickup: LootPickup = LootPickup.new()
-	pickup.item_id = id
-	pickup.amount = amt
-	parent_node.add_child(pickup)
-	pickup.global_position = global_position + offset
+func _spawn_loot(tree: SceneTree, id: StringName, amt: int, offset: Vector3, drop_uid: String) -> void:
+	LootPickup.spawn_synced(tree, id, amt, global_position + offset, drop_uid, true)

@@ -16,6 +16,8 @@ enum AIState {
 var archetype_id: StringName = &"greyling"
 var display_name: String = "Greyling"
 var star_level: int = 0 # 0, 1, or 2 stars (night spawns)
+var net_id: int = 0
+var is_network_puppet: bool = false
 var move_speed: float = 4.2
 var detect_range: float = 16.0
 var attack_range: float = 2.3
@@ -37,6 +39,9 @@ var _patrol_target: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 var _hp_label: Label3D
 var _visual_root: Node3D
+var _net_target_pos: Vector3 = Vector3.ZERO
+var _net_target_yaw: float = 0.0
+var _net_has_state: bool = false
 
 
 func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
@@ -57,7 +62,11 @@ func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
 	body_scale = float(cfg["scale"]) * (1.0 + float(star_level) * 0.14)
 	body_color = cfg["color"]
 	is_passive = bool(cfg.get("passive", false))
-	loot_table = cfg["loot"]
+	loot_table.clear()
+	var cfg_loot: Array = cfg["loot"]
+	for entry_var: Variant in cfg_loot:
+		if entry_var is Dictionary:
+			loot_table.append(entry_var as Dictionary)
 
 	health = HealthComponent.new()
 	health.name = "HealthComponent"
@@ -89,6 +98,13 @@ func _physics_process(delta: float) -> void:
 	if state == AIState.DEAD:
 		return
 
+	if is_network_puppet:
+		if _net_has_state:
+			var alpha: float = clampf(14.0 * delta, 0.0, 1.0)
+			global_position = global_position.lerp(_net_target_pos, alpha)
+			rotation.y = lerp_angle(rotation.y, _net_target_yaw, alpha)
+		return
+
 	if _attack_timer > 0.0:
 		_attack_timer -= delta
 
@@ -106,9 +122,55 @@ func _physics_process(delta: float) -> void:
 	_apply_vertical_and_slide(delta)
 
 
+func serialize_network_state() -> Dictionary:
+	return {
+		"id": net_id,
+		"arch": String(archetype_id),
+		"stars": star_level,
+		"boss": self is BossController,
+		"x": snappedf(global_position.x, 0.02),
+		"y": snappedf(global_position.y, 0.02),
+		"z": snappedf(global_position.z, 0.02),
+		"yaw": snappedf(rotation.y, 0.02),
+		"hp": snappedf(health.hp, 0.1) if health != null else 1.0,
+		"mhp": snappedf(health.max_hp, 0.1) if health != null else 1.0,
+		"st": int(state),
+		"stg": health.is_staggered() if health != null else false,
+	}
+
+
+func apply_network_state(d: Dictionary) -> void:
+	var new_pos: Vector3 = Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
+	_net_target_pos = new_pos
+	_net_target_yaw = float(d.get("yaw", 0.0))
+	state = int(d.get("st", int(AIState.IDLE))) as AIState
+	if not _net_has_state or global_position.distance_to(_net_target_pos) > 20.0:
+		_net_has_state = true
+		global_position = _net_target_pos
+		rotation.y = _net_target_yaw
+	if health != null:
+		var m_hp: float = maxf(1.0, float(d.get("mhp", health.max_hp)))
+		var c_hp: float = clampf(float(d.get("hp", health.hp)), 0.0, m_hp)
+		health.max_hp = m_hp
+		health.hp = c_hp
+		_on_health_changed(c_hp, m_hp)
+	if _hp_label != null:
+		_hp_label.modulate = Color(1.0, 0.78, 0.25) if bool(d.get("stg", false)) else Color.WHITE
+
+
+func play_attack_lunge() -> void:
+	if _visual_root != null:
+		var tw: Tween = create_tween()
+		tw.tween_property(_visual_root, "position:z", -0.35, 0.09)
+		tw.tween_property(_visual_root, "position:z", 0.0, 0.14)
+
+
 func receive_damage(data: DamageData, attacker: Node = null) -> float:
 	if state == AIState.DEAD:
 		return 0.0
+	if is_network_puppet:
+		NetworkManager.request_enemy_damage(net_id, data)
+		return maxf(1.0, data.amount)
 	var dealt: float = health.take_damage(data)
 	var tag: StringName = &"normal"
 	if health.is_staggered() or data.is_crit:
@@ -124,31 +186,54 @@ func receive_damage(data: DamageData, attacker: Node = null) -> float:
 			target_player = attacker as Node3D
 			if not is_passive:
 				state = AIState.CHASE
+		if NetworkManager.is_multiplayer_active:
+			NetworkManager.broadcast_enemy_event(&"hit", {
+				"id": net_id,
+				"dealt": snappedf(dealt, 0.1),
+				"tag": String(tag),
+				"hp": snappedf(health.hp, 0.1),
+				"mhp": snappedf(health.max_hp, 0.1),
+				"pos": [snappedf(global_position.x, 0.05), snappedf(global_position.y, 0.05), snappedf(global_position.z, 0.05)],
+			})
 	return dealt
 
 
 func on_parried(stagger_duration: float) -> void:
+	if is_network_puppet:
+		NetworkManager.request_enemy_parry(net_id, stagger_duration)
+		return
 	health.apply_stagger(stagger_duration)
 	state = AIState.STAGGERED
 	DamagePopup3D.spawn(get_tree().current_scene, global_position, "STAGGERED!", &"parry")
+	if NetworkManager.is_multiplayer_active:
+		NetworkManager.broadcast_enemy_event(&"stagger", {"id": net_id, "dur": stagger_duration})
 
 
 func _update_target() -> void:
-	if target_player != null and is_instance_valid(target_player):
-		var th: Node = target_player.get_node_or_null("HealthComponent")
-		if th != null and bool(th.get(&"is_dead")):
+	if target_player != null:
+		if not is_instance_valid(target_player):
 			target_player = null
-		elif target_player.global_position.distance_to(global_position) > detect_range * 1.9:
-			target_player = null
+		else:
+			var th: Node = target_player.get_node_or_null("HealthComponent")
+			if th != null and bool(th.get(&"is_dead")):
+				target_player = null
+			elif target_player.global_position.distance_to(global_position) > detect_range * 1.9:
+				target_player = null
 
 	if target_player == null:
+		var best_dist: float = detect_range
+		var best_node: Node3D = null
 		for p: Node in get_tree().get_nodes_in_group(&"players"):
-			if not (p is Node3D):
+			if not (p is Node3D) or not is_instance_valid(p):
+				continue
+			var ph: Node = p.get_node_or_null("HealthComponent")
+			if ph != null and bool(ph.get(&"is_dead")):
 				continue
 			var d: float = (p as Node3D).global_position.distance_to(global_position)
-			if d <= detect_range:
-				target_player = p as Node3D
-				break
+			if d <= best_dist:
+				best_dist = d
+				best_node = p as Node3D
+		target_player = best_node
 
 
 func _tick_ai(delta: float) -> void:
@@ -180,7 +265,8 @@ func _tick_ai(delta: float) -> void:
 				_steer_toward(to_patrol.normalized(), move_speed * 0.55, delta)
 
 		AIState.CHASE:
-			if target_player == null:
+			if target_player == null or not is_instance_valid(target_player):
+				target_player = null
 				state = AIState.IDLE
 				return
 			var to_target: Vector3 = target_player.global_position - global_position
@@ -195,7 +281,8 @@ func _tick_ai(delta: float) -> void:
 				_steer_toward(to_target.normalized(), move_speed, delta)
 
 		AIState.ATTACK:
-			if target_player == null:
+			if target_player == null or not is_instance_valid(target_player):
+				target_player = null
 				state = AIState.IDLE
 				return
 			var to_target: Vector3 = target_player.global_position - global_position
@@ -214,12 +301,13 @@ func _execute_attack(target: Node3D) -> void:
 	var dir: Vector3 = (target.global_position - global_position).normalized()
 	var dmg: DamageData = DamageData.create(attack_damage, attack_damage_type, attack_damage * 0.8, 4.0, dir, false)
 	dmg.source_name = archetype_id
-	if target.has_method(&"receive_damage"):
+	play_attack_lunge()
+	if NetworkManager.is_multiplayer_active:
+		NetworkManager.broadcast_enemy_event(&"attack", {"id": net_id})
+	if target is RemoteVikingAvatar:
+		NetworkManager.notify_enemy_attack_player((target as RemoteVikingAvatar).peer_id, net_id, dmg)
+	elif target.has_method(&"receive_damage"):
 		target.call(&"receive_damage", dmg, self)
-	if _visual_root != null:
-		var tw: Tween = create_tween()
-		tw.tween_property(_visual_root, "position:z", -0.35, 0.09)
-		tw.tween_property(_visual_root, "position:z", 0.0, 0.14)
 
 
 func _steer_toward(dir: Vector3, speed: float, delta: float) -> void:
@@ -254,23 +342,30 @@ func _on_died(_killer: DamageData) -> void:
 	var col: Node = get_node_or_null("CollisionShape3D")
 	if col is CollisionShape3D:
 		(col as CollisionShape3D).set_deferred(&"disabled", true)
-	_drop_loot()
+	if not is_network_puppet:
+		if NetworkManager.is_multiplayer_active:
+			NetworkManager.broadcast_enemy_event(&"death", {
+				"id": net_id,
+				"boss": self is BossController,
+				"boss_id": String(archetype_id),
+			})
+		_drop_loot()
 	queue_free()
 
 
 func _drop_loot() -> void:
-	var parent_node: Node = get_tree().current_scene
-	if parent_node == null:
+	var tree: SceneTree = get_tree()
+	if tree == null:
 		return
 	var star_mult: int = 1 + star_level
+	var drop_idx: int = 0
 	for entry: Dictionary in loot_table:
 		if randf() <= float(entry.get("chance", 1.0)):
 			var amt: int = randi_range(int(entry.get("min", 1)), int(entry.get("max", 1))) * star_mult
-			var pickup: LootPickup = LootPickup.new()
-			pickup.item_id = StringName(entry["id"])
-			pickup.amount = amt
-			parent_node.add_child(pickup)
-			pickup.global_position = global_position + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
+			var pos: Vector3 = global_position + Vector3(randf_range(-0.6, 0.6), 0.5, randf_range(-0.6, 0.6))
+			var uid: String = "eloot_%d_%d_%d" % [net_id, drop_idx, Time.get_ticks_msec()]
+			drop_idx += 1
+			LootPickup.spawn_synced(tree, StringName(entry["id"]), amt, pos, uid, true)
 
 
 func _build_body_and_mesh() -> void:

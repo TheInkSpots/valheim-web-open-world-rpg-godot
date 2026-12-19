@@ -60,15 +60,18 @@ func _process(delta: float) -> void:
 
 	time_updated.emit(day_number, time_of_day, is_night())
 
-	_weather_timer += delta * time_scale
-	if _weather_timer >= WEATHER_CHANGE_INTERVAL:
-		_weather_timer = 0.0
-		_roll_next_weather()
+	if NetworkManager.is_world_authority():
+		_weather_timer += delta * time_scale
+		if _weather_timer >= WEATHER_CHANGE_INTERVAL:
+			_weather_timer = 0.0
+			_roll_next_weather()
+			NetworkManager.broadcast_clock_now()
 
-	_wind_timer += delta * time_scale
-	if _wind_timer >= 90.0:
-		_wind_timer = 0.0
-		_randomize_wind()
+		_wind_timer += delta * time_scale
+		if _wind_timer >= 90.0:
+			_wind_timer = 0.0
+			_randomize_wind()
+			NetworkManager.broadcast_clock_now()
 
 
 func is_night() -> bool:

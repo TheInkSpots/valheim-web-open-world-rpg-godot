@@ -45,18 +45,47 @@ func reload_saved_buildings() -> void:
 
 
 func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void:
-	if delta_type != &"place_building":
-		return
-	var uid: String = String(payload.get("uid", ""))
-	for existing: BuildPiece in _placed_pieces:
-		if is_instance_valid(existing) and existing.uid == uid:
-			return
-	var d: BuildPieceData = ItemDatabase.get_build_piece(StringName(payload.get("piece_id", "")))
-	var p: Array = payload.get("pos", [])
-	if d != null and p.size() == 3:
-		SaveManager.record_building_placed(payload)
-		spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
-		recalculate_structural_integrity()
+	match delta_type:
+		&"place_building":
+			var uid: String = String(payload.get("uid", ""))
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					return
+			var d: BuildPieceData = ItemDatabase.get_build_piece(StringName(payload.get("piece_id", "")))
+			var p: Array = payload.get("pos", [])
+			if d != null and p.size() == 3:
+				SaveManager.record_building_placed(payload)
+				spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
+				recalculate_structural_integrity()
+		&"remove_building":
+			var uid: String = String(payload.get("uid", ""))
+			SaveManager.remove_building_by_uid(uid)
+			var removed_any: bool = false
+			for i: int in range(_placed_pieces.size() - 1, -1, -1):
+				var existing: BuildPiece = _placed_pieces[i]
+				if is_instance_valid(existing) and existing.uid == uid:
+					_placed_pieces.remove_at(i)
+					existing.queue_free()
+					removed_any = true
+			if removed_any:
+				recalculate_structural_integrity()
+		&"set_fire_lit":
+			var uid: String = String(payload.get("uid", ""))
+			var lit: bool = bool(payload.get("lit", true))
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					existing.fire_lit = lit
+					existing.refresh_fire_visual()
+					break
+		&"spawn_ship":
+			var ship_uid: String = String(payload.get("uid", ""))
+			var v_type: StringName = StringName(String(payload.get("vessel_type", "karve")))
+			var p: Array = payload.get("pos", [])
+			if not ship_uid.is_empty() and p.size() == 3:
+				SaveManager.record_ship_spawned(payload)
+				var ship_mgr: Node = get_tree().get_first_node_in_group(&"ship_manager")
+				if ship_mgr != null and ship_mgr.has_method(&"spawn_synced_ship"):
+					ship_mgr.call(&"spawn_synced_ship", ship_uid, v_type, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)), false)
 
 
 func select_piece(piece_id: StringName) -> void:
@@ -154,11 +183,25 @@ func try_place_piece(player: PlayerController) -> bool:
 			EventBus.notification_posted.emit("Ships must be placed in deep water!", Color(0.95, 0.55, 0.25))
 			return false
 		_consume_materials(player.inventory_component, data)
-		var ship: ShipController = ShipController.new()
-		ship.configure_vessel(data.ship_type)
-		get_tree().current_scene.add_child(ship)
-		ship.global_position = Vector3(_preview_pos.x, WorldSeedGenerator.SEA_LEVEL, _preview_pos.z)
-		ship.rotation.y = rot_y
+		var ship_uid: String = "ship_%d_%d" % [Time.get_ticks_msec(), randi() % 10000]
+		var spawn_pos: Vector3 = Vector3(_preview_pos.x, WorldSeedGenerator.SEA_LEVEL, _preview_pos.z)
+		var ship_entry: Dictionary = {
+			"uid": ship_uid,
+			"vessel_type": String(data.ship_type),
+			"pos": [spawn_pos.x, spawn_pos.y, spawn_pos.z],
+			"rot_y": rot_y,
+		}
+		SaveManager.record_ship_spawned(ship_entry)
+		var ship_mgr: Node = get_tree().get_first_node_in_group(&"ship_manager")
+		if ship_mgr != null and ship_mgr.has_method(&"spawn_synced_ship"):
+			ship_mgr.call(&"spawn_synced_ship", ship_uid, data.ship_type, spawn_pos, rot_y, true)
+		else:
+			var ship: ShipController = ShipController.new()
+			ship.ship_uid = ship_uid
+			ship.configure_vessel(data.ship_type)
+			get_tree().current_scene.add_child(ship)
+			ship.global_position = spawn_pos
+			ship.rotation.y = rot_y
 		ProceduralAudio.play_sfx(&"build_place", -4.0)
 		EventBus.notification_posted.emit("Launched %s! Press [E] at the helm to sail." % data.display_name, Color(0.55, 0.92, 1.0))
 		return true
@@ -199,6 +242,7 @@ func try_dismantle_piece(player: PlayerController) -> bool:
 		for mat_id: StringName in piece.piece_data.cost.keys():
 			player.inventory_component.add_item(mat_id, int(piece.piece_data.cost[mat_id]))
 	SaveManager.remove_building_by_uid(piece.uid)
+	NetworkManager.broadcast_world_delta(&"remove_building", {"uid": piece.uid})
 	_placed_pieces.erase(piece)
 	piece.queue_free()
 	ProceduralAudio.play_sfx(&"chop_wood", -8.0)
