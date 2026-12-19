@@ -431,6 +431,8 @@ func select_hotbar_slot(index: int) -> void:
 			equipped_weapon = item_data.id
 		elif item_data.category == ItemData.Category.SHIELD:
 			equipped_shield = item_data.id
+		else:
+			equipped_weapon = &""
 	else:
 		equipped_weapon = &""
 	active_hotbar_changed.emit(active_hotbar_index, item_data)

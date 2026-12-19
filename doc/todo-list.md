@@ -1,6 +1,6 @@
 # Valheim: Web Edition — Feature Status (`todo-list.md`)
 
-Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v2.md`](todo/v2.md), and [`doc/todo/v3.md`](todo/v3.md).
+Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v2.md`](todo/v2.md), [`doc/todo/v3.md`](todo/v3.md), and [`doc/todo/V4.md`](todo/V4.md).
 
 ## Done (`[x]`)
 
@@ -66,10 +66,18 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] `SummonedSkeleton` + `MinionAIController` (`features/creatures/summoned_skeleton.gd`, `minion_ai_controller.gd`): ring formation, priority target scan, melee approach / archer kite, attack windup, warp failsafe, crumble cleanup
 - [x] `"shieldable_allies"` group hook on `Staff of Protection` wrapping active skeletons & tamed pets with bubbles and awarding Blood Magic XP on hits and bubble breaks
 
-### Custom Animated glTF 3D Meshes & Skeletal Rigs (v3 §3)
-- [x] Blender → Godot `.glb` export guide ([GLTF_RIG_GUIDE.md](GLTF_RIG_GUIDE.md))
-- [x] 8 binary glTF 2.0 `.glb` rigs/meshes (`viking`, `skeleton_minion`, `boar`, `wolf`, `lox`, `weapon_axe`, `shield_round`, `helm_viking`) + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`) with Call Method events
-- [x] `VisualRigAdapter` (`features/visuals/visual_rig_adapter.gd`) with auto-bound `BoneAttachment3D` sockets (`Socket_Hand_R/L`, `Socket_Back`, `Socket_Head`, `Socket_FX_Chest`, `Socket_Saddle`), `AnimationTree` (`BlendSpace1D` + masked `UpperOneShot`), Nearest filtering, distance culling, and `set_use_gltf()` procedural fallback wired into Player, Enemies, Summoned Skeletons, and Inventory `SubViewport` preview
+### Custom Animated glTF 3D Meshes & Skeletal Rigs (v3 §3, Blender Pass)
+- [x] Blender → Godot `.glb` export guide ([GLTF_RIG_GUIDE.md](GLTF_RIG_GUIDE.md)), design spec ([char_obj_map.md](design/char_obj_map.md)), and checklist ([3d_models_checklist.md](design/3d_models_checklist.md))
+- [x] **123 unique binary glTF 2.0 `.glb` models** built deterministically in `blender_scripts/` (Viking, all 19 biome creatures + skeleton minion, all 8 Forsaken bosses, all 4 ships, all 6 stations, all 6 processors/beehive, all 6 upgrades, all 8 structures, all 5 furniture pieces, 22 weapons/tools/staves/shields, armor/saddle/loot bag, all 8 boss trophies, trees, bushes, ores, rocks, monuments) + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`)
+- [x] `VisualRigAdapter` (`features/visuals/visual_rig_adapter.gd`) with auto-bound `BoneAttachment3D` sockets (`Socket_Hand_R/L`, `Socket_Back`, `Socket_Head`, `Socket_FX_Chest`, `Socket_Saddle`), cached scene/material loaders, shared animation library retargeting, `AnimationTree` (`BlendSpace1D` + masked `UpperOneShot`), Nearest filtering, distance culling, and `set_use_gltf()` procedural fallback wired into Player, Enemies, Bosses, Summoned Skeletons, and Inventory `SubViewport` preview
+
+### V4 Bug Fixes & Visual Polish (`doc/todo/V4.md`)
+- [x] Web-safe `16×16` nearest-neighbor pixel-art icons via `ItemIconLibrary` (`common/visuals/item_icon_library.gd`) replacing emoji font glyphs across `ItemSlot`, `GameHUD` (hotbar/foods), and `InventoryScreen` (zero Web tofu boxes); ASCII-safe symbols in `TaskTracker` & `InventoryScreen`
+- [x] Valheim-style Bow aim focus & zoom (`features/player/player_controller.gd`, `combat_component.gd`, `hud.gd`): smooth FOV (`75° -> 50°`), spring arm pull-in (`4.6m -> 2.45m`), right-shoulder offset (`+0.58m`), aiming walk slowdown, upper-body `Bow_Draw`, and dynamic tightening reticle ticks
+- [x] Dynamic 3D weapon, shield & helm swapping (`VisualRigAdapter.sync_player_equipment()` + `resolve_gear_glb_path()`) on both live Viking and Inventory `SubViewport` preview (bows mount cleanly on `Socket_Hand_L` and clear `Socket_Hand_R`; holstering clears weapon)
+- [x] Hammer building stutter fixes (`common/visuals/pixel_material_library.gd`, `features/building/build_piece.gd`, `build_system.gd`): cached hologram & nearest-filtered materials, static `BuildPiece.preload_piece_scene()` cache + warm-load on hammer equip, `_physics_process` preview updates, throttled `build_mode_changed` signals, cached terrain heights & `distance_squared_to()` structural integrity pass
+- [x] Upgraded 8-pose biomechanical humanoid gait (`Walk`, `Run`, `Sprint`, and breathing `Idle`) with forward lean, knee flex, ankle roll, hip bob/sway, and counter-rotating chest twist (`blender_scripts/build_characters.py`, `common_rig_utils.py`, re-exported `viking.glb`, `skeleton_minion.glb`, and `humanoid_locomotion.res`) + smoothed blend without double-bounce
+- [x] HUD overhaul referencing `doc/img/HUD1.png` (`features/ui/hud_vitals_orb.gd`, `hud.gd`): bottom-left circular dual-arc HP/Stamina/Eitr medallion + 3 compact pixel-icon food cards, bottom-center dark-wood/bronze 8-slot hotbar dock flanked by Gear & Forsaken Power medallions, warm obsidian-bronze theme matching `InventoryScreen` and `TaskTracker`
 
 ### Multiplayer (WebRTC P2P) & UI
 - [x] Node.js WSS signaling server (`server/signaling-server.js`) with Cloudflare Quick Tunnel isolation (`server/cloudflared-quick.yml`, `pnpm run tunnel`), 30s heartbeat, `/health` Test button, `code 1006` probe diagnostics
@@ -83,4 +91,3 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [ ] Lazy per-biome `.pck` streaming packs & dedicated server SQLite/PostgreSQL world persistence
 - [ ] Remaining late-biome enemies/NPCs (Wraith, Stone Golem, Fenring, Gjall, Tick, Dvergr, Morgen, Asksvin, Valkyrie, Ice Wraith)
 - [ ] Full ship cargo inventory UI (vessels track `cargo_slots` count, no UI chest binding on ships yet)
-- [ ] Replace generated blocky starter `.glb` rigs with sculpted Blender art (pipeline & sockets are ready to drop-in swap)

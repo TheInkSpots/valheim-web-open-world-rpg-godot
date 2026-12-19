@@ -18,6 +18,12 @@ var is_active: bool = false
 var _player: PlayerController
 var _world_streamer: WorldStreamer
 var _preview_mesh: MeshInstance3D
+var _preview_material: StandardMaterial3D
+var _last_preview_color: Color = Color(-1.0, -1.0, -1.0, -1.0)
+var _last_emitted_piece: StringName = &""
+var _last_emitted_valid: bool = false
+var _last_emitted_stab_pct: int = -1
+var _warmed_common_pieces: bool = false
 var _preview_pos: Vector3 = Vector3.ZERO
 var _preview_valid: bool = false
 var _preview_grounded: bool = true
@@ -123,7 +129,7 @@ func rotate_step(dir: int) -> void:
 	ProceduralAudio.play_sfx(&"ui_click", -14.0)
 
 
-func _process(_delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not is_active or _player == null or not is_instance_valid(_player):
 		if _preview_mesh != null:
 			_preview_mesh.visible = false
@@ -183,8 +189,18 @@ func _update_preview_placement() -> void:
 	_preview_valid = has_station and has_mats and water_ok
 
 	var stab_col: Color = BuildPiece.get_stability_color(_preview_grounded, _preview_support_ratio)
-	_preview_mesh.material_override = PixelMaterialLibrary.get_hologram_material(_preview_valid, stab_col)
-	EventBus.build_mode_changed.emit(true, selected_piece_id, _preview_support_ratio, _preview_valid)
+	var final_col: Color = stab_col if _preview_valid else Color(0.95, 0.15, 0.15)
+	final_col.a = 0.52
+	if _preview_material != null and not final_col.is_equal_approx(_last_preview_color):
+		_last_preview_color = final_col
+		_preview_material.albedo_color = final_col
+		_preview_material.emission = final_col
+	var stab_pct: int = int(_preview_support_ratio * 100.0)
+	if selected_piece_id != _last_emitted_piece or _preview_valid != _last_emitted_valid or stab_pct != _last_emitted_stab_pct:
+		_last_emitted_piece = selected_piece_id
+		_last_emitted_valid = _preview_valid
+		_last_emitted_stab_pct = stab_pct
+		EventBus.build_mode_changed.emit(true, selected_piece_id, _preview_support_ratio, _preview_valid)
 
 
 func try_place_piece(player: PlayerController) -> bool:
@@ -286,24 +302,42 @@ func recalculate_structural_integrity() -> void:
 		if not is_instance_valid(_placed_pieces[i]):
 			_placed_pieces.remove_at(i)
 
-	# Pass 1: Identify grounded foundations (Blue)
-	for piece: BuildPiece in _placed_pieces:
-		var terrain_y: float = _world_streamer.get_height_at(piece.global_position.x, piece.global_position.z) if _world_streamer != null else 0.0
-		piece.is_grounded = piece.global_position.y <= terrain_y + 0.55
+	var count: int = _placed_pieces.size()
+	var positions: PackedVector3Array = PackedVector3Array()
+	var radii: PackedFloat32Array = PackedFloat32Array()
+	positions.resize(count)
+	radii.resize(count)
+
+	# Pass 1: Identify grounded foundations (Blue) using cached terrain height
+	for i: int in range(count):
+		var piece: BuildPiece = _placed_pieces[i]
+		var pos: Vector3 = piece.global_position
+		positions[i] = pos
+		radii[i] = piece.piece_data.size.length() if piece.piece_data != null else 2.0
+		if is_inf(piece._cached_terrain_y):
+			piece._cached_terrain_y = _world_streamer.get_height_at(pos.x, pos.z) if _world_streamer != null else 0.0
+		piece.is_grounded = pos.y <= piece._cached_terrain_y + 0.55
 		piece.support_value = piece.piece_data.get_max_support() if piece.is_grounded else 0.0
 
-	# Pass 2: Iterative relaxation through connected graph (6 passes handles tall towers cleanly)
+	# Pass 2: Iterative relaxation through connected graph using squared distance checks
 	for _iter: int in range(6):
-		for piece: BuildPiece in _placed_pieces:
+		for i: int in range(count):
+			var piece: BuildPiece = _placed_pieces[i]
 			if piece.is_grounded:
 				continue
+			var pos_i: Vector3 = positions[i]
+			var rad_i: float = radii[i]
 			var best_support: float = 0.0
-			for neighbor: BuildPiece in _placed_pieces:
-				if neighbor == piece or neighbor.support_value <= 0.0:
+			for j: int in range(count):
+				if i == j:
 					continue
-				if not _are_pieces_connected(piece, neighbor):
+				var neighbor: BuildPiece = _placed_pieces[j]
+				if neighbor.support_value <= 0.0:
 					continue
-				var propagated: float = compute_propagated_support(neighbor.support_value, neighbor.global_position, piece.global_position, piece.piece_data)
+				var reach: float = maxf(rad_i, radii[j]) * 0.65 + 0.6
+				if pos_i.distance_squared_to(positions[j]) > reach * reach:
+					continue
+				var propagated: float = compute_propagated_support(neighbor.support_value, positions[j], pos_i, piece.piece_data)
 				best_support = maxf(best_support, propagated)
 			piece.support_value = minf(piece.piece_data.get_max_support(), best_support)
 
@@ -380,8 +414,14 @@ func _consume_materials(inv: InventoryComponent, data: BuildPieceData) -> void:
 func _on_hotbar_changed(_slot: int, item_data: ItemData) -> void:
 	is_active = item_data != null and item_data.is_hammer
 	if not is_active:
+		_last_emitted_piece = &""
+		_last_emitted_stab_pct = -1
 		EventBus.build_mode_changed.emit(false, &"", 1.0, false)
 	else:
+		if not _warmed_common_pieces:
+			_warmed_common_pieces = true
+			for common_id: StringName in [&"workbench", &"wood_floor", &"wood_wall", &"wood_post", &"wood_roof", &"campfire"]:
+				BuildPiece.preload_piece_scene(common_id)
 		_update_preview_mesh_shape()
 
 
@@ -390,6 +430,12 @@ func _build_preview_node() -> void:
 	_preview_mesh.name = "BuildPreview"
 	_preview_mesh.visible = false
 	_preview_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_preview_material = StandardMaterial3D.new()
+	_preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_preview_material.emission_enabled = true
+	_preview_material.emission_energy_multiplier = 0.8
+	_preview_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_preview_mesh.material_override = _preview_material
 	add_child(_preview_mesh)
 	_update_preview_mesh_shape()
 

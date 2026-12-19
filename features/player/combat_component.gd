@@ -47,11 +47,30 @@ func _physics_process(delta: float) -> void:
 			_combo_step = 0
 
 	if _bow_charging:
+		var active_w: ItemData = inventory.get_equipped_weapon_data() if inventory != null else null
+		if active_w == null or active_w.category != ItemData.Category.BOW:
+			_bow_charging = false
+			_bow_charge = 0.0
+			bow_charge_changed.emit(0.0, false)
+			return
 		var draw_speed: float = skills.get_bow_draw_speed_multiplier() if skills != null else 1.0
 		_bow_charge = minf(1.0, _bow_charge + delta * 0.85 * draw_speed)
 		if stats != null and not stats.drain_stamina_continuous(8.0 * skills.get_stamina_cost_multiplier(&"bows"), delta):
-			release_bow_shot(Vector3.FORWARD)
-		bow_charge_changed.emit(_bow_charge, true)
+			if owner_body is PlayerController:
+				var pc: PlayerController = owner_body as PlayerController
+				release_bow_shot(-pc.camera.global_transform.basis.z, pc.camera.global_position)
+			else:
+				release_bow_shot(Vector3.FORWARD)
+		else:
+			bow_charge_changed.emit(_bow_charge, true)
+
+
+func is_bow_charging() -> bool:
+	return _bow_charging
+
+
+func get_bow_charge() -> float:
+	return _bow_charge
 
 
 func set_blocking(active: bool) -> void:

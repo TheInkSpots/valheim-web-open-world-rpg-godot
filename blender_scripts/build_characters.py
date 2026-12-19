@@ -27,6 +27,7 @@ from common_rig_utils import (
     attach_mesh_to_armature,
     add_action,
     key_bone_rot,
+    key_bone_loc,
     export_glb,
 )
 
@@ -58,48 +59,60 @@ def humanoid_bones_def():
 
 
 def add_humanoid_animations(arm_obj):
+    # Verified local pose-bone axes on humanoid_bones_def():
+    #   Hips/Spine/Chest/Head: +X right (rx<0 leans FWD), +Y up (location.y bob), +Z back (ry twists yaw)
+    #   UpperLeg/LowerLeg: +X right (rx>0 leg forward, rx<0 knee bends back)
+    #   Foot: rx>0 toes up (dorsiflexion), rx<0 push-off
+    #   UpperArm/LowerArm: rx>0 swings/bends forward, rx<0 swings back
     def idle(pb, _act):
-        key_bone_rot(pb["Chest"], 1, 0.0)
-        key_bone_rot(pb["Chest"], 18, 0.04)
-        key_bone_rot(pb["Chest"], 36, 0.0)
-        key_bone_rot(pb["UpperArm.L"], 1, 0.0, 0.12, 0.0)
-        key_bone_rot(pb["UpperArm.L"], 18, 0.03, 0.14, 0.0)
-        key_bone_rot(pb["UpperArm.L"], 36, 0.0, 0.12, 0.0)
-        key_bone_rot(pb["UpperArm.R"], 1, 0.0, -0.12, 0.0)
-        key_bone_rot(pb["UpperArm.R"], 18, 0.03, -0.14, 0.0)
-        key_bone_rot(pb["UpperArm.R"], 36, 0.0, -0.12, 0.0)
+        for f, breath, sway in ((1, 0.0, 0.0), (18, -0.035, 0.012), (36, 0.0, 0.0)):
+            key_bone_loc(pb["Hips"], f, sway, breath * 0.12, 0.0)
+            key_bone_rot(pb["Chest"], f, breath, 0.0, 0.0)
+            key_bone_rot(pb["Head"], f, -breath * 0.5, 0.0, 0.0)
+            key_bone_rot(pb["UpperArm.L"], f, 0.06, 0.0, 0.08)
+            key_bone_rot(pb["UpperArm.R"], f, 0.06, 0.0, -0.08)
+            key_bone_rot(pb["LowerArm.L"], f, 0.14)
+            key_bone_rot(pb["LowerArm.R"], f, 0.14)
 
-    def make_stride(f_end, leg_a, arm_a, lean):
+    def make_stride(f_end, leg_a, knee_swing, arm_a, elbow_base, lean_fwd, hip_bob, twist):
         def fn(pb, _act):
-            q1 = f_end // 4
-            q2 = f_end // 2
-            q3 = (f_end * 3) // 4
-            for f in (1, f_end):
-                key_bone_rot(pb["Spine"], f, lean)
-                key_bone_rot(pb["UpperLeg.L"], f, 0.0)
-                key_bone_rot(pb["UpperLeg.R"], f, 0.0)
-                key_bone_rot(pb["UpperArm.L"], f, 0.0)
-                key_bone_rot(pb["UpperArm.R"], f, 0.0)
-            key_bone_rot(pb["UpperLeg.L"], q1, leg_a)
-            key_bone_rot(pb["UpperLeg.R"], q1, -leg_a)
-            key_bone_rot(pb["LowerLeg.L"], q1, -abs(leg_a) * 0.35)
-            key_bone_rot(pb["LowerLeg.R"], q1, 0.0)
-            key_bone_rot(pb["UpperArm.L"], q1, -arm_a)
-            key_bone_rot(pb["UpperArm.R"], q1, arm_a)
-            key_bone_rot(pb["UpperLeg.L"], q2, 0.0)
-            key_bone_rot(pb["UpperLeg.R"], q2, 0.0)
-            key_bone_rot(pb["UpperLeg.L"], q3, -leg_a)
-            key_bone_rot(pb["UpperLeg.R"], q3, leg_a)
-            key_bone_rot(pb["LowerLeg.R"], q3, -abs(leg_a) * 0.35)
-            key_bone_rot(pb["LowerLeg.L"], q3, 0.0)
-            key_bone_rot(pb["UpperArm.L"], q3, arm_a)
-            key_bone_rot(pb["UpperArm.R"], q3, -arm_a)
+            # 8-pose biomechanical gait: Contact, Down, Passing, High, Opp Contact, Opp Down, Opp Passing, Return
+            s = f_end - 1
+            frames = [1 + round(i * s / 8.0) for i in range(8)] + [f_end]
+            # Per-phase normalized curves (L leg contact at phase 0, R leg contact at phase 4)
+            ul_l = [leg_a, leg_a * 0.65, 0.05, -leg_a * 0.55, -leg_a, -leg_a * 0.45, 0.18, leg_a * 0.85, leg_a]
+            ul_r = [-leg_a, -leg_a * 0.45, 0.18, leg_a * 0.85, leg_a, leg_a * 0.65, 0.05, -leg_a * 0.55, -leg_a]
+            ll_l = [-0.08, -0.32, -0.14, -0.28, -0.45, -knee_swing, -knee_swing * 0.72, -0.22, -0.08]
+            ll_r = [-0.45, -knee_swing, -knee_swing * 0.72, -0.22, -0.08, -0.32, -0.14, -0.28, -0.45]
+            ft_l = [0.22, -0.05, -0.10, -0.34, -0.28, 0.08, 0.24, 0.26, 0.22]
+            ft_r = [-0.28, 0.08, 0.24, 0.26, 0.22, -0.05, -0.10, -0.34, -0.28]
+            bob = [-hip_bob * 0.45, -hip_bob, hip_bob * 0.45, hip_bob * 0.85, -hip_bob * 0.45, -hip_bob, hip_bob * 0.45, hip_bob * 0.85, -hip_bob * 0.45]
+            sway = [0.015, 0.022, 0.008, -0.008, -0.015, -0.022, -0.008, 0.008, 0.015]
+            tw = [twist, twist * 0.6, 0.0, -twist * 0.6, -twist, -twist * 0.6, 0.0, twist * 0.6, twist]
+            arm_l = [-arm_a, -arm_a * 0.65, 0.0, arm_a * 0.7, arm_a, arm_a * 0.65, 0.0, -arm_a * 0.7, -arm_a]
+            arm_r = [arm_a, arm_a * 0.65, 0.0, -arm_a * 0.7, -arm_a, -arm_a * 0.65, 0.0, arm_a * 0.7, arm_a]
+            for idx, f in enumerate(frames):
+                key_bone_loc(pb["Hips"], f, sway[idx], bob[idx], 0.0)
+                key_bone_rot(pb["Hips"], f, lean_fwd * 0.25, tw[idx], sway[idx] * 1.4)
+                key_bone_rot(pb["Spine"], f, lean_fwd * 0.75, -tw[idx] * 0.55, 0.0)
+                key_bone_rot(pb["Chest"], f, lean_fwd * 0.35 + abs(bob[idx]) * 0.4, -tw[idx] * 0.60, 0.0)
+                key_bone_rot(pb["Head"], f, -lean_fwd * 0.70, tw[idx] * 0.45, 0.0)
+                key_bone_rot(pb["UpperLeg.L"], f, ul_l[idx])
+                key_bone_rot(pb["UpperLeg.R"], f, ul_r[idx])
+                key_bone_rot(pb["LowerLeg.L"], f, ll_l[idx])
+                key_bone_rot(pb["LowerLeg.R"], f, ll_r[idx])
+                key_bone_rot(pb["Foot.L"], f, ft_l[idx])
+                key_bone_rot(pb["Foot.R"], f, ft_r[idx])
+                key_bone_rot(pb["UpperArm.L"], f, arm_l[idx], 0.0, 0.06)
+                key_bone_rot(pb["UpperArm.R"], f, arm_r[idx], 0.0, -0.06)
+                key_bone_rot(pb["LowerArm.L"], f, elbow_base + max(0.0, arm_l[idx]) * 0.38)
+                key_bone_rot(pb["LowerArm.R"], f, elbow_base + max(0.0, arm_r[idx]) * 0.38)
         return fn
 
     add_action(arm_obj, "Idle", 36, idle)
-    add_action(arm_obj, "Walk", 24, make_stride(24, 0.42, 0.32, 0.05))
-    add_action(arm_obj, "Run", 16, make_stride(16, 0.72, 0.62, 0.16))
-    add_action(arm_obj, "Sprint", 12, make_stride(12, 0.94, 0.85, 0.28))
+    add_action(arm_obj, "Walk", 24, make_stride(24, 0.48, 0.68, 0.38, 0.32, -0.06, 0.032, 0.10))
+    add_action(arm_obj, "Run", 16, make_stride(16, 0.76, 1.05, 0.68, 0.78, -0.14, 0.055, 0.16))
+    add_action(arm_obj, "Sprint", 12, make_stride(12, 0.98, 1.32, 0.92, 1.18, -0.22, 0.072, 0.22))
 
     def jump(pb, _act):
         key_bone_rot(pb["UpperLeg.L"], 1, 0.0)

@@ -43,6 +43,9 @@ static func get_material(key: StringName, base_color: Color, roughness: float = 
 
 
 static func get_hologram_material(valid: bool, support_color: Color) -> StandardMaterial3D:
+	var cache_key: StringName = StringName("holo_%s_%s" % [str(valid), support_color.to_html(false)])
+	if _material_cache.has(cache_key):
+		return _material_cache[cache_key] as StandardMaterial3D
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var col: Color = support_color if valid else Color(0.95, 0.15, 0.15)
@@ -52,6 +55,7 @@ static func get_hologram_material(valid: bool, support_color: Color) -> Standard
 	mat.emission = col
 	mat.emission_energy_multiplier = 0.8
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material_cache[cache_key] = mat
 	return mat
 
 

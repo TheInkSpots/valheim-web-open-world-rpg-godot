@@ -264,6 +264,11 @@ def key_bone_rot(pb, frame, rx=0.0, ry=0.0, rz=0.0):
     pb.keyframe_insert(data_path="rotation_euler", frame=frame)
 
 
+def key_bone_loc(pb, frame, lx=0.0, ly=0.0, lz=0.0):
+    pb.location = (lx, ly, lz)
+    pb.keyframe_insert(data_path="location", frame=frame)
+
+
 def export_glb(rel_path, objects):
     full_path = os.path.join(MODELS_ROOT, rel_path)
     os.makedirs(os.path.dirname(full_path), exist_ok=True)

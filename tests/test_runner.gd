@@ -33,6 +33,7 @@ func _run_all_tests() -> void:
 	await _test_scene_instantiation()
 	await _test_v2_features_and_gm_map()
 	await _test_v3_ranch_blood_magic_and_rigs()
+	await _test_v4_fixes()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -921,4 +922,69 @@ func _test_v3_ranch_blood_magic_and_rigs() -> void:
 	_assert(lox_fb.visible and not lox_rig.has_gltf_skeleton(), "VisualRigAdapter toggles cleanly to procedural fallback")
 	lox_rig.queue_free()
 	lox_fb.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v4_fixes() -> void:
+	# 1. Web-safe pixel icons
+	var ic_axe: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"stone_axe"))
+	var ic_food: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"cooked_boar_meat"))
+	var ic_ore: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"copper_ore"))
+	var ic_tr: ImageTexture = ItemIconLibrary.get_icon_by_id(&"trophy_eikthyr")
+	_assert(ic_axe != null and ic_axe.get_size() == Vector2(16, 16) and ic_food != null and ic_ore != null and ic_tr != null, "ItemIconLibrary builds 16x16 Web-safe pixel icons")
+	_assert(ic_axe == ItemIconLibrary.get_icon_by_id(&"stone_axe"), "ItemIconLibrary caches generated textures")
+
+	# 2. Gear GLB resolution
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"stone_axe") == "res://assets/models/weapons/weapon_axe.glb", "resolve_gear_glb_path maps stone_axe -> weapon_axe.glb")
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"bronze_sword") == "res://assets/models/weapons/bronze_sword.glb", "resolve_gear_glb_path maps bronze_sword")
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"crude_bow") == "res://assets/models/weapons/crude_bow.glb", "resolve_gear_glb_path maps crude_bow")
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"hammer") == "res://assets/models/weapons/hammer.glb", "resolve_gear_glb_path maps hammer")
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"wood_shield") == "res://assets/models/weapons/shield_round.glb", "resolve_gear_glb_path maps wood_shield")
+	_assert(VisualRigAdapter.resolve_gear_glb_path(&"silver_shield") == "res://assets/models/weapons/silver_shield.glb", "resolve_gear_glb_path maps silver_shield")
+
+	# 3. Live weapon swap on hotbar change + bow camera aim zoom
+	var p_scene: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var player: PlayerController = p_scene.instantiate() as PlayerController
+	add_child(player)
+	await get_tree().process_frame
+	player.inventory_component.slots[1] = {"id": &"hammer", "amount": 1, "durability": 100.0, "quality": 1}
+	player.inventory_component.slots[2] = {"id": &"crude_bow", "amount": 1, "durability": 100.0, "quality": 1}
+	player.inventory_component.add_item(&"wood_arrow", 10)
+	player.inventory_component.select_hotbar_slot(1)
+	_assert(String(player.visual_adapter._equipped_paths.get(&"Socket_Hand_R", "")) == "res://assets/models/weapons/hammer.glb", "Switching hotbar to Hammer swaps Socket_Hand_R 3D mesh")
+	player.inventory_component.select_hotbar_slot(2)
+	_assert(String(player.visual_adapter._equipped_paths.get(&"Socket_Hand_L", "")) == "res://assets/models/weapons/crude_bow.glb" and String(player.visual_adapter._equipped_paths.get(&"Socket_Hand_R", "")) == "", "Switching hotbar to Bow swaps Socket_Hand_L and clears Socket_Hand_R")
+	player.combat_component.begin_primary_action(player.camera.global_position, -player.camera.global_transform.basis.z)
+	for _f: int in range(15):
+		player.combat_component._physics_process(0.05)
+		player._update_aim_camera(0.05)
+	_assert(player.camera.fov < PlayerController.CAM_DEFAULT_FOV - 5.0 and player.spring_arm.spring_length < PlayerController.CAM_DEFAULT_SPRING - 0.5 and player.spring_arm.position.x > 0.1, "Bow draw zooms camera in over shoulder")
+	player.combat_component.release_bow_shot(-player.camera.global_transform.basis.z, player.camera.global_position)
+	player.queue_free()
+
+	# 4. Hammer placement caches (hologram material + BuildPiece scene)
+	var h1: StandardMaterial3D = PixelMaterialLibrary.get_hologram_material(true, Color(0.2, 0.8, 0.2))
+	var h2: StandardMaterial3D = PixelMaterialLibrary.get_hologram_material(true, Color(0.2, 0.8, 0.2))
+	_assert(h1 == h2, "PixelMaterialLibrary caches hologram material")
+	var bp1: PackedScene = BuildPiece.preload_piece_scene(&"wood_wall")
+	var bp2: PackedScene = BuildPiece.preload_piece_scene(&"wood_wall")
+	_assert(bp1 != null and bp1 == bp2, "BuildPiece caches loaded GLB scene")
+
+	# 5. HUD1 vitals orb & non-overlapping 1280x720 bottom row check
+	var hud: GameHUD = GameHUD.new()
+	add_child(hud)
+	await get_tree().process_frame
+	_assert(hud._vitals_orb is HudVitalsOrb, "GameHUD builds circular HudVitalsOrb")
+	var root_ctrl: Control = hud.get_child(0) as Control
+	var bl_ok: bool = false
+	var dock_ok: bool = false
+	for ch: Node in root_ctrl.get_children():
+		if ch is PanelContainer:
+			var pc: PanelContainer = ch as PanelContainer
+			if pc.anchor_left == 0.0 and pc.anchor_top == 1.0:
+				bl_ok = pc.offset_right <= 360.0
+			elif pc.anchor_left == 0.5 and pc.anchor_top == 1.0 and pc.offset_bottom == -14.0:
+				dock_ok = (640.0 + pc.offset_left) >= 368.0 and (640.0 + pc.offset_right) <= 936.0
+	_assert(bl_ok and dock_ok, "HUD1 bottom-left vitals & center hotbar stay clear of 1280x720 lower-right chatbox")
+	hud.queue_free()
 	await get_tree().process_frame

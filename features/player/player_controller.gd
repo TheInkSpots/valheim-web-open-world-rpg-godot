@@ -13,6 +13,13 @@ const SWIM_SPEED: float = 3.4
 const JUMP_VELOCITY: float = 6.8
 const GRAVITY: float = 18.0
 const MOUSE_SENSITIVITY: float = 0.0028
+const CAM_DEFAULT_SPRING: float = 4.6
+const CAM_AIM_SPRING: float = 2.45
+const CAM_DEFAULT_FOV: float = 75.0
+const CAM_AIM_FOV: float = 50.0
+const CAM_DEFAULT_PIVOT_Y: float = 1.55
+const CAM_AIM_PIVOT_Y: float = 1.64
+const CAM_AIM_SHOULDER_X: float = 0.58
 
 @onready var camera_pivot: Node3D = %CameraPivot
 @onready var spring_arm: SpringArm3D = %SpringArm3D
@@ -41,6 +48,8 @@ var _fall_start_y: float = 0.0
 var _was_on_floor: bool = true
 var _env_check_timer: float = 0.0
 var _walk_bob_time: float = 0.0
+var _anim_blend: float = 0.0
+var _was_bow_charging: bool = false
 var _swing_anim_timer: float = 0.0
 var _encumbered_msg_timer: float = 0.0
 var _wishbone_ping_timer: float = 0.0
@@ -60,6 +69,7 @@ func _ready() -> void:
 	health_component.died.connect(_on_player_died)
 	health_component.damaged.connect(_on_player_damaged)
 	combat_component.attack_performed.connect(_on_attack_performed)
+	combat_component.bow_charge_changed.connect(_on_bow_charge_changed)
 
 	_build_viking_mesh()
 
@@ -165,6 +175,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_process_movement(delta)
+	_update_aim_camera(delta)
 	interaction_component.scan(camera, self)
 
 	_env_check_timer += delta
@@ -207,8 +218,9 @@ func _process_movement(delta: float) -> void:
 		return
 
 	var encumbered: bool = inventory_component.is_encumbered(survival_stats.get_extra_carry_weight())
+	var is_aiming_bow: bool = combat_component.is_bow_charging()
 	is_sneaking = not ui_blocking_input and Input.is_action_pressed(&"sneak")
-	var wants_sprint: bool = not ui_blocking_input and Input.is_action_pressed(&"sprint") and move_dir.length_squared() > 0.01 and not is_sneaking and not encumbered
+	var wants_sprint: bool = not ui_blocking_input and not is_aiming_bow and Input.is_action_pressed(&"sprint") and move_dir.length_squared() > 0.01 and not is_sneaking and not encumbered
 
 	if _encumbered_msg_timer > 0.0:
 		_encumbered_msg_timer -= delta
@@ -244,15 +256,19 @@ func _process_movement(delta: float) -> void:
 			var sneak_drain: float = 4.0 * skill_component.get_stamina_cost_multiplier(&"sneaking")
 			if survival_stats.drain_stamina_continuous(sneak_drain, delta):
 				skill_component.gain_xp(&"sneaking", delta * 0.7, survival_stats.is_rested())
+	if is_aiming_bow:
+		target_speed *= 0.55
 
 	if move_dir.length_squared() > 0.01:
 		velocity.x = lerpf(velocity.x, move_dir.x * target_speed, 12.0 * delta)
 		velocity.z = lerpf(velocity.z, move_dir.z * target_speed, 12.0 * delta)
-		var target_yaw: float = atan2(-move_dir.x, -move_dir.z)
+		var target_yaw: float = yaw if is_aiming_bow else atan2(-move_dir.x, -move_dir.z)
 		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, 12.0 * delta)
 	else:
 		velocity.x = lerpf(velocity.x, 0.0, 14.0 * delta)
 		velocity.z = lerpf(velocity.z, 0.0, 14.0 * delta)
+		if is_aiming_bow:
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, yaw, 1.0 - exp(-16.0 * delta))
 
 	# Vertical physics (strictly no gravity applied when is_on_floor() per godot-master)
 	if is_swimming:
@@ -444,17 +460,37 @@ func _update_environment_status() -> void:
 	)
 
 
+func _update_aim_camera(delta: float) -> void:
+	if spring_arm == null or camera == null or camera_pivot == null:
+		return
+	var aiming: bool = combat_component != null and combat_component.is_bow_charging()
+	var charge_t: float = clampf(0.4 + combat_component.get_bow_charge() * 0.6, 0.0, 1.0) if aiming else 0.0
+	var rate: float = 10.0 if aiming else 9.0
+	var k: float = 1.0 - exp(-rate * delta)
+	var target_spring: float = lerpf(CAM_DEFAULT_SPRING, CAM_AIM_SPRING, charge_t) if aiming else CAM_DEFAULT_SPRING
+	var target_fov: float = lerpf(CAM_DEFAULT_FOV, CAM_AIM_FOV, charge_t) if aiming else CAM_DEFAULT_FOV
+	var target_pivot_y: float = CAM_AIM_PIVOT_Y if aiming else CAM_DEFAULT_PIVOT_Y
+	var target_shoulder_x: float = CAM_AIM_SHOULDER_X if aiming else 0.0
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_spring, k)
+	spring_arm.position.x = lerpf(spring_arm.position.x, target_shoulder_x, k)
+	camera_pivot.position.y = lerpf(camera_pivot.position.y, target_pivot_y, k)
+	camera.fov = lerpf(camera.fov, target_fov, k)
+
+
+func _on_bow_charge_changed(_ratio: float, active: bool) -> void:
+	if active and not _was_bow_charging and visual_adapter != null:
+		visual_adapter.play_upper_action(&"Bow_Draw")
+	_was_bow_charging = active
+
+
 func _on_equipment_changed() -> void:
 	health_component.armor = inventory_component.get_total_armor()
+	if _right_arm != null:
+		_right_arm.visible = inventory_component.get_equipped_weapon_data() != null
 	if _left_shield != null:
 		_left_shield.visible = inventory_component.get_equipped_shield_data() != null
 	if visual_adapter != null and visual_adapter.has_gltf_skeleton():
-		var w_path: String = "res://assets/models/weapons/weapon_axe.glb"
-		var s_path: String = "res://assets/models/weapons/shield_round.glb"
-		var h_path: String = "res://assets/models/weapons/helm_viking.glb"
-		visual_adapter.equip_socket_mesh(&"Socket_Hand_R", load(w_path) as PackedScene if (inventory_component.get_equipped_weapon_data() != null and ResourceLoader.exists(w_path)) else null)
-		visual_adapter.equip_socket_mesh(&"Socket_Hand_L", load(s_path) as PackedScene if (inventory_component.get_equipped_shield_data() != null and ResourceLoader.exists(s_path)) else null)
-		visual_adapter.equip_socket_mesh(&"Socket_Head", load(h_path) as PackedScene if (inventory_component.equipped_helm != &"" and ResourceLoader.exists(h_path)) else null)
+		VisualRigAdapter.sync_player_equipment(visual_adapter, inventory_component)
 
 
 func _on_player_damaged(final_dmg: float, _data: DamageData, _tag: StringName) -> void:
@@ -585,10 +621,17 @@ func _build_viking_mesh() -> void:
 
 
 func _animate_viking_rig(delta: float, moving: bool) -> void:
+	var has_rig: bool = visual_adapter != null and visual_adapter.has_gltf_skeleton()
 	if visual_adapter != null:
-		var spd: float = clampf(Vector2(velocity.x, velocity.z).length() / SPRINT_SPEED, 0.0, 1.0)
-		visual_adapter.set_move_blend(spd)
-	if moving:
+		var flat_speed: float = Vector2(velocity.x, velocity.z).length()
+		var target_blend: float = 0.0
+		if flat_speed > 0.25:
+			target_blend = 0.28 if is_sneaking else clampf(0.32 + (flat_speed / SPRINT_SPEED) * 0.68, 0.35, 1.0)
+		_anim_blend = lerpf(_anim_blend, target_blend, 1.0 - exp(-12.0 * delta))
+		visual_adapter.set_move_blend(_anim_blend)
+	if has_rig:
+		visual_root.position.y = lerpf(visual_root.position.y, 0.0, 1.0 - exp(-12.0 * delta))
+	elif moving:
 		_walk_bob_time += delta * 10.0
 		visual_root.position.y = absf(sin(_walk_bob_time)) * 0.07
 	else:

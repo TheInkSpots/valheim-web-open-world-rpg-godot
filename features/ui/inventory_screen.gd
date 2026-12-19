@@ -191,7 +191,7 @@ func refresh() -> void:
 	_refresh_chest_panel()
 	_refresh_right_panel()
 	_refresh_repair_button()
-	_pvp_button.text = "⚔ PvP: ON" if _player.survival_stats.pvp_enabled else "⚔ PvP: OFF"
+	_pvp_button.text = "PvP: ON" if _player.survival_stats.pvp_enabled else "PvP: OFF"
 	_pvp_button.modulate = Color(1.0, 0.45, 0.38) if _player.survival_stats.pvp_enabled else Color(0.75, 0.94, 0.78)
 
 
@@ -208,7 +208,7 @@ func _build_ui() -> void:
 	_panel.offset_top = -310
 	_panel.offset_right = 580
 	_panel.offset_bottom = 310
-	_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.10, 0.13, 0.96), Color(0.68, 0.54, 0.30, 0.90), 8, 12, 2))
+	_panel.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.07, 0.05, 0.94), Color(0.66, 0.50, 0.28, 0.88), 8, 12, 2))
 	_backdrop.add_child(_panel)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
@@ -223,12 +223,12 @@ func _build_ui() -> void:
 	var title: Label = Label.new()
 	title.text = "VIKING INVENTORY, EQUIPMENT & CRAFTING"
 	title.add_theme_font_size_override("font_size", 16)
-	title.modulate = Color(0.98, 0.84, 0.46)
+	title.modulate = Color(0.96, 0.84, 0.54)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	_pvp_button = Button.new()
-	_pvp_button.text = "⚔ PvP: OFF"
+	_pvp_button.text = "PvP: OFF"
 	_pvp_button.pressed.connect(_on_pvp_pressed)
 	header.add_child(_pvp_button)
 
@@ -265,7 +265,7 @@ func _build_ui() -> void:
 func _build_character_equip_column() -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.custom_minimum_size = Vector2(248, 0)
-	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.11, 0.08, 0.06, 0.92), Color(0.58, 0.44, 0.26, 0.80), 6, 8, 1))
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -275,7 +275,7 @@ func _build_character_equip_column() -> PanelContainer:
 	hdr.text = "CHARACTER & GEAR"
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_size_override("font_size", 12)
-	hdr.modulate = Color(0.92, 0.84, 0.62)
+	hdr.modulate = Color(0.96, 0.84, 0.54)
 	vb.add_child(hdr)
 
 	var mid_hb: HBoxContainer = HBoxContainer.new()
@@ -294,7 +294,7 @@ func _build_character_equip_column() -> PanelContainer:
 	var vp_box: PanelContainer = PanelContainer.new()
 	vp_box.custom_minimum_size = Vector2(116, 236)
 	vp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vp_box.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.07, 0.10, 0.95), Color(0.42, 0.36, 0.26, 0.75), 5, 2, 1))
+	vp_box.add_theme_stylebox_override("panel", _make_style(Color(0.07, 0.05, 0.04, 0.96), Color(0.56, 0.42, 0.24, 0.80), 5, 2, 1))
 	mid_hb.add_child(vp_box)
 
 	var svc: SubViewportContainer = SubViewportContainer.new()
@@ -427,7 +427,7 @@ func _populate_preview_viking() -> void:
 func _build_bag_column() -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.custom_minimum_size = Vector2(476, 0)
-	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.11, 0.08, 0.06, 0.92), Color(0.58, 0.44, 0.26, 0.80), 6, 8, 1))
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -481,7 +481,7 @@ func _build_bag_column() -> PanelContainer:
 	ctrl_hb.add_child(sort_btn)
 
 	_stack_chest_btn = Button.new()
-	_stack_chest_btn.text = "Stack→Chest"
+	_stack_chest_btn.text = "Stack->Chest"
 	_stack_chest_btn.add_theme_font_size_override("font_size", 11)
 	_stack_chest_btn.visible = false
 	_stack_chest_btn.pressed.connect(_on_stack_all_to_chest)
@@ -509,7 +509,7 @@ func _build_bag_column() -> PanelContainer:
 	_chest_panel = PanelContainer.new()
 	_chest_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_chest_panel.visible = false
-	_chest_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.09, 0.12, 0.92), Color(0.70, 0.56, 0.30, 0.80), 5, 6, 1))
+	_chest_panel.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.07, 0.05, 0.94), Color(0.70, 0.56, 0.30, 0.82), 5, 6, 1))
 	vb.add_child(_chest_panel)
 
 	var cvb: VBoxContainer = VBoxContainer.new()
@@ -538,7 +538,7 @@ func _build_bag_column() -> PanelContainer:
 func _build_crafting_column() -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.11, 0.08, 0.06, 0.92), Color(0.58, 0.44, 0.26, 0.80), 6, 8, 1))
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -577,7 +577,7 @@ func _build_crafting_column() -> PanelContainer:
 
 	_detail_panel = PanelContainer.new()
 	_detail_panel.custom_minimum_size = Vector2(0, 74)
-	_detail_panel.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.06, 0.09, 0.90), Color(0.36, 0.32, 0.25, 0.70), 5, 6, 1))
+	_detail_panel.add_theme_stylebox_override("panel", _make_style(Color(0.07, 0.05, 0.04, 0.92), Color(0.52, 0.40, 0.24, 0.76), 5, 6, 1))
 	vb.add_child(_detail_panel)
 
 	_detail_lbl = Label.new()
@@ -672,13 +672,7 @@ func _refresh_equip_panel() -> void:
 	var cape_it: ItemData = ItemDatabase.get_item(inv.equipped_cape)
 	if cape_it != null:
 		_preview_cape.material_override = _flat_mat(cape_it.icon_color)
-	if _preview_rig_adapter != null and _preview_rig_adapter.has_gltf_skeleton():
-		var w_p: String = "res://assets/models/weapons/weapon_axe.glb"
-		var s_p: String = "res://assets/models/weapons/shield_round.glb"
-		var h_p: String = "res://assets/models/weapons/helm_viking.glb"
-		_preview_rig_adapter.equip_socket_mesh(&"Socket_Hand_R", load(w_p) as PackedScene if (inv.equipped_weapon != &"" and ResourceLoader.exists(w_p)) else null)
-		_preview_rig_adapter.equip_socket_mesh(&"Socket_Hand_L", load(s_p) as PackedScene if (inv.equipped_shield != &"" and ResourceLoader.exists(s_p)) else null)
-		_preview_rig_adapter.equip_socket_mesh(&"Socket_Head", load(h_p) as PackedScene if (inv.equipped_helm != &"" and ResourceLoader.exists(h_p)) else null)
+	VisualRigAdapter.sync_player_equipment(_preview_rig_adapter, inv)
 
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
 	var res_list: PackedStringArray = PackedStringArray()
@@ -751,8 +745,10 @@ func _refresh_chest_panel() -> void:
 				continue
 			var btn: Button = Button.new()
 			btn.add_theme_font_size_override("font_size", 10)
+			btn.icon = ItemIconLibrary.get_icon(it)
+			btn.expand_icon = true
 			var give_amt: int = 1 if it.is_equippable() else mini(it.max_stack, 25)
-			btn.text = "%s %s x%d" % [it.emoji_icon, it.display_name.left(9), give_amt]
+			btn.text = "%s x%d" % [it.display_name.left(9), give_amt]
 			btn.pressed.connect(func() -> void:
 				if _player != null:
 					_player.give_item(iid, give_amt)
@@ -770,7 +766,9 @@ func _refresh_chest_panel() -> void:
 			var it: ItemData = ItemDatabase.get_item(iid)
 			var btn: Button = Button.new()
 			btn.add_theme_font_size_override("font_size", 10)
-			btn.text = "%s %s x%d" % [it.emoji_icon if it != null else "📦", (it.display_name if it != null else String(iid)).left(9), int(entry["amount"])]
+			btn.icon = ItemIconLibrary.get_icon(it) if it != null else ItemIconLibrary.get_icon_by_id(iid)
+			btn.expand_icon = true
+			btn.text = "%s x%d" % [(it.display_name if it != null else String(iid)).left(9), int(entry["amount"])]
 			btn.pressed.connect(_on_chest_withdraw.bind(i))
 			_chest_grid.add_child(btn)
 		return
@@ -835,8 +833,10 @@ func _build_craft_tab() -> void:
 		var btn: Button = Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_font_size_override("font_size", 11)
+		btn.icon = ItemIconLibrary.get_icon(res)
+		btn.expand_icon = true
 		var badge: String = "  [Lv.%d Req]" % rec.required_level if level_locked else ""
-		btn.text = "%s %s x%d%s" % [res.emoji_icon, res.display_name, rec.result_amount, badge]
+		btn.text = "%s x%d%s" % [res.display_name, rec.result_amount, badge]
 		if level_locked:
 			btn.modulate = Color(0.96, 0.72, 0.34, 0.72)
 		elif not can_do:
@@ -844,7 +844,7 @@ func _build_craft_tab() -> void:
 		else:
 			btn.modulate = Color(0.84, 1.0, 0.84)
 		if _selected_recipe == rec:
-			btn.text = "▶ " + btn.text
+			btn.text = "> " + btn.text
 		btn.pressed.connect(func() -> void:
 			_selected_recipe = rec
 			refresh()
@@ -860,12 +860,12 @@ func _build_craft_tab() -> void:
 		return
 	var r_it: ItemData = ItemDatabase.get_item(_selected_recipe.result_item_id)
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("%s %s x%d  (Station Lv.%d)" % [r_it.emoji_icon if r_it != null else "📦", r_it.display_name if r_it != null else String(_selected_recipe.result_item_id), _selected_recipe.result_amount, _selected_recipe.required_level])
+	lines.append("%s x%d  (Station Lv.%d)" % [r_it.display_name if r_it != null else String(_selected_recipe.result_item_id), _selected_recipe.result_amount, _selected_recipe.required_level])
 	for mk: StringName in _selected_recipe.ingredients.keys():
 		var need: int = int(_selected_recipe.ingredients[mk])
 		var have: int = inv.get_item_count(mk)
 		var mi: ItemData = ItemDatabase.get_item(mk)
-		var mark: String = "✓" if (have >= need or GameConfig.nocost) else "✗"
+		var mark: String = "[OK]" if (have >= need or GameConfig.nocost) else "[X]"
 		lines.append(" %s %s: %d / %d" % [mark, mi.display_name if mi != null else String(mk), have, need])
 	_detail_lbl.text = "\n".join(lines)
 	_action_btn.disabled = not inv.can_craft(_selected_recipe, stations, _active_station_level)
@@ -892,9 +892,11 @@ func _build_upgrade_tab() -> void:
 		var btn: Button = Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_font_size_override("font_size", 11)
-		btn.text = "%s %s  ★%d → ★%d" % [it.emoji_icon, it.display_name, q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
+		btn.icon = ItemIconLibrary.get_icon(it)
+		btn.expand_icon = true
+		btn.text = "%s  *%d -> *%d" % [it.display_name, q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
 		if _selected_upgrade_idx == idx:
-			btn.text = "▶ " + btn.text
+			btn.text = "> " + btn.text
 		btn.pressed.connect(func() -> void:
 			_selected_upgrade_idx = idx
 			refresh()
@@ -915,8 +917,8 @@ func _build_upgrade_tab() -> void:
 	var mat_id: StringName = &"wood" if sit.tier <= 1 else (&"bronze" if sit.tier == 2 else (&"iron" if sit.tier == 3 else &"silver"))
 	var mat_cost: int = cur_q * 4
 	var have: int = inv.get_item_count(mat_id)
-	_detail_lbl.text = "%s %s (★%d → ★%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability" % [
-		sit.emoji_icon, sit.display_name, cur_q, cur_q + 1,
+	_detail_lbl.text = "%s (*%d -> *%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability" % [
+		sit.display_name, cur_q, cur_q + 1,
 		String(sit.repair_station).capitalize(), req_lv,
 		String(mat_id).capitalize(), have, mat_cost,
 	]
@@ -1088,7 +1090,7 @@ func _on_slot_hovered(_node: Control, it: ItemData, sd: Dictionary) -> void:
 		return
 	var lines: PackedStringArray = PackedStringArray()
 	var q: int = int(sd.get("quality", 1))
-	lines.append("%s %s%s" % [it.emoji_icon, it.display_name, ("  ★%d" % q) if q > 1 else ""])
+	lines.append("%s%s" % [it.display_name, ("  *%d" % q) if q > 1 else ""])
 	if not it.description.is_empty():
 		lines.append(it.description)
 	lines.append("Weight: %.1f  |  Tier %d" % [it.weight * float(sd.get("amount", 1)), it.tier])

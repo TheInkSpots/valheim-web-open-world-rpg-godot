@@ -1,8 +1,8 @@
 # Valheim: Web Edition (Godot 4.8)
 
-Demo : https://theinkspots.github.io/valheim-web-open-world-rpg-godot/
+Demo: https://theinkspots.github.io/valheim-web-open-world-rpg-godot/
 
-A third-person open-world Norse survival action-RPG built with **Godot Engine 4.8**, engineered specifically for **Web Browser (HTML5 / WebAssembly / WebGL 2.0)** and desktop play, supporting **1–10 players** over WebSockets.
+A third-person open-world Norse survival action-RPG built with **Godot Engine 4.8**, engineered for **Web Browser (HTML5 / WebAssembly / WebGL 2.0)** and desktop play, supporting **1–10 players** via **WebRTC P2P** with a lightweight Node.js WSS signaling server.
 
 ---
 
@@ -11,25 +11,25 @@ A third-person open-world Norse survival action-RPG built with **Godot Engine 4.
 | Setting | Value | Rationale |
 | :--- | :--- | :--- |
 | **Godot Version** | `4.8.stable` | Modern Godot 4 GDScript 2.0, Jolt Physics, and WebGL 2.0 support |
-| **Renderer** | **Compatibility (`gl_compatibility`)** — *NOT Forward+* | **Forward+ (Vulkan/D3D12) is not supported in web browsers.** Compatibility targets OpenGL ES 3.0 / WebGL 2.0 so the game runs natively in desktop and mobile browsers without downloads. |
+| **Renderer** | **Compatibility (`gl_compatibility`)** — *NOT Forward+* | Forward+ (Vulkan/D3D12) is unavailable in browsers; Compatibility targets OpenGL ES 3.0 / WebGL 2.0 |
 | **Mobile Renderer** | `gl_compatibility` | Unified rendering path across desktop, web, and mobile |
-| **Physics Engine** | **Jolt Physics** (`3d/physics_engine="Jolt Physics"`) | High-performance, stable 3D physics at `60` physics ticks/sec |
+| **Physics Engine** | **Jolt Physics** (`3d/physics_engine="Jolt Physics"`) | Stable 3D physics at `60` physics ticks/sec |
 | **Viewport & Stretch** | `1280×720`, `canvas_items`, `expand` | Responsive HUD and menus across aspect ratios |
-| **Texture Filtering** | `TEXTURE_FILTER_NEAREST` (64×64 procedural pixel textures) | Low VRAM footprint with Valheim's signature low-res stylized 3D aesthetic |
-| **Texture Compression** | S3TC/BPTC (Desktop) + ETC2/ASTC (Mobile) | Minimizes WebGL VRAM and download size |
-| **Shadows & Foliage** | Single `DirectionalLight3D` (2-split CSM) + `MultiMeshInstance3D` | Keeps WebGL draw calls and GPU shadow cost within browser frame budgets |
-| **Web Threading** | Single-threaded fallback (`variant/thread_support=false`) | Runs on any static host without strictly requiring `COOP`/`COEP` `SharedArrayBuffer` headers |
-| **GDScript Strictness** | `untyped_declaration=1` (Warn) | Enforces typed GDScript for performance and compile-time safety |
+| **Texture Filtering** | `TEXTURE_FILTER_NEAREST` | Low VRAM footprint with Valheim's crisp low-res stylized look |
+| **UI Item Icons** | Procedural `16×16` pixel `ImageTexture` (`ItemIconLibrary`) | Identical crisp icons on Web & desktop (zero emoji/font tofu issues) |
+| **Shadows & Foliage** | Single `DirectionalLight3D` (2-split CSM) + `MultiMeshInstance3D` | Keeps WebGL draw calls and shadow cost within browser budgets |
+| **Web Threading** | Single-threaded fallback (`variant/thread_support=false`) | Runs on GitHub Pages without requiring `COOP`/`COEP` headers |
+| **GDScript Strictness** | `untyped_declaration=1` (Warn) | Enforces typed GDScript for safety and clarity |
 
 ### 3D Physics Collision Layers
 
 | Layer | Name | Used By |
 | :---: | :--- | :--- |
 | 1 | `Terrain` | Procedural terrain chunks, trees, rocks, ores, altars |
-| 2 | `Building` | Player-built structural pieces, roofs, crafting stations |
-| 3 | `Player` | `PlayerController` (`CharacterBody3D`) |
-| 4 | `Enemy` | `EnemyBase` and `BossController` |
-| 5 | `Interactable` | Pickups, Vegvisir, Sacrificial Stones, Gravestones, Beds, Portals |
+| 2 | `Building` | Player-built structural pieces, roofs, crafting stations, processors |
+| 3 | `Player` | `PlayerController` (`CharacterBody3D`) & `RemoteVikingAvatar` |
+| 4 | `Enemy` | `EnemyBase`, `BossController`, tameables |
+| 5 | `Interactable` | Pickups, Vegvisir, Sacrificial Stones, Gravestones, Beds, Portals, Beehives |
 | 6 | `Projectile` | Arrows, crossbow bolts, fireballs, frost bolts, thrown spears |
 | 7 | `Ship` | Raft, Karve, Longship, Drakkar |
 | 8 | `Hazard` | Environmental hazards |
@@ -38,49 +38,56 @@ A third-person open-world Norse survival action-RPG built with **Godot Engine 4.
 
 ## Architecture (Feature-Based Layout)
 
-The project follows a decoupled **Signal Up, Call Down** architecture with feature-based directories and lean Autoload singletons:
-
 ```text
-├── project.godot                  # Engine config, Autoloads, InputMap, Collision layers
-├── export_presets.cfg             # Preconfigured HTML5/Web export preset
-├── web/index.html                 # Relative-path custom HTML5 loading shell
+├── project.godot                      # Engine config, Autoloads, InputMap, Collision layers
+├── export_presets.cfg                 # HTML5/Web export preset -> docs/index.html
+├── data/
+│   ├── game_config.json               # Default bots, clock, weather, vitals, GM flags
+│   ├── creatures/{boar,wolf,lox}.tres # TameableConfig resources
+│   └── processors/*.tres              # Kiln, Smelter, Blast Furnace, Spinning Wheel, Windmill
+├── blender_scripts/                   # Deterministic Blender generators (123 .glb models)
+├── assets/
+│   ├── models/**                      # Characters, 19 creatures, 8 bosses, gear, buildings, ships, world props
+│   └── animations/*.res               # Shared humanoid & quadruped AnimationLibrary resources
+├── server/                            # Node.js WebRTC signaling server + Cloudflare Quick Tunnel config
 ├── common/
-│   ├── autoloads/
-│   │   ├── event_bus.gd           # Typed global lifecycle & HUD Signal Bus
-│   │   ├── world_clock.gd         # 30-min day/night (21m day / 9m night), weather, wind
-│   │   ├── item_database.gd       # O(1) StringName registry (items, foods, recipes, builds, 8 bosses)
-│   │   ├── save_manager.gd        # Seed + Delta persistence (FileAccess, Web localStorage, .vweb JSON)
-│   │   ├── network_manager.gd     # WebSocketMultiplayerPeer (1-10 players), 64m ZDO culling, rate limiter
-│   │   ├── web_platform_bridge.gd # Pointer Lock, visibilitychange auto-pause, beforeunload guard
-│   │   └── procedural_audio.gd    # Synthesized zero-download Norse SFX & 3D spatial audio
-│   ├── data/                      # Typed Resources & RefCounted DTOs (ItemData, DamageData, RecipeData, BuildPieceData, BossData, FoodSlotState)
-│   └── visuals/
-│       └── pixel_material_library.gd # Nearest-neighbor procedural pixel textures & material cache
+│   ├── autoloads/                     # EventBus, GameConfig, WorldClock, ItemDatabase, SaveManager, NetworkManager, WebPlatformBridge, ProceduralAudio
+│   ├── data/                          # ItemData, DamageData, RecipeData, BuildPieceData, BossData, ProcessorConfig, TameableConfig, ProgressionTasks
+│   └── visuals/                       # PixelMaterialLibrary, ItemIconLibrary (16x16 Web-safe pixel icons)
 ├── features/
-│   ├── world/                     # WorldSeedGenerator, TerrainChunk, WorldStreamer, OceanPlane, SacrificialStones, ForsakenAltar, HarvestableNode, LootPickup, Gravestone
-│   ├── player/                    # player.tscn, PlayerController, SurvivalStatsComponent, SkillComponent, InventoryComponent, CombatComponent, InteractionComponent
-│   ├── combat/                    # HealthComponent, Projectile, DamagePopup3D
-│   ├── enemies/                   # EnemyBase, BossController (8 Forsaken Bosses), EnemySpawner
-│   ├── building/                  # BuildSystem, BuildPiece (structural support graph), SmokeVolume
-│   ├── sailing/                   # ShipController (Raft, Karve, Longship, Drakkar)
-│   └── ui/                        # main_menu.tscn, GameHUD, InventoryScreen, WorldMapOverlay, BuildMenu
+│   ├── world/                         # WorldSeedGenerator, TerrainChunk, WorldStreamer, OceanPlane, SacrificialStones, ForsakenAltar, HarvestableNode, LootPickup, Gravestone
+│   ├── player/                        # player.tscn, PlayerController (bow aim zoom, dynamic weapon swap), SurvivalStats, Skill, Inventory, Combat, Interaction, RemoteVikingAvatar
+│   ├── combat/                        # HealthComponent, Projectile, DamagePopup3D, DeadRaiserStaff
+│   ├── creatures/                     # TameableComponent, SummonedSkeleton, MinionAIController
+│   ├── enemies/                       # EnemyBase, BossController (8 Forsaken Bosses), EnemySpawner
+│   ├── building/                      # BuildSystem (cached previews & fast support graph), BuildPiece, ProcessingStation, Beehive, SmokeVolume
+│   ├── sailing/                       # ShipController (Raft, Karve, Longship, Drakkar)
+│   ├── visuals/                       # VisualRigAdapter (sockets, AnimationTree, caching, fallback)
+│   ├── debug/                         # GMConsole (~ / F5)
+│   └── ui/                            # MainMenu, GameHUD (HudVitalsOrb, HudCompassBar, HudCircularMinimap), ItemSlot, InventoryScreen, BuildMenu, WorldMapOverlay, TaskTracker, MultiplayerSocialPanel
 ├── scenes/
-│   └── main_game.tscn             # Playable world scene assembling all systems
+│   ├── main_game.tscn                 # Playable open-world scene
+│   └── debug/gm_test_map.tscn         # 120m x 120m GM Testing Arena (Zones A–G)
+├── doc/
+│   ├── todo-list.md                   # Complete feature status (v1–V4)
+│   └── design/                        # char_obj_map.md & 3d_models_checklist.md
 └── tests/
-    └── test_runner.tscn           # Headless automated verification suite (51 assertions)
+    └── test_runner.tscn               # Headless automated verification suite
 ```
 
 ---
 
 ## Core Gameplay Systems
 
-* **Procedural World & 9 Biomes:** Deterministic 64-bit `FastNoiseLite` 10km circular disc surrounded by an endless waterfall edge. Origin `(0, 0)` always spawns **Meadows** and the **Sacrificial Stones**, radiating outward through **Black Forest**, **Swamps**, **Mountains**, **Plains**, **Oceans**, **Mistlands**, **Ashlands**, and **Deep North**.
-* **Survival & 3-Slot Food System:** Base `25 HP`, `50 Stamina`, and `0 Eitr` (unlocked via Mistlands Eitr foods). Up to 3 unique foods active simultaneously, decaying below 50% duration. Includes **Rested/Comfort**, **Wet**, **Cold**, **Freezing**, **Poison**, **Smoked**, and 10-minute **No Skill Drain** buffs.
-* **18 Learn-by-Doing Skills (0–100):** Weapon, Magic, Utility, and Movement skills scale damage, stamina/Eitr cost, block armor, sprint speed, jump height, and bow draw speed, with a 5% death penalty guarded by *No Skill Drain*.
-* **Tactile Action Combat & Consensual PvP:** 3-hit primary melee combos (3rd hit 2×), secondary attacks, Bows, Crossbows, Elemental & Blood Magic staves, directional Blocking, **0.25s Parry window** (staggers attacker for 2× critical damage), Dodge Roll i-frames, physical/elemental damage types, and mutual-consent PvP toggle.
-* **Structural Building & Smoke Simulation:** Hammer snapping with 16-step (`22.5°`) rotation, 20m Workbench/Stonecutter/Black Forge radius, color-coded structural integrity (**Blue → Green → Yellow → Orange → Dark Red → Collapse**) across Wood, Core Wood, Stone, Wood-Iron, and Black Marble, plus rising 3D smoke that suffocates players and smothers unvented fires.
-* **Sailing & Naval Navigation:** **Raft**, **Karve**, **Longship**, and **Drakkar** with wave buoyancy, 45° headwind dead-zone tacking/paddling, Full Sail wind speed, and Moder's guaranteed tailwind power.
-* **8 Forsaken Bosses:** Eikthyr, The Elder, Bonemass, Moder, Yagluth, The Queen, Fader, and The Frost Sovereign—each with deterministic altars, Vegvisir discovery, progression key drops, and Trophy hooks at the Sacrificial Stones unlocking active `F` Forsaken Powers.
+* **Procedural World & 9 Biomes:** Deterministic 64-bit `FastNoiseLite` 10km disc with endless waterfall edge. Origin `(0, 0)` spawns **Meadows** and the **Sacrificial Stones**, radiating outward through **Black Forest**, **Swamps**, **Mountains**, **Plains**, **Oceans**, **Mistlands**, **Ashlands**, and **Deep North**.
+* **Survival, 3-Slot Food & Skills:** Base `25 HP`, `50 Stamina`, `0 Eitr` (unlocked by Mistlands foods), Rested/Comfort, Wet/Cold/Freezing/Poison/Smoked/Burning, encumbrance (`300` base), 18 learn-by-doing skills (`0–100`), Gravestone drops, and *No Skill Drain* protection.
+* **Crafting Stations, Upgrades & Processing Queues:** All 6 stations with physical checks (roof/shelter, lit fire below cauldron), unique `5.0m` upgrade props, durability wear, Free Repair, `★1–★4` upgrades, plus automated timestamp-catch-up **Charcoal Kiln**, **Smelter**, **Blast Furnace**, **Spinning Wheel**, **Windmill**, and **Beehive**.
+* **Taming, Breeding & Blood Magic:** Tame/breed Boars, Wolves (Follow/Stay), and Lox (saddle mount + stomp) with star inheritance; **Dead Raiser** summons melee/archer skeletons capped by Blood Magic skill, and **Staff of Protection** bubbles allies.
+* **123 Custom Blender `.glb` Models & Dynamic Gear:** Sculpted low-poly rigs for the Viking, all 19 biome creatures, all 8 bosses, 4 ships, buildings, upgrades, processors, world props, and weapons/shields/helms. Equipping or switching hotbar slots dynamically swaps the 3D mesh on the Viking's sockets (live world + Inventory preview).
+* **Combat & Bow Aim Focus:** 3-hit melee combo, secondary throw, Bows with **over-the-shoulder zoom & dynamic reticle tightening**, Crossbow, elemental & blood staves, blocking, `0.25s` parry stagger (`2×` crit), dodge roll i-frames, and consensual PvP.
+* **Structural Building:** Snapping Hammer building with cached previews, 16-step rotation, 20m station radius, color-coded structural support (**Blue -> Green -> Yellow -> Orange -> Dark Red -> Collapse**), smoke simulation, Portals, Beds, and synced Chests.
+* **HUD & UI (`doc/img/HUD1.png` inspired):** Circular dual-arc **HP / Stamina / Eitr** medallion (`HudVitalsOrb`), bottom-center dark-wood/bronze **8-slot Hotbar Dock** flanked by Gear & Forsaken orbs, compact pixel-icon food cards, circular biome minimap, compass bar, 3-column `InventoryScreen`, collapsible `[J]` `TaskTracker`, and compact 4-line lower-right World Chat.
+* **WebRTC P2P Multiplayer:** Host-authoritative sync via `server/signaling-server.js` (Cloudflare Quick Tunnel URL input + `?ws=` URL param), synced bots/bosses/objects/chests/processors/beehives/ships/clock/weather/PvP, Online Players Board (`[O]`), and debug log diagnostics.
 
 ---
 
@@ -90,29 +97,35 @@ The project follows a decoupled **Signal Up, Call Down** architecture with featu
 | :--- | :--- |
 | `W A S D` | Move / Ship Throttle & Rudder |
 | `Shift` / `Space` / `Ctrl` | Sprint / Jump / Sneak |
-| `Left-Click` | Primary Attack / Draw Bow / Place Building Piece |
-| `Right-Click` | Block & Parry (0.25s) / Dismantle Piece (with Hammer) |
-| `Middle-Click` | Secondary Weapon Attack |
+| `Left-Click` | Primary Attack / Hold to Draw & Zoom Bow / Place Build Piece |
+| `Right-Click` | Block & Parry (`0.25s`) / Dismantle Piece (with Hammer) |
+| `Middle-Click` | Secondary Weapon Attack / Throw Spear |
 | `Right-Click + Space` | Dodge Roll (i-frames) |
 | `1`–`8` | Hotbar Equip / Eat Food |
-| `E` | Interact (Pick up, Vegvisir, Altar, Trophy, Bed, Portal, Ship Helm, Gravestone) |
+| `E` | Interact (Pick up, Stations, Processors, Beehives, Mounts, Bed, Portal, Ship Helm, Gravestone) |
 | `F` | Activate Forsaken Power |
 | `B` | Open Hammer Build Menu (`Q` / `R` or Mouse Wheel to rotate) |
-| `Tab` | Inventory, Crafting, Skills, PvP Toggle & World Save |
-| `M` | Full-Screen Procedural World Map (with Fog-of-War & Boss Markers) |
+| `Tab` | 3-Column Inventory, Equipment, Crafting, Upgrades, Skills, PvP & Save |
+| `J` | Toggle Guided Task Tracker |
+| `M` | Full-Screen Procedural World Map |
+| `O` | Online Players Board & Network Debug Log |
+| `Enter` | Type in lower-right World Chat |
+| `~` / `F5` | Toggle GM Debug Console (when enabled) |
 | `Esc` | Pause / Release Pointer Lock |
 
 ---
 
 ## Running, Testing & Web Export
 
-* **Play in Godot Editor:** Open `project.godot` in Godot 4.8 and press `F5`.
-* **Run Headless Test Suite:**
+* **Headless Test Suite:**
   ```bash
   /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn
   ```
-* **Host Dedicated Headless Server:**
+* **Export Web Build (GitHub Pages `docs/`):**
   ```bash
-  /Applications/Godot.app/Contents/MacOS/Godot --headless --path . -- --server
+  /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --export-release "Web" docs/index.html
   ```
-* **Export to Web (HTML5):** Open **Project → Export** and use the preconfigured **Web** preset in `export_presets.cfg` (outputs to `build/web/index.html` using `web/index.html`).
+* **Signaling Server (Multiplayer):**
+  ```bash
+  cd server && pnpm start
+  ```

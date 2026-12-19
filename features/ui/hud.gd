@@ -1,12 +1,12 @@
 class_name GameHUD
 extends CanvasLayer
-## Advanced Nordic Valheim Web HUD listening to EventBus & player signals.
-## Layout (strictly non-overlapping at 1280x720):
-## - Top-Left: Stylized 8-slot Hotbar with item color swatches + Gear/Armor/Weight/Comfort strip
+## Nordic Valheim Web HUD modeled after doc/img/HUD1.png.
+## Non-overlapping layout at 1280x720:
+## - Bottom-Left (x: 16..348): Circular HudVitalsOrb + player name + 3 compact pixel-icon food cards
+## - Bottom-Center (x: 378..902): Dark-wood/bronze 8-slot hotbar dock flanked by Gear & Forsaken orbs
 ## - Top-Center: Live Nordic Compass Strip + Boss Encounter Bar + Toasts
-## - Top-Right: Circular Live Biome Minimap, Biome/Coords, Day/Night bar, Status Pills, Forsaken Power bar, Online Pill
-## - Bottom-Left: 3 Food Timer Cards (with progress bars), Dynamic HP (+Blood Shield), Stamina, and Eitr bars
-## - Center-Screen: 4-tick Crosshair Reticle, Bow Tension bar, Styled [E] Prompt, Build/Sailing banners.
+## - Top-Right: Circular Live Biome Minimap, compact Biome/Day/Coords/Wind, Status Pills, Online Pill
+## - Center-Screen: Dynamic 4-tick Reticle (tightens on bow draw), Bow Tension bar, [E] Prompt Pill.
 
 var _player: PlayerController
 var _world_streamer: WorldStreamer = null
@@ -14,25 +14,31 @@ var _remote_avatars_ref: Dictionary = {}
 
 var _compass_bar: HudCompassBar
 var _minimap: HudCircularMinimap
+var _vitals_orb: HudVitalsOrb
 
-var _hp_bar: ProgressBar
-var _hp_label: Label
-var _stam_bar: ProgressBar
-var _stam_label: Label
-var _eitr_bar: ProgressBar
-var _eitr_label: Label
+var _last_hp: float = 25.0
+var _last_max_hp: float = 25.0
+var _last_stam: float = 50.0
+var _last_max_stam: float = 50.0
+var _last_eitr: float = 0.0
+var _last_max_eitr: float = 0.0
 
 var _food_containers: Array[PanelContainer] = []
-var _food_dots: Array[ColorRect] = []
+var _food_icons: Array[TextureRect] = []
 var _food_labels: Array[Label] = []
 var _food_bars: Array[ProgressBar] = []
+var _food_blink_flags: Array[bool] = [false, false, false]
 
 var _hotbar_panels: Array[PanelContainer] = []
-var _hotbar_accents: Array[ColorRect] = []
+var _hotbar_icons: Array[TextureRect] = []
 var _hotbar_labels: Array[Label] = []
 var _hotbar_dur_bars: Array[ProgressBar] = []
+var _dock_left_icon: TextureRect
+var _dock_left_bar: ProgressBar
+var _dock_right_lbl: Label
+var _dock_right_bar: ProgressBar
+var _player_name_label: Label
 var _gear_strip_label: Label
-var _food_blink_flags: Array[bool] = [false, false, false]
 
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -42,8 +48,6 @@ var _day_bar: ProgressBar
 var _clock_label: Label
 var _wind_label: Label
 var _status_pills_box: HFlowContainer
-var _forsaken_label: Label
-var _forsaken_bar: ProgressBar
 var _online_label: Label
 
 var _boss_box: PanelContainer
@@ -70,8 +74,8 @@ var _gear_refresh_timer: float = 0.0
 
 func _ready() -> void:
 	layer = 5
-	_slot_inactive_style = _make_nordic_panel_style(Color(0.06, 0.08, 0.11, 0.78), Color(0.45, 0.40, 0.32, 0.70), 5, 4, 1)
-	_slot_active_style = _make_nordic_panel_style(Color(0.11, 0.13, 0.16, 0.92), Color(0.98, 0.80, 0.34, 0.98), 5, 4, 2)
+	_slot_inactive_style = _make_nordic_panel_style(Color(0.11, 0.08, 0.06, 0.88), Color(0.52, 0.40, 0.24, 0.78), 4, 3, 1)
+	_slot_active_style = _make_nordic_panel_style(Color(0.17, 0.12, 0.08, 0.96), Color(0.98, 0.80, 0.34, 0.98), 4, 3, 2)
 	_build_hud_tree()
 	_connect_signals()
 
@@ -81,6 +85,8 @@ func bind_player(player: PlayerController) -> void:
 	_player.inventory_component.inventory_changed.connect(_refresh_hotbar)
 	_player.inventory_component.active_hotbar_changed.connect(_on_active_hotbar_changed)
 	_player.combat_component.bow_charge_changed.connect(_on_bow_charge_changed)
+	if _player_name_label != null:
+		_player_name_label.text = NetworkManager.local_player_name
 	_refresh_hotbar()
 	_refresh_gear_strip()
 
@@ -109,7 +115,6 @@ func _process(delta: float) -> void:
 		if _coords_label != null:
 			_coords_label.text = "(%d, %d)" % [int(_player.global_position.x), int(_player.global_position.z)]
 
-		# Dynamic crosshair color tint based on state
 		var ret_col: Color = Color(1.0, 1.0, 1.0, 0.85)
 		if _player.combat_component.is_blocking:
 			ret_col = Color(0.45, 0.88, 1.0, 0.95)
@@ -153,79 +158,6 @@ func _build_hud_tree() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	# --- TOP-LEFT: Stylized 8-Slot Hotbar + Gear/Weight Strip ---
-	var top_left: VBoxContainer = VBoxContainer.new()
-	top_left.position = Vector2(16, 14)
-	top_left.add_theme_constant_override("separation", 5)
-	top_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_left)
-
-	var hotbar: HBoxContainer = HBoxContainer.new()
-	hotbar.add_theme_constant_override("separation", 4)
-	hotbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_left.add_child(hotbar)
-
-	for i: int in range(8):
-		var panel: PanelContainer = PanelContainer.new()
-		panel.custom_minimum_size = Vector2(54, 58)
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_theme_stylebox_override("panel", _slot_inactive_style)
-
-		var slot_vb: VBoxContainer = VBoxContainer.new()
-		slot_vb.add_theme_constant_override("separation", 1)
-		slot_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.add_child(slot_vb)
-
-		var key_lbl: Label = Label.new()
-		key_lbl.text = "%d" % (i + 1)
-		key_lbl.add_theme_font_size_override("font_size", 9)
-		key_lbl.modulate = Color(0.95, 0.82, 0.45)
-		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_vb.add_child(key_lbl)
-
-		var accent: ColorRect = ColorRect.new()
-		accent.custom_minimum_size = Vector2(0, 4)
-		accent.color = Color(0.3, 0.3, 0.34, 0.4)
-		accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_vb.add_child(accent)
-
-		var lbl: Label = Label.new()
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 10)
-		lbl.text = "-"
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_apply_text_shadow(lbl)
-		slot_vb.add_child(lbl)
-
-		var dur_bar: ProgressBar = ProgressBar.new()
-		dur_bar.custom_minimum_size = Vector2(0, 3)
-		dur_bar.max_value = 1.0
-		dur_bar.show_percentage = false
-		dur_bar.visible = false
-		dur_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot_vb.add_child(dur_bar)
-
-		hotbar.add_child(panel)
-		_hotbar_panels.append(panel)
-		_hotbar_accents.append(accent)
-		_hotbar_labels.append(lbl)
-		_hotbar_dur_bars.append(dur_bar)
-
-	var gear_panel: PanelContainer = PanelContainer.new()
-	gear_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gear_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.72), Color(0.45, 0.38, 0.26, 0.55), 4, 5, 1))
-	top_left.add_child(gear_panel)
-
-	_gear_strip_label = Label.new()
-	_gear_strip_label.text = "Armor: 0  |  Weight: 0/300  |  Comfort: 1"
-	_gear_strip_label.add_theme_font_size_override("font_size", 10)
-	_gear_strip_label.modulate = Color(0.86, 0.88, 0.92)
-	_gear_strip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gear_panel.add_child(_gear_strip_label)
-
 	# --- TOP-CENTER: Nordic Compass Strip ---
 	_compass_bar = HudCompassBar.new()
 	_compass_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -235,19 +167,19 @@ func _build_hud_tree() -> void:
 	_compass_bar.offset_bottom = 48
 	root.add_child(_compass_bar)
 
-	# --- TOP-RIGHT: Circular Biome Minimap, Status Pills, Forsaken Power & Online Pill ---
+	# --- TOP-RIGHT: Circular Biome Minimap, Biome/Day/Wind, Status Pills & Online Pill ---
 	var top_right: PanelContainer = PanelContainer.new()
 	top_right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	top_right.offset_left = -244
 	top_right.offset_top = 14
 	top_right.offset_right = -16
-	top_right.offset_bottom = 352
+	top_right.offset_bottom = 308
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_right.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.74), Color(0.68, 0.52, 0.28, 0.75), 8, 8, 1))
+	top_right.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.09, 0.07, 0.05, 0.78), Color(0.68, 0.52, 0.28, 0.80), 8, 8, 1))
 	root.add_child(top_right)
 
 	var tr_vbox: VBoxContainer = VBoxContainer.new()
-	tr_vbox.add_theme_constant_override("separation", 4)
+	tr_vbox.add_theme_constant_override("separation", 3)
 	tr_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_right.add_child(tr_vbox)
 
@@ -264,139 +196,271 @@ func _build_hud_tree() -> void:
 	_biome_label = Label.new()
 	_biome_label.text = "MEADOWS"
 	_biome_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_biome_label.add_theme_font_size_override("font_size", 14)
-	_biome_label.modulate = Color(0.98, 0.86, 0.52)
+	_biome_label.add_theme_font_size_override("font_size", 13)
+	_biome_label.modulate = Color(0.98, 0.84, 0.50)
 	_apply_text_shadow(_biome_label)
 	biome_row.add_child(_biome_label)
 
 	_coords_label = Label.new()
 	_coords_label.text = "(0, 0)"
-	_coords_label.add_theme_font_size_override("font_size", 11)
-	_coords_label.modulate = Color(0.76, 0.82, 0.88)
+	_coords_label.add_theme_font_size_override("font_size", 10)
+	_coords_label.modulate = Color(0.78, 0.74, 0.66)
 	biome_row.add_child(_coords_label)
 
-	_day_bar = _make_vital_bar(Color(0.96, 0.78, 0.30), 180.0, 5.0)
+	_day_bar = _make_vital_bar(Color(0.94, 0.74, 0.26), 180.0, 4.0)
 	_day_bar.max_value = 1.0
 	_day_bar.value = 0.25
 	tr_vbox.add_child(_day_bar)
 
 	_clock_label = Label.new()
-	_clock_label.text = "Day 1  |  06:00  |  Clear"
-	_clock_label.add_theme_font_size_override("font_size", 11)
+	_clock_label.text = "Day 1 | 06:00 | Clear"
+	_clock_label.add_theme_font_size_override("font_size", 10)
 	tr_vbox.add_child(_clock_label)
 
 	_wind_label = Label.new()
 	_wind_label.text = "Wind: NE (55%)"
-	_wind_label.add_theme_font_size_override("font_size", 11)
-	_wind_label.modulate = Color(0.58, 0.88, 1.0)
+	_wind_label.add_theme_font_size_override("font_size", 10)
+	_wind_label.modulate = Color(0.58, 0.86, 0.98)
 	tr_vbox.add_child(_wind_label)
 
 	_status_pills_box = HFlowContainer.new()
 	_status_pills_box.add_theme_constant_override("h_separation", 4)
-	_status_pills_box.add_theme_constant_override("v_separation", 3)
+	_status_pills_box.add_theme_constant_override("v_separation", 2)
 	_status_pills_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr_vbox.add_child(_status_pills_box)
 
-	_forsaken_label = Label.new()
-	_forsaken_label.text = "[F] Forsaken: None"
-	_forsaken_label.add_theme_font_size_override("font_size", 11)
-	_forsaken_label.modulate = Color(0.98, 0.78, 0.38)
-	tr_vbox.add_child(_forsaken_label)
-
-	_forsaken_bar = _make_vital_bar(Color(0.95, 0.65, 0.22), 180.0, 5.0)
-	_forsaken_bar.max_value = 1.0
-	_forsaken_bar.value = 0.0
-	tr_vbox.add_child(_forsaken_bar)
-
 	_online_label = Label.new()
-	_online_label.text = "● Online: 1/10 (Solo)"
-	_online_label.add_theme_font_size_override("font_size", 11)
-	_online_label.modulate = Color(0.58, 0.96, 0.74)
+	_online_label.text = "Online: 1/10 (Solo)"
+	_online_label.add_theme_font_size_override("font_size", 10)
+	_online_label.modulate = Color(0.58, 0.94, 0.70)
 	tr_vbox.add_child(_online_label)
 
 	var map_hint: Label = Label.new()
 	map_hint.text = "[M] Map  [Tab] Bag  [O] Players"
-	map_hint.add_theme_font_size_override("font_size", 10)
-	map_hint.modulate = Color(0.70, 0.74, 0.78)
+	map_hint.add_theme_font_size_override("font_size", 9)
+	map_hint.modulate = Color(0.76, 0.72, 0.64)
 	tr_vbox.add_child(map_hint)
 
-	# --- BOTTOM-LEFT: Nordic Vitals Frame (3 Food Cards + HP / Stamina / Eitr) ---
+	# --- BOTTOM-LEFT: Circular Vitals Orb + Player Name + 3 Compact Food Cards (HUD1.png) ---
 	var bl_panel: PanelContainer = PanelContainer.new()
 	bl_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	bl_panel.offset_left = 16
-	bl_panel.offset_top = -172
-	bl_panel.offset_right = 428
-	bl_panel.offset_bottom = -16
+	bl_panel.offset_top = -148
+	bl_panel.offset_right = 356
+	bl_panel.offset_bottom = -14
 	bl_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bl_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.68), Color(0.60, 0.46, 0.26, 0.65), 7, 9, 1))
+	bl_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.78), Color(0.64, 0.48, 0.26, 0.80), 8, 6, 1))
 	root.add_child(bl_panel)
 
-	var bottom_left: VBoxContainer = VBoxContainer.new()
-	bottom_left.add_theme_constant_override("separation", 6)
-	bottom_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bl_panel.add_child(bottom_left)
+	var bl_vbox: VBoxContainer = VBoxContainer.new()
+	bl_vbox.add_theme_constant_override("separation", 3)
+	bl_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl_panel.add_child(bl_vbox)
+
+	var bl_row: HBoxContainer = HBoxContainer.new()
+	bl_row.add_theme_constant_override("separation", 6)
+	bl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl_vbox.add_child(bl_row)
+
+	_vitals_orb = HudVitalsOrb.new()
+	bl_row.add_child(_vitals_orb)
+
+	var food_vb: VBoxContainer = VBoxContainer.new()
+	food_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	food_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	food_vb.add_theme_constant_override("separation", 4)
+	food_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bl_row.add_child(food_vb)
+
+	_player_name_label = Label.new()
+	_player_name_label.text = NetworkManager.local_player_name
+	_player_name_label.add_theme_font_size_override("font_size", 12)
+	_player_name_label.modulate = Color(0.68, 0.96, 0.66)
+	_apply_text_shadow(_player_name_label)
+	food_vb.add_child(_player_name_label)
 
 	var food_row: HBoxContainer = HBoxContainer.new()
-	food_row.add_theme_constant_override("separation", 6)
+	food_row.add_theme_constant_override("separation", 4)
 	food_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom_left.add_child(food_row)
+	food_vb.add_child(food_row)
 	for i: int in range(3):
 		var fp: PanelContainer = PanelContainer.new()
-		fp.custom_minimum_size = Vector2(114, 46)
+		fp.custom_minimum_size = Vector2(68, 56)
 		fp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fp.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.10, 0.13, 0.85), Color(0.42, 0.36, 0.28, 0.75), 4, 4, 1))
+		fp.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.11, 0.08, 0.06, 0.90), Color(0.50, 0.39, 0.24, 0.78), 5, 3, 1))
 
 		var fvb: VBoxContainer = VBoxContainer.new()
-		fvb.add_theme_constant_override("separation", 2)
+		fvb.add_theme_constant_override("separation", 1)
 		fvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fp.add_child(fvb)
 
-		var top_food_row: HBoxContainer = HBoxContainer.new()
-		top_food_row.add_theme_constant_override("separation", 4)
-		top_food_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fvb.add_child(top_food_row)
+		var ic_wrap: CenterContainer = CenterContainer.new()
+		ic_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fvb.add_child(ic_wrap)
 
-		var dot: ColorRect = ColorRect.new()
-		dot.custom_minimum_size = Vector2(8, 8)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.color = Color(0.35, 0.35, 0.38, 0.6)
-		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_food_row.add_child(dot)
+		var f_icon: TextureRect = TextureRect.new()
+		f_icon.custom_minimum_size = Vector2(22, 22)
+		f_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		f_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		f_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		f_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic_wrap.add_child(f_icon)
 
 		var fl: Label = Label.new()
-		fl.text = "Empty"
-		fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		fl.add_theme_font_size_override("font_size", 10)
-		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fl.text = "--"
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fl.add_theme_font_size_override("font_size", 9)
 		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_food_row.add_child(fl)
+		fvb.add_child(fl)
 
-		var fbar: ProgressBar = _make_vital_bar(Color(0.85, 0.65, 0.25), 96.0, 4.0)
+		var fbar: ProgressBar = _make_vital_bar(Color(0.88, 0.68, 0.24), 56.0, 4.0)
 		fbar.max_value = 1.0
 		fbar.value = 0.0
 		fvb.add_child(fbar)
 
 		food_row.add_child(fp)
 		_food_containers.append(fp)
-		_food_dots.append(dot)
+		_food_icons.append(f_icon)
 		_food_labels.append(fl)
 		_food_bars.append(fbar)
 
-	_hp_bar = _make_vital_bar(Color(0.82, 0.16, 0.18), 180.0, 22.0)
-	_hp_label = _make_bar_overlay_label("25 / 25 HP")
-	_hp_bar.add_child(_hp_label)
-	bottom_left.add_child(_hp_bar)
+	_gear_strip_label = Label.new()
+	_gear_strip_label.text = "Armor: 0  |  Wt: 0/300  |  Comf: 1"
+	_gear_strip_label.add_theme_font_size_override("font_size", 10)
+	_gear_strip_label.modulate = Color(0.86, 0.80, 0.70)
+	bl_vbox.add_child(_gear_strip_label)
 
-	_stam_bar = _make_vital_bar(Color(0.92, 0.76, 0.16), 200.0, 17.0)
-	_stam_label = _make_bar_overlay_label("50 / 50")
-	_stam_bar.add_child(_stam_label)
-	bottom_left.add_child(_stam_bar)
+	# --- BOTTOM-CENTER: Dark-Wood Hotbar Dock Flanked by Gear & Forsaken Orbs (HUD1.png) ---
+	var dock: PanelContainer = PanelContainer.new()
+	dock.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	dock.offset_left = -262
+	dock.offset_top = -76
+	dock.offset_right = 262
+	dock.offset_bottom = -14
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.84), Color(0.68, 0.50, 0.26, 0.88), 10, 6, 2))
+	root.add_child(dock)
 
-	_eitr_bar = _make_vital_bar(Color(0.66, 0.24, 0.92), 180.0, 15.0)
-	_eitr_label = _make_bar_overlay_label("0 / 0 Eitr")
-	_eitr_bar.add_child(_eitr_label)
-	_eitr_bar.visible = false
-	bottom_left.add_child(_eitr_bar)
+	var dock_hb: HBoxContainer = HBoxContainer.new()
+	dock_hb.add_theme_constant_override("separation", 4)
+	dock_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	dock_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock.add_child(dock_hb)
+
+	# Left flank medallion: active gear / HP status
+	var left_orb: PanelContainer = PanelContainer.new()
+	left_orb.custom_minimum_size = Vector2(44, 48)
+	left_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_orb.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.18, 0.06, 0.06, 0.94), Color(0.82, 0.34, 0.24, 0.92), 22, 4, 2))
+	dock_hb.add_child(left_orb)
+
+	var lo_vb: VBoxContainer = VBoxContainer.new()
+	lo_vb.add_theme_constant_override("separation", 1)
+	lo_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	lo_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_orb.add_child(lo_vb)
+
+	var lo_cc: CenterContainer = CenterContainer.new()
+	lo_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lo_vb.add_child(lo_cc)
+
+	_dock_left_icon = TextureRect.new()
+	_dock_left_icon.custom_minimum_size = Vector2(22, 22)
+	_dock_left_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_dock_left_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_dock_left_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_dock_left_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lo_cc.add_child(_dock_left_icon)
+
+	_dock_left_bar = _make_vital_bar(Color(0.88, 0.20, 0.18), 32.0, 4.0)
+	_dock_left_bar.max_value = 1.0
+	_dock_left_bar.value = 1.0
+	lo_vb.add_child(_dock_left_bar)
+
+	# 8 hotbar slots
+	for i: int in range(8):
+		var panel: PanelContainer = PanelContainer.new()
+		panel.custom_minimum_size = Vector2(48, 48)
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_theme_stylebox_override("panel", _slot_inactive_style)
+
+		var slot_vb: VBoxContainer = VBoxContainer.new()
+		slot_vb.add_theme_constant_override("separation", 0)
+		slot_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(slot_vb)
+
+		var top_row: HBoxContainer = HBoxContainer.new()
+		top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_vb.add_child(top_row)
+
+		var key_lbl: Label = Label.new()
+		key_lbl.text = "%d" % (i + 1)
+		key_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		key_lbl.add_theme_font_size_override("font_size", 8)
+		key_lbl.modulate = Color(0.96, 0.82, 0.44)
+		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_row.add_child(key_lbl)
+
+		var amt_lbl: Label = Label.new()
+		amt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		amt_lbl.add_theme_font_size_override("font_size", 8)
+		amt_lbl.modulate = Color(0.96, 0.94, 0.88)
+		amt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_apply_text_shadow(amt_lbl)
+		top_row.add_child(amt_lbl)
+
+		var ic_c: CenterContainer = CenterContainer.new()
+		ic_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ic_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_vb.add_child(ic_c)
+
+		var s_icon: TextureRect = TextureRect.new()
+		s_icon.custom_minimum_size = Vector2(26, 26)
+		s_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		s_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		s_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		s_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic_c.add_child(s_icon)
+
+		var dur_bar: ProgressBar = ProgressBar.new()
+		dur_bar.custom_minimum_size = Vector2(0, 3)
+		dur_bar.max_value = 1.0
+		dur_bar.show_percentage = false
+		dur_bar.visible = false
+		dur_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_vb.add_child(dur_bar)
+
+		dock_hb.add_child(panel)
+		_hotbar_panels.append(panel)
+		_hotbar_icons.append(s_icon)
+		_hotbar_labels.append(amt_lbl)
+		_hotbar_dur_bars.append(dur_bar)
+
+	# Right flank medallion: Forsaken Power [F]
+	var right_orb: PanelContainer = PanelContainer.new()
+	right_orb.custom_minimum_size = Vector2(44, 48)
+	right_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_orb.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.06, 0.12, 0.18, 0.94), Color(0.38, 0.72, 0.92, 0.92), 22, 4, 2))
+	dock_hb.add_child(right_orb)
+
+	var ro_vb: VBoxContainer = VBoxContainer.new()
+	ro_vb.add_theme_constant_override("separation", 1)
+	ro_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	ro_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right_orb.add_child(ro_vb)
+
+	_dock_right_lbl = Label.new()
+	_dock_right_lbl.text = "[F]\n--"
+	_dock_right_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dock_right_lbl.add_theme_font_size_override("font_size", 9)
+	_dock_right_lbl.modulate = Color(0.76, 0.92, 1.0)
+	_dock_right_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ro_vb.add_child(_dock_right_lbl)
+
+	_dock_right_bar = _make_vital_bar(Color(0.36, 0.80, 0.98), 32.0, 4.0)
+	_dock_right_bar.max_value = 1.0
+	_dock_right_bar.value = 0.0
+	ro_vb.add_child(_dock_right_bar)
 
 	# --- CENTER-SCREEN: 4-tick Crosshair Reticle, Bow Tension, Prompt Pill ---
 	_add_reticle_tick(root, -11, -1, 7, 2)
@@ -421,7 +485,7 @@ func _build_hud_tree() -> void:
 	_prompt_panel.offset_bottom = 68
 	_prompt_panel.visible = false
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.82), Color(0.85, 0.68, 0.32, 0.85), 5, 6, 1))
+	_prompt_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.86), Color(0.85, 0.68, 0.32, 0.88), 5, 6, 1))
 	root.add_child(_prompt_panel)
 
 	_prompt_label = Label.new()
@@ -440,7 +504,7 @@ func _build_hud_tree() -> void:
 	_boss_box.offset_bottom = 112
 	_boss_box.visible = false
 	_boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_boss_box.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.04, 0.04, 0.86), Color(0.92, 0.32, 0.24, 0.92), 6, 6, 2))
+	_boss_box.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.09, 0.04, 0.04, 0.88), Color(0.92, 0.32, 0.24, 0.92), 6, 6, 2))
 	root.add_child(_boss_box)
 
 	var boss_vb: VBoxContainer = VBoxContainer.new()
@@ -458,29 +522,29 @@ func _build_hud_tree() -> void:
 	_boss_bar.add_child(_boss_hp_label)
 	boss_vb.add_child(_boss_bar)
 
-	# --- BUILD & SAILING BANNERS (Bottom Center) ---
+	# --- BUILD, SAILING & MOUNT BANNERS (stacked cleanly above bottom hotbar dock) ---
 	_build_panel = PanelContainer.new()
 	_build_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_build_panel.offset_left = -260
-	_build_panel.offset_top = -54
+	_build_panel.offset_top = -112
 	_build_panel.offset_right = 260
-	_build_panel.offset_bottom = -20
+	_build_panel.offset_bottom = -80
 	_build_panel.visible = false
 	_build_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.84), Color(0.75, 0.62, 0.32, 0.85), 5, 6, 1))
+	_build_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.86), Color(0.75, 0.60, 0.30, 0.86), 5, 6, 1))
 	root.add_child(_build_panel)
 
 	_build_banner = Label.new()
 	_build_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_build_banner.add_theme_font_size_override("font_size", 12)
+	_build_banner.add_theme_font_size_override("font_size", 11)
 	_build_panel.add_child(_build_banner)
 
 	_sailing_panel = PanelContainer.new()
 	_sailing_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_sailing_panel.offset_left = -260
-	_sailing_panel.offset_top = -94
+	_sailing_panel.offset_top = -148
 	_sailing_panel.offset_right = 260
-	_sailing_panel.offset_bottom = -60
+	_sailing_panel.offset_bottom = -116
 	_sailing_panel.visible = false
 	_sailing_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sailing_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.04, 0.09, 0.14, 0.86), Color(0.45, 0.82, 0.98, 0.88), 5, 6, 1))
@@ -488,16 +552,16 @@ func _build_hud_tree() -> void:
 
 	_sailing_banner = Label.new()
 	_sailing_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sailing_banner.add_theme_font_size_override("font_size", 13)
+	_sailing_banner.add_theme_font_size_override("font_size", 12)
 	_sailing_banner.modulate = Color(0.60, 0.92, 1.0)
 	_sailing_panel.add_child(_sailing_banner)
 
 	_mount_panel = PanelContainer.new()
 	_mount_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_mount_panel.offset_left = -160
-	_mount_panel.offset_top = -132
+	_mount_panel.offset_top = -186
 	_mount_panel.offset_right = 160
-	_mount_panel.offset_bottom = -96
+	_mount_panel.offset_bottom = -150
 	_mount_panel.visible = false
 	_mount_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mount_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.11, 0.08, 0.05, 0.88), Color(0.95, 0.72, 0.28, 0.90), 5, 5, 1))
@@ -508,10 +572,10 @@ func _build_hud_tree() -> void:
 	_mount_panel.add_child(m_vb)
 	_mount_label = Label.new()
 	_mount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mount_label.add_theme_font_size_override("font_size", 11)
+	_mount_label.add_theme_font_size_override("font_size", 10)
 	_mount_label.modulate = Color(0.98, 0.86, 0.48)
 	m_vb.add_child(_mount_label)
-	_mount_bar = _make_vital_bar(Color(0.95, 0.78, 0.24), 280.0, 10.0)
+	_mount_bar = _make_vital_bar(Color(0.95, 0.78, 0.24), 280.0, 9.0)
 	m_vb.add_child(_mount_bar)
 
 	# --- NOTIFICATIONS FEED (below Boss Bar) ---
@@ -572,8 +636,8 @@ func _make_vital_bar(fill_col: Color, width: float, height: float) -> ProgressBa
 	bar.show_percentage = false
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb_bg: StyleBoxFlat = StyleBoxFlat.new()
-	sb_bg.bg_color = Color(0.08, 0.09, 0.12, 0.86)
-	sb_bg.border_color = Color(0.45, 0.40, 0.32, 0.65)
+	sb_bg.bg_color = Color(0.08, 0.07, 0.05, 0.88)
+	sb_bg.border_color = Color(0.48, 0.38, 0.24, 0.65)
 	sb_bg.set_border_width_all(1)
 	sb_bg.set_corner_radius_all(3)
 	var sb_fill: StyleBoxFlat = StyleBoxFlat.new()
@@ -585,26 +649,18 @@ func _make_vital_bar(fill_col: Color, width: float, height: float) -> ProgressBa
 
 
 func _on_vitals_changed(hp: float, max_hp: float, stam: float, max_stam: float, eitr: float, max_eitr: float) -> void:
-	_hp_bar.custom_minimum_size.x = clampf(140.0 + max_hp * 1.25, 160.0, 388.0)
-	_hp_bar.max_value = maxf(1.0, max_hp)
-	_hp_bar.value = hp
-	var shield_txt: String = ""
-	if _player != null and _player.health_component != null and _player.health_component.blood_shield_hp > 0.5:
-		shield_txt = "  (+%d Shield)" % int(ceil(_player.health_component.blood_shield_hp))
-	_hp_label.text = "%d / %d HP%s" % [int(ceil(hp)), int(round(max_hp)), shield_txt]
-
-	_stam_bar.custom_minimum_size.x = clampf(150.0 + max_stam * 1.0, 170.0, 388.0)
-	_stam_bar.max_value = maxf(1.0, max_stam)
-	_stam_bar.value = stam
-	_stam_label.text = "%d / %d" % [int(round(stam)), int(round(max_stam))]
-	var low_stam: bool = stam < max_stam * 0.2
-	_stam_bar.modulate = Color(1.0, 0.55, 0.35, 1.0) if low_stam else Color(1.0, 1.0, 1.0, 0.55 if stam >= max_stam - 0.5 else 1.0)
-
-	_eitr_bar.visible = max_eitr > 0.0
-	if _eitr_bar.visible:
-		_eitr_bar.max_value = maxf(1.0, max_eitr)
-		_eitr_bar.value = eitr
-		_eitr_label.text = "%d / %d Eitr" % [int(round(eitr)), int(round(max_eitr))]
+	_last_hp = hp
+	_last_max_hp = max_hp
+	_last_stam = stam
+	_last_max_stam = max_stam
+	_last_eitr = eitr
+	_last_max_eitr = max_eitr
+	var shield_hp: float = _player.health_component.blood_shield_hp if (_player != null and _player.health_component != null) else 0.0
+	var armor_v: float = _player.inventory_component.get_total_armor() if (_player != null and _player.inventory_component != null) else 0.0
+	if _vitals_orb != null:
+		_vitals_orb.set_vitals(hp, max_hp, shield_hp, stam, max_stam, eitr, max_eitr, armor_v)
+	if _dock_left_bar != null:
+		_dock_left_bar.value = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 
 
 func _on_foods_changed(food_slots: Array) -> void:
@@ -615,18 +671,24 @@ func _on_foods_changed(food_slots: Array) -> void:
 			var total: float = maxf(1.0, float(f.get("total", 600.0)))
 			var mins: int = int(rem / 60.0)
 			var secs: int = int(rem) % 60
-			_food_labels[i].text = "%s\n%d:%02d" % [String(f.get("name", "Food")).left(11), mins, secs]
-			_food_dots[i].color = f.get("color", Color(0.95, 0.65, 0.25)) as Color
+			var food_id: StringName = StringName(String(f.get("id", "")))
+			if food_id != &"":
+				_food_icons[i].texture = ItemIconLibrary.get_icon_by_id(food_id)
+				_food_icons[i].visible = true
+			else:
+				_food_icons[i].visible = false
+			_food_labels[i].text = "%d:%02d" % [mins, secs]
 			_food_bars[i].value = clampf(rem / total, 0.0, 1.0)
 			var blink: bool = (rem / total) < 0.25
 			_food_blink_flags[i] = blink
 			_food_containers[i].modulate = Color(1.0, 0.78, 0.45) if blink else Color.WHITE
 		else:
 			_food_blink_flags[i] = false
-			_food_labels[i].text = "Empty"
-			_food_dots[i].color = Color(0.35, 0.35, 0.38, 0.5)
+			_food_icons[i].texture = null
+			_food_icons[i].visible = false
+			_food_labels[i].text = "--"
 			_food_bars[i].value = 0.0
-			_food_containers[i].modulate = Color(0.7, 0.7, 0.7, 0.75)
+			_food_containers[i].modulate = Color(0.75, 0.72, 0.68, 0.72)
 
 
 func _on_status_effects_changed(effects: Dictionary) -> void:
@@ -669,7 +731,7 @@ func _on_biome_changed(_biome_id: int, biome_name: String) -> void:
 
 func _on_time_updated(day_num: int, norm_time: float, is_night: bool) -> void:
 	var hour: int = int(norm_time * 24.0)
-	_clock_label.text = "Day %d  |  %02d:00 (%s)  |  %s" % [day_num, hour, "Night" if is_night else "Day", WorldClock.get_weather_name()]
+	_clock_label.text = "Day %d | %02d:00 (%s) | %s" % [day_num, hour, "Night" if is_night else "Day", WorldClock.get_weather_name()]
 	if _day_bar != null:
 		_day_bar.value = clampf(norm_time, 0.0, 1.0)
 
@@ -695,7 +757,7 @@ func _on_build_mode_changed(active: bool, piece_id: StringName, support_ratio: f
 		return
 	var p: BuildPieceData = ItemDatabase.get_build_piece(piece_id)
 	var pname: String = p.display_name if p != null else String(piece_id)
-	_build_banner.text = "BUILD: %s  |  Stability: %d%%  |  [LMB] Place  [RMB] Dismantle  [Q/R] Rotate  [B] Pieces" % [pname, int(support_ratio * 100.0)]
+	_build_banner.text = "BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu" % [pname, int(support_ratio * 100.0)]
 	_build_banner.modulate = Color(0.65, 0.96, 0.65) if can_place else Color(0.98, 0.45, 0.35)
 
 
@@ -714,27 +776,38 @@ func _on_sailing_changed(active: bool, ship_name: String, throttle: int, wind_an
 
 
 func _on_forsaken_updated(power_id: StringName, active_rem: float, cd_rem: float) -> void:
-	if power_id == &"":
-		_forsaken_label.text = "[F] Forsaken: None"
-		_forsaken_bar.value = 0.0
+	if _dock_right_lbl == null:
 		return
-	var boss: BossData = ItemDatabase.get_boss(power_id)
-	var pname: String = boss.forsaken_power_name if boss != null else String(power_id)
+	if power_id == &"":
+		_dock_right_lbl.text = "[F]\n--"
+		_dock_right_bar.value = 0.0
+		return
 	if active_rem > 0.0:
-		_forsaken_label.text = "[F] %s ACTIVE (%ds)" % [pname, int(active_rem)]
-		_forsaken_bar.value = clampf(active_rem / SurvivalStatsComponent.FORSAKEN_DURATION, 0.0, 1.0)
+		_dock_right_lbl.text = "[F]\n%ds" % int(active_rem)
+		_dock_right_bar.value = clampf(active_rem / SurvivalStatsComponent.FORSAKEN_DURATION, 0.0, 1.0)
 	elif cd_rem > 0.0:
-		_forsaken_label.text = "[F] %s CD (%dm%02ds)" % [pname, int(cd_rem / 60.0), int(cd_rem) % 60]
-		_forsaken_bar.value = clampf(1.0 - (cd_rem / SurvivalStatsComponent.FORSAKEN_COOLDOWN), 0.0, 1.0)
+		_dock_right_lbl.text = "[F]\n%dm" % int(ceil(cd_rem / 60.0))
+		_dock_right_bar.value = clampf(1.0 - (cd_rem / SurvivalStatsComponent.FORSAKEN_COOLDOWN), 0.0, 1.0)
 	else:
-		_forsaken_label.text = "[F] %s READY" % pname
-		_forsaken_bar.value = 1.0
+		_dock_right_lbl.text = "[F]\nRDY"
+		_dock_right_bar.value = 1.0
 
 
 func _on_bow_charge_changed(charge_ratio: float, active: bool) -> void:
 	_bow_bar.visible = active
 	_bow_bar.max_value = 1.0
 	_bow_bar.value = charge_ratio
+	# Tighten crosshair ticks toward center while drawing bow like Valheim
+	var gap: float = lerpf(9.0, 2.5, charge_ratio) if active else 4.0
+	if _reticle_ticks.size() == 4:
+		_reticle_ticks[0].offset_left = -(gap + 7.0)
+		_reticle_ticks[0].offset_right = -gap
+		_reticle_ticks[1].offset_left = gap
+		_reticle_ticks[1].offset_right = gap + 7.0
+		_reticle_ticks[2].offset_top = -(gap + 7.0)
+		_reticle_ticks[2].offset_bottom = -gap
+		_reticle_ticks[3].offset_top = gap
+		_reticle_ticks[3].offset_bottom = gap + 7.0
 
 
 func _on_mount_state_changed(active: bool, mount_name: String, stamina: float, max_stam: float) -> void:
@@ -759,10 +832,11 @@ func _refresh_hotbar() -> void:
 		var slot: Variant = inv.slots[i]
 		if slot != null:
 			var it: ItemData = ItemDatabase.get_item(slot["id"])
-			var icon: String = it.emoji_icon if it != null else "📦"
+			_hotbar_icons[i].texture = ItemIconLibrary.get_icon(it) if it != null else ItemIconLibrary.get_icon_by_id(StringName(slot["id"]))
+			_hotbar_icons[i].visible = true
 			var amt: int = int(slot["amount"])
-			_hotbar_labels[i].text = "%s\nx%d" % [icon, amt] if (it == null or it.max_stack > 1) else icon
-			_hotbar_accents[i].color = it.icon_color if it != null else Color(0.75, 0.72, 0.65)
+			var q: int = int(slot.get("quality", 1))
+			_hotbar_labels[i].text = "%d" % amt if (it == null or it.max_stack > 1) else ("*%d" % q if q > 1 else "")
 			var max_d: float = inv.get_slot_max_durability(slot)
 			if max_d > 0.0:
 				var r: float = clampf(float(slot.get("durability", max_d)) / max_d, 0.0, 1.0)
@@ -772,10 +846,19 @@ func _refresh_hotbar() -> void:
 			else:
 				_hotbar_dur_bars[i].visible = false
 		else:
-			_hotbar_labels[i].text = "-"
-			_hotbar_accents[i].color = Color(0.30, 0.32, 0.36, 0.35)
+			_hotbar_icons[i].texture = null
+			_hotbar_icons[i].visible = false
+			_hotbar_labels[i].text = ""
 			_hotbar_dur_bars[i].visible = false
 		_hotbar_panels[i].add_theme_stylebox_override("panel", _slot_active_style if i == inv.active_hotbar_index else _slot_inactive_style)
+
+	# Update left medallion with active weapon/shield icon
+	if _dock_left_icon != null:
+		var eq_w: ItemData = inv.get_equipped_weapon_data()
+		var eq_s: ItemData = inv.get_equipped_shield_data()
+		var show_it: ItemData = eq_w if eq_w != null else eq_s
+		_dock_left_icon.texture = ItemIconLibrary.get_icon(show_it) if show_it != null else null
+		_dock_left_icon.visible = show_it != null
 
 
 func _refresh_gear_strip() -> void:
@@ -783,21 +866,25 @@ func _refresh_gear_strip() -> void:
 		return
 	var inv: InventoryComponent = _player.inventory_component
 	var stats: SurvivalStatsComponent = _player.survival_stats
+	var armor_v: float = inv.get_total_armor()
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + stats.get_extra_carry_weight()
-	var pvp_tag: String = "  |  ⚔ PvP" if stats.pvp_enabled else ""
-	_gear_strip_label.text = "Armor: %d  |  Weight: %.0f/%.0f  |  Comfort: %d%s" % [
-		int(round(inv.get_total_armor())),
+	var pvp_tag: String = "  |  PvP" if stats.pvp_enabled else ""
+	_gear_strip_label.text = "Arm: %d  |  Wt: %.0f/%.0f  |  Comf: %d%s" % [
+		int(round(armor_v)),
 		inv.get_total_weight(),
 		max_w,
 		stats.comfort_level,
 		pvp_tag,
 	]
+	if _vitals_orb != null:
+		var sh: float = _player.health_component.blood_shield_hp if _player.health_component != null else 0.0
+		_vitals_orb.set_vitals(_last_hp, _last_max_hp, sh, _last_stam, _last_max_stam, _last_eitr, _last_max_eitr, armor_v)
 
 
 func _on_notification_posted(message: String, color: Color) -> void:
 	var pill: PanelContainer = PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.05, 0.07, 0.10, 0.78), color.darkened(0.25), 4, 5, 1))
+	pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.84), color.darkened(0.25), 4, 5, 1))
 	var lbl: Label = Label.new()
 	lbl.text = message
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -828,8 +915,8 @@ func _refresh_online_label() -> void:
 	var count: int = maxi(1, NetworkManager.connected_peers.size())
 	if NetworkManager.is_multiplayer_active:
 		var id_s: String = " (%s)" % NetworkManager.room_id if not NetworkManager.room_id.is_empty() else ""
-		_online_label.text = "● Online %d/%d | %s%s" % [count, NetworkManager.MAX_PLAYERS, NetworkManager.room_code, id_s]
-		_online_label.modulate = Color(0.55, 0.98, 0.72)
+		_online_label.text = "Online %d/%d | %s%s" % [count, NetworkManager.MAX_PLAYERS, NetworkManager.room_code, id_s]
+		_online_label.modulate = Color(0.55, 0.96, 0.70)
 	else:
-		_online_label.text = "● Online: 1/%d (Solo)" % NetworkManager.MAX_PLAYERS
-		_online_label.modulate = Color(0.76, 0.84, 0.90)
+		_online_label.text = "Online: 1/%d (Solo)" % NetworkManager.MAX_PLAYERS
+		_online_label.modulate = Color(0.78, 0.74, 0.66)

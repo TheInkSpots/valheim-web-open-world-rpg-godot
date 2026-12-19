@@ -94,7 +94,7 @@ func refresh_ui() -> void:
 		ch.queue_free()
 	var active: Array[Dictionary] = get_active_tasks()
 	_cards_vbox.visible = not _collapsed
-	_toggle_btn.text = "🐦 Tasks [J] ▼" if not _collapsed else "🐦 Tasks [J] ▶ (%d)" % active.size()
+	_toggle_btn.text = "Tasks [J] [v]" if not _collapsed else "Tasks [J] [>] (%d)" % active.size()
 	if _collapsed:
 		return
 	if active.is_empty():
@@ -110,7 +110,7 @@ func refresh_ui() -> void:
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.add_theme_font_size_override("font_size", 10)
 		var is_prim: bool = String(t.get("priority", "hint")) == "primary"
-		var icon: String = "◆" if is_prim else "◇"
+		var icon: String = "[!]" if is_prim else "[-]"
 		card.text = "%s %s\n%s" % [icon, String(t["title"]), String(t["hint"])]
 		card.modulate = Color(1.0, 0.90, 0.56) if is_prim else Color(0.84, 0.92, 0.98)
 		card.pressed.connect(_on_task_card_clicked.bind(t))
@@ -177,13 +177,13 @@ func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_panel.offset_left = -244
-	_panel.offset_top = 358
+	_panel.offset_top = 318
 	_panel.offset_right = -16
-	_panel.offset_bottom = 556
+	_panel.offset_bottom = 524
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.10, 0.72)
-	sb.border_color = Color(0.66, 0.52, 0.28, 0.72)
+	sb.bg_color = Color(0.09, 0.07, 0.05, 0.78)
+	sb.border_color = Color(0.68, 0.52, 0.28, 0.80)
 	sb.set_border_width_all(1)
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(6)
@@ -196,7 +196,7 @@ func _build_ui() -> void:
 	_panel.add_child(vb)
 
 	_toggle_btn = Button.new()
-	_toggle_btn.text = "🐦 Tasks [J] ▼"
+	_toggle_btn.text = "Tasks [J] [v]"
 	_toggle_btn.add_theme_font_size_override("font_size", 11)
 	_toggle_btn.pressed.connect(toggle_tracker)
 	vb.add_child(_toggle_btn)

@@ -13,12 +13,16 @@ signal anim_event(event_name: StringName)
 @export var is_quadruped: bool = false
 @export var cull_anim_distance: float = 55.0
 
+static var _scene_cache: Dictionary = {} # String -> PackedScene
+static var _mat_cache: Dictionary = {} # String -> BaseMaterial3D
+
 var _rig_instance: Node3D = null
 var _skeleton: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
 var _anim_tree: AnimationTree = null
 var _active_sockets: Dictionary = {} # StringName -> BoneAttachment3D
 var _equipped_nodes: Dictionary = {} # StringName -> Node3D
+var _equipped_paths: Dictionary = {} # StringName -> String
 var _action_clips: Array[StringName] = []
 var _last_blend: float = 0.0
 var _cull_timer: float = 0.0
@@ -78,6 +82,7 @@ func equip_socket_mesh(socket_name: StringName, item_scene: PackedScene) -> void
 		if old_node != null and is_instance_valid(old_node):
 			old_node.queue_free()
 		_equipped_nodes.erase(socket_name)
+	_equipped_paths.erase(socket_name)
 	var sock: BoneAttachment3D = get_socket(socket_name)
 	if sock == null or item_scene == null:
 		return
@@ -87,6 +92,55 @@ func equip_socket_mesh(socket_name: StringName, item_scene: PackedScene) -> void
 	_enforce_nearest_and_tint(mesh_node, Color.WHITE)
 	sock.add_child(mesh_node)
 	_equipped_nodes[socket_name] = mesh_node
+
+
+func equip_socket_path(socket_name: StringName, glb_path: String) -> void:
+	if String(_equipped_paths.get(socket_name, "")) == glb_path:
+		return
+	var scene: PackedScene = load_cached_scene(glb_path) if not glb_path.is_empty() else null
+	equip_socket_mesh(socket_name, scene)
+	_equipped_paths[socket_name] = glb_path
+
+
+static func resolve_gear_glb_path(item_id: StringName) -> String:
+	if item_id == &"":
+		return ""
+	match item_id:
+		&"stone_axe":
+			return "res://assets/models/weapons/weapon_axe.glb"
+		&"wood_shield":
+			return "res://assets/models/weapons/shield_round.glb"
+		&"leather_helm":
+			return "res://assets/models/weapons/helm_viking.glb"
+	var candidate: String = "res://assets/models/weapons/%s.glb" % String(item_id)
+	return candidate if ResourceLoader.exists(candidate) else ""
+
+
+static func load_cached_scene(path: String) -> PackedScene:
+	if path.is_empty():
+		return null
+	if _scene_cache.has(path):
+		return _scene_cache[path] as PackedScene
+	if not ResourceLoader.exists(path):
+		_scene_cache[path] = null
+		return null
+	var ps: PackedScene = load(path) as PackedScene
+	_scene_cache[path] = ps
+	return ps
+
+
+static func sync_player_equipment(adapter: VisualRigAdapter, inv: InventoryComponent) -> void:
+	if adapter == null or inv == null or not adapter.has_gltf_skeleton():
+		return
+	var w: ItemData = inv.get_equipped_weapon_data()
+	var s: ItemData = inv.get_equipped_shield_data()
+	if w != null and w.category == ItemData.Category.BOW:
+		adapter.equip_socket_path(&"Socket_Hand_R", "")
+		adapter.equip_socket_path(&"Socket_Hand_L", resolve_gear_glb_path(w.id))
+	else:
+		adapter.equip_socket_path(&"Socket_Hand_R", resolve_gear_glb_path(w.id) if w != null else "")
+		adapter.equip_socket_path(&"Socket_Hand_L", resolve_gear_glb_path(s.id) if s != null else "")
+	adapter.equip_socket_path(&"Socket_Head", resolve_gear_glb_path(inv.equipped_helm))
 
 
 func emit_anim_event(event_name: StringName) -> void:
@@ -116,6 +170,7 @@ func _rebuild_active_visual() -> void:
 	_anim_tree = null
 	_active_sockets.clear()
 	_equipped_nodes.clear()
+	_equipped_paths.clear()
 	_action_clips.clear()
 
 	if use_gltf_mesh and gltf_scene != null:
@@ -307,6 +362,7 @@ func _enforce_nearest_and_tint(root_node: Node, tint: Color) -> void:
 
 
 static func apply_nearest_filter(root_node: Node, tint: Color = Color.WHITE, emission_color: Color = Color.BLACK) -> void:
+	var needs_override: bool = tint != Color.WHITE or emission_color != Color.BLACK
 	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
 	if root_node is MeshInstance3D:
 		meshes.append(root_node)
@@ -316,12 +372,21 @@ static func apply_nearest_filter(root_node: Node, tint: Color = Color.WHITE, emi
 			continue
 		for s: int in range(mi.mesh.get_surface_count()):
 			var mat: Material = mi.get_active_material(s)
-			if mat is BaseMaterial3D:
-				var bm: BaseMaterial3D = (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			if not (mat is BaseMaterial3D):
+				continue
+			var src_bm: BaseMaterial3D = mat as BaseMaterial3D
+			if not needs_override:
+				src_bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				continue
+			var cache_key: String = "%d_%d_%d" % [src_bm.get_instance_id(), tint.to_rgba32(), emission_color.to_rgba32()]
+			var bm: BaseMaterial3D = _mat_cache.get(cache_key, null) as BaseMaterial3D
+			if bm == null:
+				bm = src_bm.duplicate() as BaseMaterial3D
 				bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				if tint != Color.WHITE:
 					bm.albedo_color = bm.albedo_color * tint
 				if emission_color != Color.BLACK:
 					bm.emission_enabled = true
 					bm.emission = emission_color
-				mi.set_surface_override_material(s, bm)
+				_mat_cache[cache_key] = bm
+			mi.set_surface_override_material(s, bm)

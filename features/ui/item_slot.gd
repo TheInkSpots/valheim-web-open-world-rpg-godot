@@ -22,14 +22,15 @@ var _valid_style: StyleBoxFlat
 var _merge_style: StyleBoxFlat
 var _invalid_style: StyleBoxFlat
 var _key_lbl: Label
-var _emoji_lbl: Label
+var _icon_rect: TextureRect
+var _empty_lbl: Label
 var _meta_lbl: Label
 var _dur_bar: ProgressBar
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(54, 56)
-	_normal_style = _make_style(Color(0.09, 0.11, 0.15, 0.90), Color(0.45, 0.39, 0.30, 0.80), 1)
+	_normal_style = _make_style(Color(0.09, 0.07, 0.05, 0.90), Color(0.56, 0.44, 0.26, 0.82), 1)
 	_valid_style = _make_style(Color(0.10, 0.16, 0.12, 0.95), Color(0.32, 0.92, 0.45, 0.98), 2)
 	_merge_style = _make_style(Color(0.17, 0.14, 0.08, 0.95), Color(0.98, 0.78, 0.25, 0.98), 2)
 	_invalid_style = _make_style(Color(0.18, 0.08, 0.08, 0.95), Color(0.95, 0.30, 0.25, 0.98), 2)
@@ -46,13 +47,25 @@ func _ready() -> void:
 	_key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_key_lbl)
 
-	_emoji_lbl = Label.new()
-	_emoji_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_emoji_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_emoji_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_emoji_lbl.add_theme_font_size_override("font_size", 18)
-	_emoji_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(_emoji_lbl)
+	var icon_center: CenterContainer = CenterContainer.new()
+	icon_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(icon_center)
+
+	_icon_rect = TextureRect.new()
+	_icon_rect.custom_minimum_size = Vector2(28, 28)
+	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_center.add_child(_icon_rect)
+
+	_empty_lbl = Label.new()
+	_empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_lbl.add_theme_font_size_override("font_size", 14)
+	_empty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_center.add_child(_empty_lbl)
 
 	_meta_lbl = Label.new()
 	_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -63,8 +76,8 @@ func _ready() -> void:
 
 	_dur_bar = ProgressBar.new()
 	_dur_bar.custom_minimum_size = Vector2(0, 3)
-	_dur_bar.show_percentage = false
 	_dur_bar.max_value = 1.0
+	_dur_bar.show_percentage = false
 	_dur_bar.visible = false
 	_dur_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_dur_bar)
@@ -83,7 +96,7 @@ func _ready() -> void:
 func set_slot_content(p_item: ItemData, p_dict: Dictionary, label_override: String = "") -> void:
 	item_data = p_item
 	slot_dict = p_dict
-	if _emoji_lbl == null:
+	if _icon_rect == null:
 		return
 	_refresh_visuals(label_override)
 
@@ -99,20 +112,24 @@ func _refresh_visuals(label_override: String = "") -> void:
 		_key_lbl.text = ""
 
 	if item_data == null:
-		_emoji_lbl.text = label_override if not label_override.is_empty() else "·"
-		_emoji_lbl.modulate = Color(0.55, 0.58, 0.64, 0.45)
+		_icon_rect.visible = false
+		_icon_rect.texture = null
+		_empty_lbl.visible = true
+		_empty_lbl.text = label_override if not label_override.is_empty() else "."
+		_empty_lbl.modulate = Color(0.55, 0.50, 0.44, 0.45)
 		_meta_lbl.text = ""
 		_dur_bar.visible = false
 		return
 
-	_emoji_lbl.text = item_data.emoji_icon
-	_emoji_lbl.modulate = Color.WHITE
+	_empty_lbl.visible = false
+	_icon_rect.visible = true
+	_icon_rect.texture = ItemIconLibrary.get_icon(item_data)
 	var amt: int = int(slot_dict.get("amount", 1))
 	var q: int = int(slot_dict.get("quality", 1))
 	if item_data.max_stack > 1:
 		_meta_lbl.text = "x%d" % amt
 	elif q > 1:
-		_meta_lbl.text = "★%d" % q
+		_meta_lbl.text = "*%d" % q
 	else:
 		_meta_lbl.text = item_data.display_name.left(6)
 
@@ -129,10 +146,20 @@ func _refresh_visuals(label_override: String = "") -> void:
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if item_data == null:
 		return null
-	var preview: Label = Label.new()
-	preview.text = "%s %s" % [item_data.emoji_icon, item_data.display_name]
-	preview.add_theme_font_size_override("font_size", 18)
-	preview.modulate = Color(1.0, 1.0, 1.0, 0.85)
+	var preview: HBoxContainer = HBoxContainer.new()
+	preview.add_theme_constant_override("separation", 4)
+	var prev_icon: TextureRect = TextureRect.new()
+	prev_icon.texture = ItemIconLibrary.get_icon(item_data)
+	prev_icon.custom_minimum_size = Vector2(22, 22)
+	prev_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prev_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prev_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview.add_child(prev_icon)
+	var prev_lbl: Label = Label.new()
+	prev_lbl.text = item_data.display_name
+	prev_lbl.add_theme_font_size_override("font_size", 14)
+	prev_lbl.modulate = Color(1.0, 0.94, 0.82, 0.92)
+	preview.add_child(prev_lbl)
 	set_drag_preview(preview)
 	return {
 		"source_container": container_id,
