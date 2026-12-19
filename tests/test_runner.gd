@@ -29,6 +29,7 @@ func _run_all_tests() -> void:
 	_test_building_structural_integrity()
 	_test_sailing_wind_physics()
 	_test_save_manager_delta_persistence()
+	_test_webrtc_url_and_query_params()
 	await _test_scene_instantiation()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
@@ -157,6 +158,47 @@ func _test_save_manager_delta_persistence() -> void:
 	_assert(SaveManager.is_trophy_hung(&"eikthyr"), "Hung boss trophy delta persisted")
 
 
+func _test_webrtc_url_and_query_params() -> void:
+	_assert(
+		NetworkManager.normalize_signaling_url("https://testing-web-word.trycloudflare.com/") == "wss://testing-web-word.trycloudflare.com",
+		"HTTPS Cloudflare Tunnel URL normalizes to wss:// without trailing slash"
+	)
+	_assert(
+		NetworkManager.normalize_signaling_url("wss://kent-she-naturally-cardiac.trycloudflare.com") == "wss://kent-she-naturally-cardiac.trycloudflare.com",
+		"WSS Cloudflare Tunnel URL preserved"
+	)
+	_assert(
+		NetworkManager.normalize_signaling_url("http://localhost:8080/") == "ws://localhost:8080",
+		"Local HTTP URL normalizes to ws://"
+	)
+	_assert(
+		NetworkManager.normalize_signaling_url("kent-she-naturally-cardiac.trycloudflare.com") == "wss://kent-she-naturally-cardiac.trycloudflare.com",
+		"Bare Cloudflare Tunnel domain defaults to wss://"
+	)
+
+	var p1: Dictionary = WebPlatformBridge.parse_query_string("?ws=wss://kent-she-naturally-cardiac.trycloudflare.com")
+	_assert(
+		String(p1.get("ws", "")) == "wss://kent-she-naturally-cardiac.trycloudflare.com",
+		"Query string parses raw ?ws=wss://... URL"
+	)
+	var p2: Dictionary = WebPlatformBridge.parse_query_string("?ws=https%3A%2F%2Ftesting-web-word.trycloudflare.com&room=ODIN-742&name=Freya")
+	_assert(
+		String(p2.get("ws", "")) == "https://testing-web-word.trycloudflare.com"
+		and String(p2.get("room", "")) == "ODIN-742"
+		and String(p2.get("name", "")) == "Freya",
+		"Query string decodes URI-encoded ws, room, and name params"
+	)
+
+	var invite: String = WebPlatformBridge.build_shareable_invite_url("wss://kent-she-naturally-cardiac.trycloudflare.com", "ODIN-742")
+	_assert(invite.contains("?ws=") and invite.contains("room=ODIN-742"), "Shareable invite link includes ?ws= and room=")
+
+	NetworkManager.disconnect_session()
+	NetworkManager.local_player_name = "Tester"
+	NetworkManager.send_chat_message("Skol from Valheim!")
+	_assert(NetworkManager.chat_history.size() == 1 and String(NetworkManager.chat_history[0]["text"]) == "Skol from Valheim!", "Local chat message recorded in chat_history")
+	NetworkManager.disconnect_session()
+
+
 func _test_scene_instantiation() -> void:
 	# 1. Main Menu loads cleanly
 	var menu_ps: PackedScene = load("res://features/ui/main_menu.tscn")
@@ -196,6 +238,25 @@ func _test_scene_instantiation() -> void:
 	game_inst.add_child(ship)
 	await get_tree().physics_frame
 	_assert(ship.cargo_slots == 18, "Longship spawns cleanly with 18 cargo slots")
+
+	# 5. RemoteVikingAvatar, Online Players Board & Chatroom smoke test
+	NetworkManager.connected_peers[2] = {"id": 2, "name": "Freya", "zone": Vector2i(0, 0), "pvp": true, "is_host": false}
+	game_inst.call(&"_on_remote_player_state", 2, {"x": 3.0, "y": 7.0, "z": 3.0, "yaw": 1.2, "anim": "run", "pvp": true})
+	_assert(game_inst._remote_avatars.has(2) and game_inst._remote_avatars[2] is RemoteVikingAvatar, "RemoteVikingAvatar spawns on remote state")
+	var av: RemoteVikingAvatar = game_inst._remote_avatars[2] as RemoteVikingAvatar
+	av.update_profile("Freya", false, true)
+	_assert(av.pvp_enabled and av.player_name == "Freya", "RemoteVikingAvatar updates profile & PvP state")
+	NetworkManager.connected_peers.erase(2)
+	game_inst.call(&"_on_peer_list_changed", NetworkManager.connected_peers)
+	_assert(not game_inst._remote_avatars.has(2), "Disconnected RemoteVikingAvatar cleaned up on peer_list_changed")
+
+	_assert(game_inst.social_panel != null, "MainGame instantiates MultiplayerSocialPanel")
+	game_inst.social_panel.open_panel(false)
+	NetworkManager.send_chat_message("See you at the Sacrificial Stones!")
+	await get_tree().process_frame
+	_assert(game_inst.social_panel.is_open() and game_inst.social_panel._chat_vbox.get_child_count() >= 1, "Chatroom renders sent messages")
+	game_inst.social_panel.close_panel()
+	_assert(not game_inst.social_panel.is_open(), "MultiplayerSocialPanel closes cleanly")
 
 	game_inst.queue_free()
 	await get_tree().process_frame

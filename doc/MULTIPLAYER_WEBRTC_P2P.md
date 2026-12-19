@@ -59,7 +59,39 @@ sequenceDiagram
 
 ---
 
-## 3. Minimal Signaling Server (Node.js)
+## 3. Signaling Server (Node.js + Cloudflare Tunnel)
+
+The ready-to-run signaling server lives in [`server/signaling-server.js`](../server/signaling-server.js) with [`server/package.json`](../server/package.json).
+
+### Run Locally & Expose via Cloudflare Tunnel
+
+```bash
+cd server
+npm install
+npm start
+```
+
+In a second terminal, expose port `8080` over HTTPS/WSS using Cloudflare Tunnel:
+
+```bash
+cloudflared tunnel --url http://localhost:8080
+```
+
+Cloudflare prints a public URL like `https://kent-she-naturally-cardiac.trycloudflare.com`.
+- Opening it in a browser returns `{"status":"ok","service":"valheim-webrtc-signaling","activeRooms":0}`.
+- Share the GitHub Pages link with `?ws=` so friends join automatically:
+  ```text
+  https://theinkspots.github.io/valheim-web-open-world-rpg-godot/?ws=wss://kent-she-naturally-cardiac.trycloudflare.com
+  ```
+- Optional URL query params: `&room=ODIN-742&name=Freya`.
+- You can also paste `https://...trycloudflare.com` or `wss://...trycloudflare.com` directly into the **WebRTC P2P Signaling Tunnel URL** field on the Main Menu (trailing slashes and `https://` -> `wss://` are normalized automatically).
+
+### In-Game Multiplayer Controls
+- **3D Remote Vikings:** Joining players spawn in a ring around the Sacrificial Stones with distinct cloak colors, floating nameplates (`[HOST]` / `⚔ PvP`), and walk/arm animations.
+- **`[O]`:** Open/close the **Online Vikings Board & Chatroom** (shows live Peer Roster, Zone coordinates, PvP status, and a one-click **Copy Invite Link** button).
+- **`[Enter]`:** Jump straight into the **Chatroom** input (bottom-right mini chat feed fades in during gameplay).
+
+### Original Minimal Server Reference
 
 You can host this lightweight server on any free/cheap tier (Fly.io, Render, Railway, Cloudflare Durable Objects, or a $4 VPS behind Caddy/Nginx TLS for `wss://`):
 

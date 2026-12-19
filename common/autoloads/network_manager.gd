@@ -1,28 +1,68 @@
 extends Node
-## NetworkManager Autoload: 1-10 player multiplayer via WebSocketMultiplayerPeer (WebGL-safe).
-## Supports Single-Player, Dedicated/Listen WebSocket Host, and Client Join via URL/Room Code.
-## Implements ZDO 64m x 64m zone interest culling, 20Hz throttled unreliable sync, and RPC rate limiting.
+## NetworkManager Autoload: 1-10 player multiplayer supporting:
+## - Single-Player
+## - WebRTC P2P Star Topology (WebRTCMultiplayerPeer) via lightweight WSS Signaling Server
+##   (ideal for GitHub Pages + Cloudflare Tunnel — zero gameplay traffic on the server)
+## - Direct WebSocket (WebSocketMultiplayerPeer) for dedicated/LAN hosting
+## Implements 64m ZDO zone interest culling, 20Hz unreliable sync, full peer roster sync,
+## live world chatroom RPCs, and per-peer RPC rate limiting.
+
+enum TransportMode {
+	SINGLE_PLAYER,
+	WEBSOCKET,
+	WEBRTC_P2P,
+}
 
 const MAX_PLAYERS: int = 10
 const DEFAULT_WS_PORT: int = 8765
 const ZONE_SIZE: float = 64.0
+const INTEREST_RADIUS_ZONES: int = 3
 const SYNC_INTERVAL: float = 0.05 # 20 Hz
+const ROSTER_SYNC_INTERVAL: float = 2.0
+const SIGNALING_KEEPALIVE_SEC: float = 25.0
 const MAX_RPC_PER_SECOND: int = 25
+const MAX_CHAT_HISTORY: int = 100
+const MAX_CHAT_LEN: int = 180
+const DEFAULT_ROOM_CODE: String = "MIDGARD"
+const DEFAULT_ICE_SERVERS: Array = [
+	{"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"]},
+]
 
 signal peer_list_changed(peers: Dictionary)
 signal connection_status_changed(status_text: String, is_connected: bool)
 signal remote_player_state_received(peer_id: int, state: Dictionary)
 signal remote_world_delta_received(delta_type: StringName, payload: Dictionary)
+signal chat_message_received(entry: Dictionary)
+signal room_hosted(room_code: String, signaling_url: String)
 
+var transport_mode: TransportMode = TransportMode.SINGLE_PLAYER
 var is_multiplayer_active: bool = false
 var is_dedicated_server: bool = false
-var room_code: String = "ODIN-742"
+var signaling_url: String = ""
+var room_code: String = DEFAULT_ROOM_CODE
 var local_player_name: String = "Viking"
-var connected_peers: Dictionary = {} # peer_id -> {"name": String, "zone": Vector2i, "pvp": bool}
+var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": String, "zone": Vector2i, "pvp": bool, "is_host": bool}
+var chat_history: Array[Dictionary] = []
+
 var _rate_limit_counts: Dictionary = {} # peer_id -> int
 var _rate_limit_timer: float = 0.0
 var _sync_accumulator: float = 0.0
+var _roster_sync_timer: float = 0.0
+var _force_immediate_sync: bool = false
 var _local_zone: Vector2i = Vector2i.ZERO
+var _last_peer_states: Dictionary = {} # peer_id (int) -> Dictionary
+
+# WebRTC P2P signaling state
+var _sig_ws: WebSocketPeer = null
+var _sig_was_open: bool = false
+var _sig_keepalive_timer: float = 0.0
+var _rtc_mp: WebRTCMultiplayerPeer = null
+var _rtc_peers: Dictionary = {} # peer_id (int) -> WebRTCPeerConnection
+var _remote_desc_set: Dictionary = {} # peer_id (int) -> bool
+var _pending_ice: Dictionary = {} # peer_id (int) -> Array[Dictionary]
+var _ice_servers: Array = []
+var _pending_role: String = "" # "host", "join", or "join_or_host"
+var _pending_room: String = DEFAULT_ROOM_CODE
 
 
 func _ready() -> void:
@@ -44,12 +84,102 @@ func _process(delta: float) -> void:
 		_rate_limit_timer = 0.0
 		_rate_limit_counts.clear()
 
+	_poll_signaling(delta)
+
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_roster_sync_timer += delta
+		if _roster_sync_timer >= ROSTER_SYNC_INTERVAL:
+			_roster_sync_timer = 0.0
+			if connected_peers.size() > 1:
+				_rpc_sync_peer_roster.rpc(connected_peers)
+
+
+static func normalize_signaling_url(raw_url: String) -> String:
+	var trimmed: String = raw_url.strip_edges()
+	while trimmed.ends_with("/"):
+		trimmed = trimmed.left(trimmed.length() - 1)
+	if trimmed.is_empty():
+		return ""
+	if trimmed.begins_with("https://"):
+		return "wss://" + trimmed.substr(8)
+	if trimmed.begins_with("http://"):
+		return "ws://" + trimmed.substr(7)
+	if trimmed.begins_with("wss://") or trimmed.begins_with("ws://"):
+		return trimmed
+	if (
+		trimmed.begins_with("localhost")
+		or trimmed.begins_with("127.0.0.1")
+		or trimmed.begins_with("192.168.")
+		or trimmed.begins_with("10.")
+	):
+		return "ws://" + trimmed
+	return "wss://" + trimmed
+
+
+func get_transport_label() -> String:
+	match transport_mode:
+		TransportMode.WEBRTC_P2P:
+			return "WebRTC P2P"
+		TransportMode.WEBSOCKET:
+			return "WebSocket"
+		_:
+			return "Single-Player"
+
 
 func start_single_player() -> void:
 	disconnect_session()
+	transport_mode = TransportMode.SINGLE_PLAYER
 	is_multiplayer_active = false
-	connected_peers = {1: {"name": local_player_name, "zone": Vector2i.ZERO, "pvp": false}}
+	connected_peers = {1: _make_peer_entry(1, local_player_name, Vector2i.ZERO, false)}
 	connection_status_changed.emit("Single-Player", true)
+	peer_list_changed.emit(connected_peers)
+
+
+func host_webrtc_room(raw_signaling_url: String, room_label: String = DEFAULT_ROOM_CODE) -> Error:
+	_pending_role = "host"
+	return _connect_signaling(raw_signaling_url, room_label)
+
+
+func join_webrtc_room(raw_signaling_url: String, room_label: String = DEFAULT_ROOM_CODE) -> Error:
+	_pending_role = "join"
+	return _connect_signaling(raw_signaling_url, room_label)
+
+
+func quick_play_webrtc_room(raw_signaling_url: String, room_label: String = DEFAULT_ROOM_CODE) -> Error:
+	_pending_role = "join_or_host"
+	return _connect_signaling(raw_signaling_url, room_label)
+
+
+func _connect_signaling(raw_url: String, room_label: String) -> Error:
+	var role: String = _pending_role
+	disconnect_session()
+	_pending_role = role
+
+	var norm_url: String = normalize_signaling_url(raw_url)
+	if norm_url.is_empty():
+		connection_status_changed.emit("Enter a Signaling Tunnel URL first", false)
+		return ERR_INVALID_PARAMETER
+
+	signaling_url = norm_url
+	var clean_room: String = room_label.strip_edges().to_upper()
+	room_code = clean_room if not clean_room.is_empty() else DEFAULT_ROOM_CODE
+	_pending_room = room_code
+	_ice_servers = DEFAULT_ICE_SERVERS.duplicate(true)
+
+	_sig_ws = WebSocketPeer.new()
+	_sig_was_open = false
+	_sig_keepalive_timer = 0.0
+	var err: Error = _sig_ws.connect_to_url(signaling_url)
+	if err != OK:
+		_sig_ws = null
+		connection_status_changed.emit("Signaling connect failed (err %d)" % err, false)
+		return err
+
+	transport_mode = TransportMode.WEBRTC_P2P
+	is_multiplayer_active = true
+	connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
+	connection_status_changed.emit("Connecting to signaling %s..." % signaling_url, false)
+	return OK
 
 
 func host_websocket_server(port: int = DEFAULT_WS_PORT, room_label: String = "") -> Error:
@@ -60,9 +190,10 @@ func host_websocket_server(port: int = DEFAULT_WS_PORT, room_label: String = "")
 		connection_status_changed.emit("Host failed (err %d)" % err, false)
 		return err
 	multiplayer.multiplayer_peer = peer
+	transport_mode = TransportMode.WEBSOCKET
 	is_multiplayer_active = true
 	room_code = room_label if not room_label.is_empty() else _generate_room_code()
-	connected_peers = {1: {"name": local_player_name, "zone": Vector2i.ZERO, "pvp": false}}
+	connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
 	connection_status_changed.emit("Hosting WebSocket :%d (%s)" % [port, room_code], true)
 	peer_list_changed.emit(connected_peers)
 	return OK
@@ -74,24 +205,45 @@ func join_websocket_server(url: String) -> Error:
 	if target_url.is_empty():
 		target_url = "ws://127.0.0.1:%d" % DEFAULT_WS_PORT
 	elif not target_url.begins_with("ws://") and not target_url.begins_with("wss://"):
-		target_url = "ws://" + target_url
+		target_url = normalize_signaling_url(target_url)
 	var peer: WebSocketMultiplayerPeer = WebSocketMultiplayerPeer.new()
 	var err: Error = peer.create_client(target_url)
 	if err != OK:
 		connection_status_changed.emit("Connect failed (err %d)" % err, false)
 		return err
 	multiplayer.multiplayer_peer = peer
+	transport_mode = TransportMode.WEBSOCKET
 	is_multiplayer_active = true
 	connection_status_changed.emit("Connecting to %s..." % target_url, false)
 	return OK
 
 
 func disconnect_session() -> void:
+	if _sig_ws != null:
+		_sig_ws.close()
+		_sig_ws = null
+	_sig_was_open = false
+	_sig_keepalive_timer = 0.0
+
+	var peer_ids: Array = _rtc_peers.keys()
+	for pid_var: Variant in peer_ids:
+		_cleanup_rtc_peer(int(pid_var))
+	_rtc_peers.clear()
+	_remote_desc_set.clear()
+	_pending_ice.clear()
+	_rtc_mp = null
+
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
+
 	is_multiplayer_active = false
+	transport_mode = TransportMode.SINGLE_PLAYER
+	_force_immediate_sync = false
+	_roster_sync_timer = 0.0
+	_last_peer_states.clear()
 	connected_peers.clear()
+	chat_history.clear()
 
 
 func world_pos_to_zone(pos: Vector3) -> Vector2i:
@@ -99,16 +251,17 @@ func world_pos_to_zone(pos: Vector3) -> Vector2i:
 
 
 func is_in_interest_grid(zone_a: Vector2i, zone_b: Vector2i) -> bool:
-	return absi(zone_a.x - zone_b.x) <= 1 and absi(zone_a.y - zone_b.y) <= 1
+	return absi(zone_a.x - zone_b.x) <= INTEREST_RADIUS_ZONES and absi(zone_a.y - zone_b.y) <= INTEREST_RADIUS_ZONES
 
 
 func broadcast_local_player_state(delta: float, pos: Vector3, yaw: float, anim_state: StringName, pvp_enabled: bool) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
 	_sync_accumulator += delta
-	if _sync_accumulator < SYNC_INTERVAL:
+	if not _force_immediate_sync and _sync_accumulator < SYNC_INTERVAL:
 		return
 	_sync_accumulator = 0.0
+	_force_immediate_sync = false
 	_local_zone = world_pos_to_zone(pos)
 
 	var packed_state: Dictionary = {
@@ -122,6 +275,12 @@ func broadcast_local_player_state(delta: float, pos: Vector3, yaw: float, anim_s
 		"pvp": pvp_enabled,
 	}
 	if multiplayer.is_server():
+		if not connected_peers.has(1):
+			connected_peers[1] = _make_peer_entry(1, local_player_name, _local_zone, pvp_enabled)
+		else:
+			connected_peers[1]["name"] = local_player_name
+			connected_peers[1]["zone"] = _local_zone
+			connected_peers[1]["pvp"] = pvp_enabled
 		_relay_player_state(1, packed_state)
 	else:
 		_rpc_submit_player_state.rpc_id(1, packed_state)
@@ -136,6 +295,24 @@ func broadcast_world_delta(delta_type: StringName, payload: Dictionary) -> void:
 		_rpc_request_world_delta.rpc_id(1, String(delta_type), payload)
 
 
+func send_chat_message(raw_text: String) -> void:
+	var clean: String = _sanitize_chat_text(raw_text)
+	if clean.is_empty():
+		return
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		_append_chat_entry({
+			"sender_id": 1,
+			"sender_name": local_player_name,
+			"text": clean,
+			"time": _time_str(),
+			"is_system": false,
+		})
+	elif multiplayer.is_server():
+		_broadcast_chat(1, local_player_name, clean, false)
+	else:
+		_rpc_submit_chat_message.rpc_id(1, clean)
+
+
 @rpc("any_peer", "unreliable_ordered")
 func _rpc_submit_player_state(state: Dictionary) -> void:
 	if not multiplayer.is_server():
@@ -148,11 +325,13 @@ func _rpc_submit_player_state(state: Dictionary) -> void:
 
 func _relay_player_state(sender_id: int, state: Dictionary) -> void:
 	var sender_zone: Vector2i = Vector2i(int(state.get("zx", 0)), int(state.get("zy", 0)))
+	_last_peer_states[sender_id] = state
 	if connected_peers.has(sender_id):
 		connected_peers[sender_id]["zone"] = sender_zone
 		connected_peers[sender_id]["pvp"] = bool(state.get("pvp", false))
 
-	for peer_id: int in connected_peers.keys():
+	for peer_id_var: Variant in connected_peers.keys():
+		var peer_id: int = int(peer_id_var)
 		if peer_id == sender_id:
 			continue
 		var target_zone: Vector2i = connected_peers[peer_id].get("zone", Vector2i.ZERO)
@@ -175,7 +354,6 @@ func _rpc_request_world_delta(delta_type: String, payload: Dictionary) -> void:
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if not _check_rate_limit(sender_id):
 		return
-	# Server validates basic payload before relaying
 	if delta_type.is_empty() or payload.size() > 32:
 		return
 	_rpc_apply_world_delta.rpc(delta_type, payload)
@@ -194,9 +372,20 @@ func _rpc_register_profile(player_name: String) -> void:
 	var safe_name: String = player_name.strip_edges().left(20)
 	if safe_name.is_empty():
 		safe_name = "Viking_%d" % sender_id
-	connected_peers[sender_id] = {"name": safe_name, "zone": Vector2i.ZERO, "pvp": false}
+	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false)
 	peer_list_changed.emit(connected_peers)
+
 	_rpc_sync_world_seed.rpc_id(sender_id, SaveManager.active_world_seed, SaveManager.active_world_name, SaveManager.world_deltas)
+	_rpc_sync_peer_roster.rpc(connected_peers)
+
+	# Replay latest known positions of all currently active peers so joiners see everyone immediately
+	for pid_var: Variant in _last_peer_states.keys():
+		var pid: int = int(pid_var)
+		if pid != sender_id:
+			_rpc_receive_player_state.rpc_id(sender_id, pid, _last_peer_states[pid])
+	_force_immediate_sync = true
+
+	_broadcast_chat(0, "Valheim", "%s arrived in Midgard!" % safe_name, true)
 
 
 @rpc("authority", "reliable")
@@ -207,6 +396,250 @@ func _rpc_sync_world_seed(world_seed: int, world_name: String, deltas: Dictionar
 	EventBus.game_started.emit(world_seed, world_name)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_peer_roster(roster: Dictionary) -> void:
+	connected_peers = roster.duplicate(true)
+	peer_list_changed.emit(connected_peers)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_submit_chat_message(text: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_rate_limit(sender_id):
+		return
+	var clean: String = _sanitize_chat_text(text)
+	if clean.is_empty():
+		return
+	var peer_info: Dictionary = connected_peers.get(sender_id, {})
+	var sname: String = String(peer_info.get("name", "Viking_%d" % sender_id))
+	_broadcast_chat(sender_id, sname, clean, false)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_receive_chat_message(entry: Dictionary) -> void:
+	_append_chat_entry(entry)
+
+
+func _broadcast_chat(sender_id: int, sender_name: String, text: String, is_system: bool) -> void:
+	var entry: Dictionary = {
+		"sender_id": sender_id,
+		"sender_name": sender_name,
+		"text": text,
+		"time": _time_str(),
+		"is_system": is_system,
+	}
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		_rpc_receive_chat_message.rpc(entry)
+	else:
+		_append_chat_entry(entry)
+
+
+func _append_system_chat(text: String) -> void:
+	_append_chat_entry({
+		"sender_id": 0,
+		"sender_name": "Valheim",
+		"text": text,
+		"time": _time_str(),
+		"is_system": true,
+	})
+
+
+func _append_chat_entry(entry: Dictionary) -> void:
+	chat_history.append(entry)
+	while chat_history.size() > MAX_CHAT_HISTORY:
+		chat_history.pop_front()
+	chat_message_received.emit(entry)
+
+
+func _poll_signaling(delta: float) -> void:
+	if _sig_ws == null:
+		return
+	_sig_ws.poll()
+	var state: WebSocketPeer.State = _sig_ws.get_ready_state()
+	if state == WebSocketPeer.STATE_OPEN:
+		if not _sig_was_open:
+			_sig_was_open = true
+			_send_signaling({"type": _pending_role, "room": _pending_room})
+		while _sig_ws != null and _sig_ws.get_available_packet_count() > 0:
+			var pkt: PackedByteArray = _sig_ws.get_packet()
+			var parsed: Variant = JSON.parse_string(pkt.get_string_from_utf8())
+			if parsed is Dictionary:
+				_handle_signaling_message(parsed as Dictionary)
+		_sig_keepalive_timer += delta
+		if _sig_keepalive_timer >= SIGNALING_KEEPALIVE_SEC:
+			_sig_keepalive_timer = 0.0
+			_send_signaling({"type": "ping"})
+	elif state == WebSocketPeer.STATE_CLOSED:
+		_sig_ws = null
+		_sig_was_open = false
+		if _rtc_mp == null:
+			is_multiplayer_active = false
+			connection_status_changed.emit("Signaling connection closed", false)
+
+
+func _send_signaling(msg: Dictionary) -> void:
+	if _sig_ws == null or _sig_ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	_sig_ws.send_text(JSON.stringify(msg))
+
+
+func _handle_signaling_message(msg: Dictionary) -> void:
+	var msg_type: String = String(msg.get("type", ""))
+	match msg_type:
+		"hosted":
+			room_code = String(msg.get("room", _pending_room))
+			var ice_val: Variant = msg.get("iceServers", null)
+			if ice_val is Array:
+				_ice_servers = ice_val as Array
+			if _pending_role == "join_or_host" and SaveManager.active_world_seed == 0:
+				SaveManager.start_new_world("Midgard", room_code)
+			_rtc_mp = WebRTCMultiplayerPeer.new()
+			var host_err: Error = _rtc_mp.create_server()
+			if host_err != OK:
+				connection_status_changed.emit("WebRTC host init failed (err %d)" % host_err, false)
+				return
+			multiplayer.multiplayer_peer = _rtc_mp
+			connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
+			peer_list_changed.emit(connected_peers)
+			room_hosted.emit(room_code, signaling_url)
+			connection_status_changed.emit("Hosting P2P Room '%s'" % room_code, true)
+			_append_system_chat("Hosting WebRTC P2P Room '%s'. Press [O] to copy invite link!" % room_code)
+
+		"joined":
+			room_code = String(msg.get("room", _pending_room))
+			var my_id: int = int(msg.get("id", 2))
+			var ice_join: Variant = msg.get("iceServers", null)
+			if ice_join is Array:
+				_ice_servers = ice_join as Array
+			_rtc_mp = WebRTCMultiplayerPeer.new()
+			var client_err: Error = _rtc_mp.create_client(my_id)
+			if client_err != OK:
+				connection_status_changed.emit("WebRTC client init failed (err %d)" % client_err, false)
+				return
+			multiplayer.multiplayer_peer = _rtc_mp
+			_create_rtc_peer(1, false)
+			connection_status_changed.emit("Joining P2P Room '%s' (Peer #%d)..." % [room_code, my_id], false)
+
+		"peer_joined":
+			var peer_id: int = int(msg.get("id", 0))
+			if peer_id > 1 and _rtc_mp != null:
+				_create_rtc_peer(peer_id, true)
+
+		"offer", "answer":
+			var from_id: int = int(msg.get("from", 1))
+			var sdp: String = String(msg.get("sdp", ""))
+			if not _rtc_peers.has(from_id):
+				_create_rtc_peer(from_id, false)
+			var conn: WebRTCPeerConnection = _rtc_peers.get(from_id, null)
+			if conn != null:
+				conn.set_remote_description(msg_type, sdp)
+				_remote_desc_set[from_id] = true
+				var queued: Array = _pending_ice.get(from_id, [])
+				for cand: Variant in queued:
+					if cand is Dictionary:
+						var cd: Dictionary = cand as Dictionary
+						conn.add_ice_candidate(String(cd["media"]), int(cd["index"]), String(cd["name"]))
+				_pending_ice.erase(from_id)
+
+		"candidate":
+			var from_id: int = int(msg.get("from", 1))
+			var media: String = String(msg.get("media", ""))
+			var idx: int = int(msg.get("index", 0))
+			var cname: String = String(msg.get("name", ""))
+			if _rtc_peers.has(from_id) and bool(_remote_desc_set.get(from_id, false)):
+				var conn: WebRTCPeerConnection = _rtc_peers[from_id] as WebRTCPeerConnection
+				conn.add_ice_candidate(media, idx, cname)
+			else:
+				if not _pending_ice.has(from_id):
+					_pending_ice[from_id] = []
+				var arr: Array = _pending_ice[from_id]
+				arr.append({"media": media, "index": idx, "name": cname})
+
+		"peer_left":
+			var left_id: int = int(msg.get("id", 0))
+			_cleanup_rtc_peer(left_id)
+			if connected_peers.has(left_id):
+				_on_peer_disconnected(left_id)
+
+		"host_disconnected":
+			_append_system_chat("Host disconnected from room '%s'." % room_code)
+			_on_server_disconnected()
+
+		"error":
+			var emsg: String = String(msg.get("message", "Signaling error"))
+			connection_status_changed.emit("Error: %s" % emsg, false)
+			EventBus.notification_posted.emit("Multiplayer: %s" % emsg, Color(0.95, 0.40, 0.30))
+
+
+func _create_rtc_peer(peer_id: int, send_offer: bool) -> void:
+	_cleanup_rtc_peer(peer_id)
+	var conn: WebRTCPeerConnection = WebRTCPeerConnection.new()
+	var err: Error = conn.initialize({"iceServers": _ice_servers})
+	if err != OK:
+		var hint: String = "WebRTC unavailable on Desktop without webrtc-native GDExtension (works natively in Web browser!)."
+		connection_status_changed.emit(hint, false)
+		EventBus.notification_posted.emit(hint, Color(0.95, 0.55, 0.25))
+		return
+
+	_rtc_peers[peer_id] = conn
+	_remote_desc_set[peer_id] = false
+	conn.session_description_created.connect(_on_rtc_sdp_created.bind(peer_id))
+	conn.ice_candidate_created.connect(_on_rtc_ice_created.bind(peer_id))
+
+	# CRITICAL: add_peer() MUST run before create_offer() so Godot attaches negotiated DataChannels before SDP generation.
+	var add_err: Error = _rtc_mp.add_peer(conn, peer_id)
+	if add_err != OK:
+		_cleanup_rtc_peer(peer_id)
+		connection_status_changed.emit("WebRTC add_peer failed (err %d)" % add_err, false)
+		return
+
+	if send_offer:
+		conn.create_offer()
+
+
+func _cleanup_rtc_peer(peer_id: int) -> void:
+	if _rtc_peers.has(peer_id):
+		var conn: WebRTCPeerConnection = _rtc_peers[peer_id] as WebRTCPeerConnection
+		if conn != null:
+			conn.close()
+		_rtc_peers.erase(peer_id)
+	_remote_desc_set.erase(peer_id)
+	_pending_ice.erase(peer_id)
+
+
+func _on_rtc_sdp_created(sdp_type: String, sdp: String, peer_id: int) -> void:
+	var conn: WebRTCPeerConnection = _rtc_peers.get(peer_id, null)
+	if conn == null:
+		return
+	conn.set_local_description(sdp_type, sdp)
+	_send_signaling({"type": sdp_type, "to": peer_id, "sdp": sdp})
+
+
+func _on_rtc_ice_created(media: String, index: int, cname: String, peer_id: int) -> void:
+	_send_signaling({"type": "candidate", "to": peer_id, "media": media, "index": index, "name": cname})
+
+
+func _make_peer_entry(peer_id: int, p_name: String, zone: Vector2i, pvp: bool) -> Dictionary:
+	return {
+		"id": peer_id,
+		"name": p_name,
+		"zone": zone,
+		"pvp": pvp,
+		"is_host": peer_id == 1,
+	}
+
+
+func _sanitize_chat_text(raw_text: String) -> String:
+	return raw_text.replace("\n", " ").replace("\r", " ").strip_edges().left(MAX_CHAT_LEN)
+
+
+func _time_str() -> String:
+	var t: Dictionary = Time.get_time_dict_from_system()
+	return "%02d:%02d" % [int(t.get("hour", 0)), int(t.get("minute", 0))]
+
+
 func _check_rate_limit(peer_id: int) -> bool:
 	var count: int = int(_rate_limit_counts.get(peer_id, 0)) + 1
 	_rate_limit_counts[peer_id] = count
@@ -214,21 +647,28 @@ func _check_rate_limit(peer_id: int) -> bool:
 
 
 func _on_peer_connected(peer_id: int) -> void:
-	if multiplayer.is_server():
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server():
 		if connected_peers.size() >= MAX_PLAYERS:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 			return
-		connected_peers[peer_id] = {"name": "Viking_%d" % peer_id, "zone": Vector2i.ZERO, "pvp": false}
+		connected_peers[peer_id] = _make_peer_entry(peer_id, "Viking_%d" % peer_id, Vector2i.ZERO, false)
 		peer_list_changed.emit(connected_peers)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	var left_name: String = String(connected_peers.get(peer_id, {}).get("name", "Viking_%d" % peer_id))
 	connected_peers.erase(peer_id)
+	_last_peer_states.erase(peer_id)
+	_cleanup_rtc_peer(peer_id)
 	peer_list_changed.emit(connected_peers)
+	if multiplayer.multiplayer_peer != null and multiplayer.is_server() and is_multiplayer_active:
+		_rpc_sync_peer_roster.rpc(connected_peers)
+		_broadcast_chat(0, "Valheim", "%s departed." % left_name, true)
 
 
 func _on_connected_to_server() -> void:
-	connection_status_changed.emit("Connected to Host", true)
+	_force_immediate_sync = true
+	connection_status_changed.emit("Connected to Room '%s'" % room_code, true)
 	_rpc_register_profile.rpc_id(1, local_player_name)
 
 

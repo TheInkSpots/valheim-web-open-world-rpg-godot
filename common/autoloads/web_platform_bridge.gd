@@ -10,14 +10,89 @@ signal pointer_lock_changed(is_locked: bool)
 signal browser_visibility_changed(is_visible: bool)
 
 var is_pointer_locked: bool = false
+var launch_query_params: Dictionary = {}
 var _visibility_cb: JavaScriptObject
 var _beforeunload_cb: JavaScriptObject
 var _contextmenu_cb: JavaScriptObject
 
 
 func _ready() -> void:
+	_parse_launch_args()
 	if OS.has_feature("web"):
+		_read_browser_query_params()
 		_setup_web_listeners()
+
+
+func _parse_launch_args() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--ws="):
+			launch_query_params["ws"] = arg.substr(5)
+		elif arg.begins_with("--room="):
+			launch_query_params["room"] = arg.substr(7)
+		elif arg.begins_with("--name="):
+			launch_query_params["name"] = arg.substr(7)
+
+
+func _read_browser_query_params() -> void:
+	var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	if window != null and window.location != null:
+		var search_val: Variant = window.location.search
+		if search_val is String and not String(search_val).is_empty():
+			var parsed: Dictionary = parse_query_string(String(search_val))
+			for k: Variant in parsed.keys():
+				launch_query_params[String(k)] = parsed[k]
+
+
+static func parse_query_string(query: String) -> Dictionary:
+	var out: Dictionary = {}
+	var cleaned: String = query.strip_edges()
+	if cleaned.begins_with("?"):
+		cleaned = cleaned.substr(1)
+	if cleaned.is_empty():
+		return out
+	var parts: PackedStringArray = cleaned.split("&", false)
+	for seg: String in parts:
+		var eq_idx: int = seg.find("=")
+		if eq_idx < 0:
+			var solo_key: String = seg.uri_decode().strip_edges()
+			if not solo_key.is_empty():
+				out[solo_key] = ""
+			continue
+		var key: String = seg.left(eq_idx).uri_decode().strip_edges()
+		var val: String = seg.substr(eq_idx + 1).uri_decode().strip_edges()
+		if not key.is_empty():
+			out[key] = val
+	return out
+
+
+func get_query_param(key: String, default_val: String = "") -> String:
+	return String(launch_query_params.get(key, default_val))
+
+
+func build_shareable_invite_url(signaling_ws_url: String, room_code: String) -> String:
+	var base_url: String = "https://theinkspots.github.io/valheim-web-open-world-rpg-godot/"
+	if OS.has_feature("web"):
+		var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+		if window != null and window.location != null:
+			var origin_val: Variant = window.location.origin
+			var path_val: Variant = window.location.pathname
+			if origin_val is String and path_val is String:
+				base_url = String(origin_val) + String(path_val)
+	var clean_ws: String = signaling_ws_url.strip_edges()
+	if clean_ws.is_empty():
+		return base_url
+	var clean_room: String = room_code.strip_edges().to_upper()
+	if clean_room.is_empty():
+		return "%s?ws=%s" % [base_url, clean_ws.uri_encode()]
+	return "%s?ws=%s&room=%s" % [base_url, clean_ws.uri_encode(), clean_room.uri_encode()]
+
+
+func copy_to_clipboard(text: String) -> void:
+	DisplayServer.clipboard_set(text)
+	if OS.has_feature("web"):
+		var nav: JavaScriptObject = JavaScriptBridge.get_interface("navigator")
+		if nav != null and nav.clipboard != null:
+			nav.clipboard.writeText(text)
 
 
 func request_pointer_lock() -> void:

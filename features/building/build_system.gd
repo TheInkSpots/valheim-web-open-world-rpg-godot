@@ -30,8 +30,33 @@ func initialize(player: PlayerController, streamer: WorldStreamer) -> void:
 	_world_streamer = streamer
 	_player.build_system = self
 	_player.inventory_component.active_hotbar_changed.connect(_on_hotbar_changed)
+	if not NetworkManager.remote_world_delta_received.is_connected(_on_remote_world_delta):
+		NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
 	_build_preview_node()
 	_restore_saved_buildings()
+
+
+func reload_saved_buildings() -> void:
+	for p: BuildPiece in _placed_pieces:
+		if is_instance_valid(p):
+			p.queue_free()
+	_placed_pieces.clear()
+	_restore_saved_buildings()
+
+
+func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void:
+	if delta_type != &"place_building":
+		return
+	var uid: String = String(payload.get("uid", ""))
+	for existing: BuildPiece in _placed_pieces:
+		if is_instance_valid(existing) and existing.uid == uid:
+			return
+	var d: BuildPieceData = ItemDatabase.get_build_piece(StringName(payload.get("piece_id", "")))
+	var p: Array = payload.get("pos", [])
+	if d != null and p.size() == 3:
+		SaveManager.record_building_placed(payload)
+		spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
+		recalculate_structural_integrity()
 
 
 func select_piece(piece_id: StringName) -> void:

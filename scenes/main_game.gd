@@ -20,8 +20,9 @@ var hud: GameHUD
 var inventory_screen: InventoryScreen
 var world_map: WorldMapOverlay
 var build_menu: BuildMenu
+var social_panel: MultiplayerSocialPanel
 var _pause_layer: CanvasLayer
-var _remote_avatars: Dictionary = {} # peer_id -> Node3D
+var _remote_avatars: Dictionary = {} # peer_id (int) -> RemoteVikingAvatar
 var _autosave_timer: float = 0.0
 
 
@@ -32,14 +33,18 @@ func _ready() -> void:
 
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.weather_changed.connect(_on_weather_changed)
+	EventBus.game_started.connect(_on_world_synced)
 	NetworkManager.remote_player_state_received.connect(_on_remote_player_state)
+	NetworkManager.peer_list_changed.connect(_on_peer_list_changed)
 	WebPlatformBridge.pointer_lock_changed.connect(_on_pointer_lock_changed)
+
+	_on_peer_list_changed(NetworkManager.connected_peers)
 
 	if DisplayServer.get_name() != "headless":
 		WebPlatformBridge.request_pointer_lock()
 
 	EventBus.notification_posted.emit(
-		"Welcome to Valheim (%s, Seed %d)! Chop trees, build a shelter, hunt Deer for Eikthyr." % [SaveManager.active_world_name, SaveManager.active_world_seed],
+		"Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat." % [SaveManager.active_world_name, SaveManager.active_world_seed],
 		Color(0.96, 0.86, 0.52)
 	)
 
@@ -52,15 +57,30 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if social_panel != null and social_panel.is_open():
+		if event.is_action_pressed(&"pause_menu"):
+			social_panel.close_panel()
+			get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed(&"toggle_inventory"):
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"toggle_map"):
 		_toggle_map()
 		get_viewport().set_input_as_handled()
-	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).physical_keycode == KEY_B:
-		_toggle_build_menu()
-		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var kc: Key = (event as InputEventKey).physical_keycode
+		var raw_kc: Key = (event as InputEventKey).keycode
+		if kc == KEY_B:
+			_toggle_build_menu()
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_O:
+			_toggle_social_panel(false)
+			get_viewport().set_input_as_handled()
+		elif raw_kc == KEY_ENTER or raw_kc == KEY_KP_ENTER or kc == KEY_ENTER or kc == KEY_KP_ENTER:
+			_toggle_social_panel(true)
+			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"pause_menu"):
 		_handle_escape()
 		get_viewport().set_input_as_handled()
@@ -117,13 +137,12 @@ func _setup_world_and_systems() -> void:
 	world_streamer.initialize(SaveManager.active_world_seed, player)
 	var origin_y: float = world_streamer.get_height_at(0.0, 0.0)
 	sacrificial_stones.global_position = Vector3(0.0, origin_y, 0.0)
-	player.respawn_position = Vector3(0.0, origin_y + 1.2, 4.0)
+	player.respawn_position = _compute_spawn_position(origin_y)
 
 	if not SaveManager.player_state.is_empty():
 		player.deserialize_player(SaveManager.player_state)
 	else:
 		player.global_position = player.respawn_position
-		# Reveal Eikthyr altar via nearby starting Vegvisir feel or let player discover it naturally
 		world_streamer.update_around_position(player.global_position)
 
 	ocean_plane.follow_target = player
@@ -163,6 +182,11 @@ func _setup_ui() -> void:
 	build_menu.piece_selected.connect(func(pid: StringName) -> void: build_system.select_piece(pid))
 	build_menu.closed.connect(_resume_gameplay)
 
+	social_panel = MultiplayerSocialPanel.new()
+	social_panel.name = "MultiplayerSocialPanel"
+	add_child(social_panel)
+	social_panel.closed.connect(_resume_gameplay)
+
 	_build_pause_overlay()
 
 
@@ -201,6 +225,15 @@ func _build_pause_overlay() -> void:
 	resume_btn.custom_minimum_size = Vector2(0, 40)
 	resume_btn.pressed.connect(_resume_gameplay)
 	vbox.add_child(resume_btn)
+
+	var social_btn: Button = Button.new()
+	social_btn.text = "Online Players & Chat [O]"
+	social_btn.pressed.connect(func() -> void:
+		_close_all_modals()
+		social_panel.open_panel(false)
+		_set_ui_mode(true)
+	)
+	vbox.add_child(social_btn)
 
 	var save_btn: Button = Button.new()
 	save_btn.text = "Save World Now"
@@ -247,8 +280,17 @@ func _toggle_build_menu() -> void:
 		_set_ui_mode(true)
 
 
+func _toggle_social_panel(focus_chat: bool) -> void:
+	if social_panel.is_open():
+		social_panel.close_panel()
+	else:
+		_close_all_modals()
+		social_panel.open_panel(focus_chat)
+		_set_ui_mode(true)
+
+
 func _handle_escape() -> void:
-	if inventory_screen.visible or world_map.visible or build_menu.visible:
+	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()):
 		_close_all_modals()
 		_resume_gameplay()
 	elif _pause_layer.visible:
@@ -262,6 +304,8 @@ func _close_all_modals() -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if social_panel != null and social_panel.is_open():
+		social_panel.close_panel()
 	_pause_layer.visible = false
 
 
@@ -274,12 +318,20 @@ func _set_ui_mode(open: bool) -> void:
 
 
 func _resume_gameplay() -> void:
-	_close_all_modals()
+	inventory_screen.visible = false
+	world_map.visible = false
+	build_menu.visible = false
+	if social_panel != null and social_panel.is_open():
+		social_panel.visible = true
+		social_panel.close_panel()
+		return
+	_pause_layer.visible = false
 	_set_ui_mode(false)
 
 
 func _on_pointer_lock_changed(locked: bool) -> void:
-	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible:
+	var social_open: bool = social_panel != null and social_panel.is_open()
+	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open:
 		_pause_layer.visible = true
 		player.ui_blocking_input = true
 
@@ -309,23 +361,69 @@ func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:
 			world_env.environment.fog_density = 0.0042
 
 
+func _compute_spawn_position(origin_y: float) -> Vector3:
+	var peer_idx: int = 0
+	if NetworkManager.is_multiplayer_active and multiplayer.multiplayer_peer != null:
+		peer_idx = absi(multiplayer.get_unique_id()) % NetworkManager.MAX_PLAYERS
+	if peer_idx == 0:
+		return Vector3(0.0, origin_y + 1.2, 4.5)
+	var angle: float = (float(peer_idx) / float(NetworkManager.MAX_PLAYERS)) * TAU
+	return Vector3(cos(angle) * 4.5, origin_y + 1.2, sin(angle) * 4.5)
+
+
+func _on_world_synced(world_seed: int, _world_name: String) -> void:
+	if world_streamer == null or player == null:
+		return
+	world_streamer.initialize(world_seed, player)
+	var origin_y: float = world_streamer.get_height_at(0.0, 0.0)
+	if sacrificial_stones != null:
+		sacrificial_stones.global_position = Vector3(0.0, origin_y, 0.0)
+		sacrificial_stones.refresh_hung_trophies()
+	if build_system != null:
+		build_system.reload_saved_buildings()
+	player.respawn_position = _compute_spawn_position(origin_y)
+	var py: float = world_streamer.get_height_at(player.global_position.x, player.global_position.z)
+	if player.global_position.y < py + 0.5:
+		player.global_position = Vector3(player.global_position.x, py + 1.2, player.global_position.z)
+	world_streamer.update_around_position(player.global_position)
+
+
 func _on_remote_player_state(peer_id: int, state: Dictionary) -> void:
-	var avatar: Node3D = _remote_avatars.get(peer_id, null)
+	var local_id: int = 1
+	if NetworkManager.is_multiplayer_active and multiplayer.multiplayer_peer != null:
+		local_id = multiplayer.get_unique_id()
+	if peer_id == local_id:
+		return
+	var avatar: RemoteVikingAvatar = _remote_avatars.get(peer_id, null)
 	if avatar == null or not is_instance_valid(avatar):
-		avatar = Node3D.new()
-		avatar.name = "RemoteViking_%d" % peer_id
-		var body: MeshInstance3D = MeshInstance3D.new()
-		var bm: CapsuleMesh = CapsuleMesh.new()
-		bm.radius = 0.38
-		bm.height = 1.75
-		body.mesh = bm
-		body.position.y = 0.9
-		body.material_override = PixelMaterialLibrary.get_material(&"remote_viking", Color(0.28, 0.56, 0.72))
-		avatar.add_child(body)
+		avatar = RemoteVikingAvatar.new()
+		var peer_info: Dictionary = NetworkManager.connected_peers.get(peer_id, {})
+		var pname: String = String(peer_info.get("name", "Viking_%d" % peer_id))
+		var is_h: bool = peer_id == 1 or bool(peer_info.get("is_host", false))
+		var pvp: bool = bool(state.get("pvp", peer_info.get("pvp", false)))
 		add_child(avatar)
+		avatar.setup(peer_id, pname, is_h, pvp)
 		_remote_avatars[peer_id] = avatar
-	avatar.global_position = avatar.global_position.lerp(
-		Vector3(float(state.get("x", 0.0)), float(state.get("y", 0.0)), float(state.get("z", 0.0))),
-		0.45
-	)
-	avatar.rotation.y = float(state.get("yaw", 0.0))
+	avatar.apply_network_state(state)
+
+
+func _on_peer_list_changed(peers: Dictionary) -> void:
+	var to_remove: Array[int] = []
+	for pid_var: Variant in _remote_avatars.keys():
+		var pid: int = int(pid_var)
+		if not peers.has(pid):
+			to_remove.append(pid)
+		else:
+			var avatar: RemoteVikingAvatar = _remote_avatars[pid]
+			if is_instance_valid(avatar):
+				var info: Dictionary = peers[pid]
+				avatar.update_profile(
+					String(info.get("name", "Viking_%d" % pid)),
+					pid == 1 or bool(info.get("is_host", false)),
+					bool(info.get("pvp", false))
+				)
+	for pid: int in to_remove:
+		var dead_avatar: RemoteVikingAvatar = _remote_avatars[pid]
+		if is_instance_valid(dead_avatar):
+			dead_avatar.queue_free()
+		_remote_avatars.erase(pid)

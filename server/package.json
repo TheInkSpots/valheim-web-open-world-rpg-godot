@@ -1,0 +1,16 @@
+{
+  "name": "valheim-web-webrtc-signaling",
+  "version": "1.0.0",
+  "description": "Lightweight stateless WebSocket signaling server for Valheim Web Edition (WebRTC P2P Star Topology via Cloudflare Tunnel)",
+  "type": "module",
+  "main": "signaling-server.js",
+  "scripts": {
+    "start": "node signaling-server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

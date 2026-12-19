@@ -22,6 +22,7 @@ var _clock_label: Label
 var _wind_label: Label
 var _status_label: Label
 var _forsaken_label: Label
+var _online_label: Label
 var _boss_box: VBoxContainer
 var _boss_name_label: Label
 var _boss_bar: ProgressBar
@@ -58,6 +59,9 @@ func _connect_signals() -> void:
 	EventBus.forsaken_power_updated.connect(_on_forsaken_updated)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
+	NetworkManager.peer_list_changed.connect(_on_peers_changed)
+	NetworkManager.connection_status_changed.connect(_on_net_status_changed)
+	_refresh_online_label()
 
 
 func _build_hud_tree() -> void:
@@ -95,7 +99,7 @@ func _build_hud_tree() -> void:
 	top_right.offset_left = -245
 	top_right.offset_top = 16
 	top_right.offset_right = -16
-	top_right.offset_bottom = 178
+	top_right.offset_bottom = 202
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_right)
 
@@ -133,8 +137,14 @@ func _build_hud_tree() -> void:
 	_forsaken_label.modulate = Color(0.96, 0.76, 0.40)
 	tr_vbox.add_child(_forsaken_label)
 
+	_online_label = Label.new()
+	_online_label.text = "Online: 1/10 (Single-Player)"
+	_online_label.add_theme_font_size_override("font_size", 12)
+	_online_label.modulate = Color(0.65, 0.94, 0.76)
+	tr_vbox.add_child(_online_label)
+
 	var map_hint: Label = Label.new()
-	map_hint.text = "[M] World Map   [Tab] Bag/Craft"
+	map_hint.text = "[M] Map  [Tab] Bag  [O] Players  [Enter] Chat"
 	map_hint.add_theme_font_size_override("font_size", 11)
 	map_hint.modulate = Color(0.75, 0.75, 0.78)
 	tr_vbox.add_child(map_hint)
@@ -429,3 +439,21 @@ func _on_notification_posted(message: String, color: Color) -> void:
 	tw.tween_interval(3.2)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(lbl.queue_free)
+
+
+func _on_peers_changed(_peers: Dictionary) -> void:
+	_refresh_online_label()
+
+
+func _on_net_status_changed(_status: String, _connected: bool) -> void:
+	_refresh_online_label()
+
+
+func _refresh_online_label() -> void:
+	if _online_label == null:
+		return
+	var count: int = maxi(1, NetworkManager.connected_peers.size())
+	if NetworkManager.is_multiplayer_active:
+		_online_label.text = "Online: %d/%d | Room: %s" % [count, NetworkManager.MAX_PLAYERS, NetworkManager.room_code]
+	else:
+		_online_label.text = "Online: 1/%d (Single-Player)" % NetworkManager.MAX_PLAYERS
