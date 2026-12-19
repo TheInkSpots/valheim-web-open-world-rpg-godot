@@ -163,6 +163,7 @@ func _setup_ui() -> void:
 	hud.name = "GameHUD"
 	add_child(hud)
 	hud.bind_player(player)
+	hud.bind_world(world_streamer, _remote_avatars)
 
 	inventory_screen = InventoryScreen.new()
 	inventory_screen.name = "InventoryScreen"

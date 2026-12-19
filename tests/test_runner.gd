@@ -196,6 +196,9 @@ func _test_webrtc_url_and_query_params() -> void:
 	NetworkManager.local_player_name = "Tester"
 	NetworkManager.send_chat_message("Skol from Valheim!")
 	_assert(NetworkManager.chat_history.size() == 1 and String(NetworkManager.chat_history[0]["text"]) == "Skol from Valheim!", "Local chat message recorded in chat_history")
+	NetworkManager.call(&"_log_debug", "ROOM OPENED", "roomId=RM-TEST01 roomCode=MIDGARD")
+	_assert(NetworkManager.debug_logs.size() >= 1 and NetworkManager.debug_logs[NetworkManager.debug_logs.size() - 1].contains("RM-TEST01"), "NetworkManager records debug_logs with roomId")
+	_assert(NetworkManager.room_id == "", "NetworkManager exposes room_id field")
 	NetworkManager.disconnect_session()
 
 
@@ -207,6 +210,8 @@ func _test_scene_instantiation() -> void:
 	add_child(menu_inst)
 	await get_tree().process_frame
 	_assert(menu_inst.is_inside_tree(), "MainMenu enters tree without errors")
+	_assert(menu_inst._tunnel_url_input != null and menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu shows WebRTC Tunnel URL input immediately")
+	_assert(menu_inst._room_code_input != null and menu_inst._room_code_input.is_visible_in_tree(), "MainMenu shows Room Code input immediately")
 	menu_inst.queue_free()
 
 	# 2. Player F6 isolation test
@@ -228,6 +233,8 @@ func _test_scene_instantiation() -> void:
 	await get_tree().physics_frame
 	_assert(game_inst.world_streamer != null and game_inst.world_streamer.active_chunks.size() >= 9, "MainGame streams procedural ZDO chunks (%d chunks)" % game_inst.world_streamer.active_chunks.size())
 	_assert(game_inst.player != null and game_inst.hud != null, "MainGame initializes Player and HUD")
+	_assert(game_inst.hud._compass_bar is HudCompassBar, "GameHUD builds HudCompassBar")
+	_assert(game_inst.hud._minimap is HudCircularMinimap, "GameHUD builds HudCircularMinimap")
 	_assert(game_inst.player.inventory_component.get_item_count(&"stone_axe") == 1, "Starter kit equips Stone Axe")
 
 	# 4. Boss spawn & Ship instantiation smoke test
@@ -251,12 +258,14 @@ func _test_scene_instantiation() -> void:
 	_assert(not game_inst._remote_avatars.has(2), "Disconnected RemoteVikingAvatar cleaned up on peer_list_changed")
 
 	_assert(game_inst.social_panel != null, "MainGame instantiates MultiplayerSocialPanel")
+	_assert(game_inst.social_panel._corner_chat_panel != null and game_inst.social_panel._corner_chat_panel.visible, "Persistent lower-right corner chat panel is always visible")
 	game_inst.social_panel.open_panel(false)
 	NetworkManager.send_chat_message("See you at the Sacrificial Stones!")
 	await get_tree().process_frame
-	_assert(game_inst.social_panel.is_open() and game_inst.social_panel._chat_vbox.get_child_count() >= 1, "Chatroom renders sent messages")
+	_assert(game_inst.social_panel.is_open() and game_inst.social_panel._chat_vbox.get_child_count() >= 1, "Chatroom renders sent messages in lower-right chatbox")
 	game_inst.social_panel.close_panel()
 	_assert(not game_inst.social_panel.is_open(), "MultiplayerSocialPanel closes cleanly")
+	_assert(game_inst.social_panel._corner_chat_panel.visible, "Lower-right chat panel stays visible after closing modal")
 
 	game_inst.queue_free()
 	await get_tree().process_frame

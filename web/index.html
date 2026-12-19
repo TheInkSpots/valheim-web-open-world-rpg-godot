@@ -54,6 +54,11 @@
 	</div>
 	<script src="$GODOT_URL"></script>
 	<script>
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.getRegistrations().then((regs) => {
+				for (const reg of regs) reg.unregister();
+			}).catch(() => {});
+		}
 		const GODOT_CONFIG = $GODOT_CONFIG;
 		const engine = new Engine(GODOT_CONFIG);
 		engine.startGame({

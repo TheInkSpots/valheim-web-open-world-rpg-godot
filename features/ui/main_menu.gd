@@ -1,6 +1,7 @@
 extends Control
 ## Main Menu for Valheim Web Edition:
-## - WebRTC P2P (Cloudflare Tunnel WSS Signaling) with ?ws= / ?room= / ?name= URL param support
+## - WebRTC P2P (Cloudflare Tunnel WSS Signaling) ALWAYS visible at the top above the fold
+## - ?ws= / ?room= / ?name= URL query parameter support
 ## - Single-Player & Saved Worlds (Seed + Delta persistence)
 ## - Direct WebSocket LAN/Dedicated Server option
 ## - Unlocks browser AudioServer cleanly on user click gesture.
@@ -26,131 +27,215 @@ func _ready() -> void:
 func _build_menu_ui() -> void:
 	var bg: ColorRect = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.08, 0.11, 0.14, 1.0)
+	bg.color = Color(0.06, 0.09, 0.12, 1.0)
 	add_child(bg)
 
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bg.add_child(scroll)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	scroll.add_child(margin)
+
 	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(center)
 
 	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(880, 620)
+	card.custom_minimum_size = Vector2(900, 0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.12, 0.16, 0.96), Color(0.62, 0.48, 0.28, 0.85), 10, 18, 2))
 	center.add_child(card)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
 	card.add_child(vbox)
 
+	# --- Title ---
 	var title: Label = Label.new()
 	title.text = "VALHEIM: WEB EDITION"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_font_size_override("font_size", 28)
 	title.modulate = Color(0.96, 0.80, 0.42)
 	vbox.add_child(title)
 
 	var subtitle: Label = Label.new()
 	subtitle.text = "Open-World Norse Survival Action-RPG  |  Godot 4 WebGL 2.0  |  WebRTC P2P (1-10 Players)"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 13)
-	subtitle.modulate = Color(0.76, 0.82, 0.88)
+	subtitle.add_theme_font_size_override("font_size", 12)
+	subtitle.modulate = Color(0.74, 0.82, 0.88)
 	vbox.add_child(subtitle)
 
+	# --- SECTION 1 (ALWAYS VISIBLE AT TOP): WebRTC P2P (Cloudflare Tunnel) ---
+	var p2p_panel: PanelContainer = PanelContainer.new()
+	p2p_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.10, 0.13, 0.95), Color(0.86, 0.66, 0.30, 0.95), 8, 12, 2))
+	vbox.add_child(p2p_panel)
+
+	var p2p_vbox: VBoxContainer = VBoxContainer.new()
+	p2p_vbox.add_theme_constant_override("separation", 8)
+	p2p_panel.add_child(p2p_vbox)
+
+	var p2p_hdr: Label = Label.new()
+	p2p_hdr.text = "WEBRTC P2P MULTIPLAYER  (Cloudflare Tunnel Signaling Server)"
+	p2p_hdr.add_theme_font_size_override("font_size", 14)
+	p2p_hdr.modulate = Color(0.98, 0.84, 0.46)
+	p2p_vbox.add_child(p2p_hdr)
+
+	# Row 1: Signaling Tunnel URL + Room Code + Random
+	var row1: HBoxContainer = HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 12)
+	p2p_vbox.add_child(row1)
+
+	var tunnel_col: VBoxContainer = VBoxContainer.new()
+	tunnel_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tunnel_col.size_flags_stretch_ratio = 2.2
+	tunnel_col.add_theme_constant_override("separation", 3)
+	row1.add_child(tunnel_col)
+	tunnel_col.add_child(_make_field_label("Signaling Server Tunnel URL"))
+	_tunnel_url_input = LineEdit.new()
+	_tunnel_url_input.placeholder_text = "https://testing-web-word.trycloudflare.com or wss://..."
+	_tunnel_url_input.custom_minimum_size = Vector2(0, 32)
+	tunnel_col.add_child(_tunnel_url_input)
+
+	var room_col: VBoxContainer = VBoxContainer.new()
+	room_col.custom_minimum_size = Vector2(240, 0)
+	room_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_col.size_flags_stretch_ratio = 1.0
+	room_col.add_theme_constant_override("separation", 3)
+	row1.add_child(room_col)
+	room_col.add_child(_make_field_label("Room Code"))
+	var room_input_row: HBoxContainer = HBoxContainer.new()
+	room_input_row.add_theme_constant_override("separation", 6)
+	room_col.add_child(room_input_row)
+	_room_code_input = LineEdit.new()
+	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
+	_room_code_input.placeholder_text = "MIDGARD"
+	_room_code_input.custom_minimum_size = Vector2(0, 32)
+	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_input_row.add_child(_room_code_input)
+	var rnd_btn: Button = Button.new()
+	rnd_btn.text = "Random"
+	rnd_btn.custom_minimum_size = Vector2(72, 32)
+	rnd_btn.pressed.connect(_on_random_room_code)
+	room_input_row.add_child(rnd_btn)
+
+	# Row 2: Quick Co-op / Host / Join
+	var p2p_btn_row: HBoxContainer = HBoxContainer.new()
+	p2p_btn_row.add_theme_constant_override("separation", 8)
+	p2p_vbox.add_child(p2p_btn_row)
+
+	var quick_p2p_btn: Button = Button.new()
+	quick_p2p_btn.text = "Quick Co-op P2P (Auto Join / Host)"
+	quick_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_p2p_btn.size_flags_stretch_ratio = 1.5
+	quick_p2p_btn.modulate = Color(0.75, 1.0, 0.80)
+	quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
+	p2p_btn_row.add_child(quick_p2p_btn)
+
+	var host_p2p_btn: Button = Button.new()
+	host_p2p_btn.text = "Host P2P Room"
+	host_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	host_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host_p2p_btn.pressed.connect(_on_host_webrtc)
+	p2p_btn_row.add_child(host_p2p_btn)
+
+	var join_p2p_btn: Button = Button.new()
+	join_p2p_btn.text = "Join P2P Room"
+	join_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	join_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join_p2p_btn.pressed.connect(_on_join_webrtc)
+	p2p_btn_row.add_child(join_p2p_btn)
+
+	# --- SECTION 2: Compact 2-Column Body ---
 	var columns: HBoxContainer = HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 20)
+	columns.add_theme_constant_override("separation", 18)
 	vbox.add_child(columns)
 
-	# Left Column: Viking Profile & WebRTC P2P Co-op (Cloudflare Tunnel)
+	# Left Column: Viking Profile, World & Saved Worlds
 	var left: VBoxContainer = VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 7)
+	left.add_theme_constant_override("separation", 6)
 	columns.add_child(left)
 
-	left.add_child(_make_field_label("Viking Name"))
+	var profile_row: HBoxContainer = HBoxContainer.new()
+	profile_row.add_theme_constant_override("separation", 8)
+	left.add_child(profile_row)
+
+	var name_col: VBoxContainer = VBoxContainer.new()
+	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_col.add_theme_constant_override("separation", 2)
+	profile_row.add_child(name_col)
+	name_col.add_child(_make_field_label("Viking Name"))
 	_player_name_input = LineEdit.new()
 	_player_name_input.text = "Bjorn_%d" % randi_range(10, 99)
-	left.add_child(_player_name_input)
+	name_col.add_child(_player_name_input)
 
-	left.add_child(_make_field_label("World Name"))
+	var world_col: VBoxContainer = VBoxContainer.new()
+	world_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	world_col.add_theme_constant_override("separation", 2)
+	profile_row.add_child(world_col)
+	world_col.add_child(_make_field_label("World Name"))
 	_world_name_input = LineEdit.new()
 	_world_name_input.text = "Midgard"
-	left.add_child(_world_name_input)
+	world_col.add_child(_world_name_input)
 
-	left.add_child(_make_field_label("World Seed (Alphanumeric 64-bit Hash)"))
+	var seed_col: VBoxContainer = VBoxContainer.new()
+	seed_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_col.add_theme_constant_override("separation", 2)
+	profile_row.add_child(seed_col)
+	seed_col.add_child(_make_field_label("World Seed"))
 	_seed_input = LineEdit.new()
 	_seed_input.text = "ODIN-742"
-	left.add_child(_seed_input)
+	seed_col.add_child(_seed_input)
 
 	var play_btn: Button = Button.new()
 	play_btn.text = "Enter Valheim (Single-Player)"
-	play_btn.custom_minimum_size = Vector2(0, 38)
+	play_btn.custom_minimum_size = Vector2(0, 34)
 	play_btn.pressed.connect(_on_start_single_player)
 	left.add_child(play_btn)
 
-	var sep_p2p: HSeparator = HSeparator.new()
-	left.add_child(sep_p2p)
-
-	left.add_child(_make_field_label("WebRTC P2P Signaling Tunnel URL (Cloudflare Tunnel)"))
-	_tunnel_url_input = LineEdit.new()
-	_tunnel_url_input.placeholder_text = "https://testing-web-word.trycloudflare.com or wss://..."
-	left.add_child(_tunnel_url_input)
-
-	left.add_child(_make_field_label("P2P Room Code"))
-	var room_row: HBoxContainer = HBoxContainer.new()
-	room_row.add_theme_constant_override("separation", 6)
-	left.add_child(room_row)
-
-	_room_code_input = LineEdit.new()
-	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room_row.add_child(_room_code_input)
-
-	var rnd_btn: Button = Button.new()
-	rnd_btn.text = "Random"
-	rnd_btn.pressed.connect(_on_random_room_code)
-	room_row.add_child(rnd_btn)
-
-	var quick_p2p_btn: Button = Button.new()
-	quick_p2p_btn.text = "Quick Co-op P2P (Auto Join or Host Room)"
-	quick_p2p_btn.custom_minimum_size = Vector2(0, 40)
-	quick_p2p_btn.modulate = Color(0.75, 1.0, 0.80)
-	quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
-	left.add_child(quick_p2p_btn)
-
-	var p2p_row: HBoxContainer = HBoxContainer.new()
-	p2p_row.add_theme_constant_override("separation", 8)
-	left.add_child(p2p_row)
-
-	var host_p2p_btn: Button = Button.new()
-	host_p2p_btn.text = "Host P2P Room (WebRTC)"
-	host_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host_p2p_btn.pressed.connect(_on_host_webrtc)
-	p2p_row.add_child(host_p2p_btn)
-
-	var join_p2p_btn: Button = Button.new()
-	join_p2p_btn.text = "Join P2P Room (WebRTC)"
-	join_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	join_p2p_btn.pressed.connect(_on_join_webrtc)
-	p2p_row.add_child(join_p2p_btn)
-
-	# Right Column: Saved Worlds, Direct WebSocket Fallback & Controls
-	var right: VBoxContainer = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 7)
-	columns.add_child(right)
-
-	right.add_child(_make_field_label("Saved Worlds (Delta Persistence)"))
+	left.add_child(_make_field_label("Saved Worlds (Delta Persistence)"))
 	_saved_worlds_list = ItemList.new()
-	_saved_worlds_list.custom_minimum_size = Vector2(0, 150)
-	right.add_child(_saved_worlds_list)
+	_saved_worlds_list.custom_minimum_size = Vector2(0, 82)
+	left.add_child(_saved_worlds_list)
 
 	var load_btn: Button = Button.new()
 	load_btn.text = "Load Selected World"
 	load_btn.pressed.connect(_on_load_selected_world)
-	right.add_child(load_btn)
+	left.add_child(load_btn)
 
-	var sep_ws: HSeparator = HSeparator.new()
-	right.add_child(sep_ws)
+	# Right Column: Controls & Direct WebSocket Fallback
+	var right: VBoxContainer = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	columns.add_child(right)
+
+	var controls_panel: PanelContainer = PanelContainer.new()
+	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.85), Color(0.38, 0.34, 0.28, 0.65), 6, 10, 1))
+	right.add_child(controls_panel)
+
+	var controls_box: Label = Label.new()
+	controls_box.add_theme_font_size_override("font_size", 11)
+	controls_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_box.modulate = Color(0.84, 0.86, 0.90)
+	controls_box.text = (
+		"Controls:\n"
+		+ "• WASD Move  |  Shift Sprint  |  Space Jump  |  Ctrl Sneak\n"
+		+ "• LMB Attack / Place  |  RMB Block / Parry (0.25s) / Dismantle\n"
+		+ "• MMB Secondary  |  Block + Space Dodge Roll\n"
+		+ "• 1-8 Hotbar  |  E Interact  |  F Forsaken Power  |  B Build\n"
+		+ "• Tab Inventory/Craft/PvP  |  M World Map  |  Esc Pause\n"
+		+ "• O Online Board & Debug Log  |  Enter Lower-Right Chat"
+	)
+	controls_panel.add_child(controls_box)
 
 	right.add_child(_make_field_label("Direct WebSocket Server (LAN / Dedicated Fallback)"))
 	var join_row: HBoxContainer = HBoxContainer.new()
@@ -168,31 +253,27 @@ func _build_menu_ui() -> void:
 	join_row.add_child(join_btn)
 
 	var host_ws_btn: Button = Button.new()
-	host_ws_btn.text = "Host Direct WebSocket (:8765)"
+	host_ws_btn.text = "Host WS"
 	host_ws_btn.pressed.connect(_on_host_multiplayer)
-	right.add_child(host_ws_btn)
+	join_row.add_child(host_ws_btn)
 
-	var controls_box: Label = Label.new()
-	controls_box.add_theme_font_size_override("font_size", 12)
-	controls_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_box.modulate = Color(0.84, 0.86, 0.90)
-	controls_box.text = (
-		"Controls:\n"
-		+ "• WASD Move | Shift Sprint | Space Jump | Ctrl Sneak\n"
-		+ "• LMB Attack / Place | RMB Block / Parry (0.25s) / Dismantle\n"
-		+ "• MMB Secondary Attack | Block + Space Dodge Roll\n"
-		+ "• 1-8 Hotbar | E Interact | F Forsaken Power | B Build Menu\n"
-		+ "• Tab Inventory/Craft/PvP | M World Map | Esc Pause\n"
-		+ "• O Online Players Board | Enter World Chat"
-	)
-	right.add_child(controls_box)
-
+	# --- SECTION 3: Footer Status ---
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", 12)
 	_status_label.modulate = Color(0.65, 0.90, 0.72)
 	_status_label.text = "Enter a Cloudflare Tunnel URL for WebRTC P2P co-op, or play Single-Player."
 	vbox.add_child(_status_label)
+
+
+func _make_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+	return sb
 
 
 func _apply_launch_query_params() -> void:
@@ -214,7 +295,7 @@ func _apply_launch_query_params() -> void:
 func _make_field_label(txt: String) -> Label:
 	var l: Label = Label.new()
 	l.text = txt
-	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_font_size_override("font_size", 11)
 	l.modulate = Color(0.88, 0.82, 0.66)
 	return l
 

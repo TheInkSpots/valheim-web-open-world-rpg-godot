@@ -23,6 +23,7 @@ const SIGNALING_KEEPALIVE_SEC: float = 25.0
 const MAX_RPC_PER_SECOND: int = 25
 const MAX_CHAT_HISTORY: int = 100
 const MAX_CHAT_LEN: int = 180
+const MAX_DEBUG_LOGS: int = 40
 const DEFAULT_ROOM_CODE: String = "MIDGARD"
 const DEFAULT_ICE_SERVERS: Array = [
 	{"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"]},
@@ -34,15 +35,18 @@ signal remote_player_state_received(peer_id: int, state: Dictionary)
 signal remote_world_delta_received(delta_type: StringName, payload: Dictionary)
 signal chat_message_received(entry: Dictionary)
 signal room_hosted(room_code: String, signaling_url: String)
+signal debug_log_added(line: String)
 
 var transport_mode: TransportMode = TransportMode.SINGLE_PLAYER
 var is_multiplayer_active: bool = false
 var is_dedicated_server: bool = false
 var signaling_url: String = ""
 var room_code: String = DEFAULT_ROOM_CODE
+var room_id: String = ""
 var local_player_name: String = "Viking"
 var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": String, "zone": Vector2i, "pvp": bool, "is_host": bool}
 var chat_history: Array[Dictionary] = []
+var debug_logs: PackedStringArray = PackedStringArray()
 
 var _rate_limit_counts: Dictionary = {} # peer_id -> int
 var _rate_limit_timer: float = 0.0
@@ -178,6 +182,7 @@ func _connect_signaling(raw_url: String, room_label: String) -> Error:
 	transport_mode = TransportMode.WEBRTC_P2P
 	is_multiplayer_active = true
 	connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
+	_log_debug("SIGNAL", "Connecting to %s (role=%s, room=%s, name=%s)" % [signaling_url, _pending_role, room_code, local_player_name])
 	connection_status_changed.emit("Connecting to signaling %s..." % signaling_url, false)
 	return OK
 
@@ -239,6 +244,7 @@ func disconnect_session() -> void:
 
 	is_multiplayer_active = false
 	transport_mode = TransportMode.SINGLE_PLAYER
+	room_id = ""
 	_force_immediate_sync = false
 	_roster_sync_timer = 0.0
 	_last_peer_states.clear()
@@ -461,7 +467,8 @@ func _poll_signaling(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN:
 		if not _sig_was_open:
 			_sig_was_open = true
-			_send_signaling({"type": _pending_role, "room": _pending_room})
+			_log_debug("SIGNAL", "WebSocket open — sending '%s' for room '%s'" % [_pending_role, _pending_room])
+			_send_signaling({"type": _pending_role, "room": _pending_room, "name": local_player_name})
 		while _sig_ws != null and _sig_ws.get_available_packet_count() > 0:
 			var pkt: PackedByteArray = _sig_ws.get_packet()
 			var parsed: Variant = JSON.parse_string(pkt.get_string_from_utf8())
@@ -490,6 +497,7 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 	match msg_type:
 		"hosted":
 			room_code = String(msg.get("room", _pending_room))
+			room_id = String(msg.get("roomId", ""))
 			var ice_val: Variant = msg.get("iceServers", null)
 			if ice_val is Array:
 				_ice_servers = ice_val as Array
@@ -498,17 +506,20 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 			_rtc_mp = WebRTCMultiplayerPeer.new()
 			var host_err: Error = _rtc_mp.create_server()
 			if host_err != OK:
+				_log_debug("ERROR", "WebRTC host init failed (err %d)" % host_err)
 				connection_status_changed.emit("WebRTC host init failed (err %d)" % host_err, false)
 				return
 			multiplayer.multiplayer_peer = _rtc_mp
 			connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
 			peer_list_changed.emit(connected_peers)
 			room_hosted.emit(room_code, signaling_url)
-			connection_status_changed.emit("Hosting P2P Room '%s'" % room_code, true)
-			_append_system_chat("Hosting WebRTC P2P Room '%s'. Press [O] to copy invite link!" % room_code)
+			_log_debug("ROOM OPENED", "roomId=%s roomCode=%s (Host Peer #1)" % [room_id, room_code])
+			connection_status_changed.emit("Hosting P2P Room '%s' (%s)" % [room_code, room_id], true)
+			_append_system_chat("Room '%s' opened (ID: %s). Share invite via [O]!" % [room_code, room_id])
 
 		"joined":
 			room_code = String(msg.get("room", _pending_room))
+			room_id = String(msg.get("roomId", ""))
 			var my_id: int = int(msg.get("id", 2))
 			var ice_join: Variant = msg.get("iceServers", null)
 			if ice_join is Array:
@@ -516,20 +527,27 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 			_rtc_mp = WebRTCMultiplayerPeer.new()
 			var client_err: Error = _rtc_mp.create_client(my_id)
 			if client_err != OK:
+				_log_debug("ERROR", "WebRTC client init failed (err %d)" % client_err)
 				connection_status_changed.emit("WebRTC client init failed (err %d)" % client_err, false)
 				return
 			multiplayer.multiplayer_peer = _rtc_mp
 			_create_rtc_peer(1, false)
+			_log_debug("PLAYER JOINING", "Joined signaling roomId=%s roomCode=%s as Peer #%d — awaiting WebRTC offer" % [room_id, room_code, my_id])
 			connection_status_changed.emit("Joining P2P Room '%s' (Peer #%d)..." % [room_code, my_id], false)
+			_append_system_chat("Joining room '%s' (ID: %s) as Peer #%d..." % [room_code, room_id, my_id])
 
 		"peer_joined":
 			var peer_id: int = int(msg.get("id", 0))
+			var peer_name: String = String(msg.get("name", "Viking_%d" % peer_id))
 			if peer_id > 1 and _rtc_mp != null:
+				_log_debug("PLAYER JOINING", "Peer #%d (%s) joining room '%s' — creating WebRTC offer" % [peer_id, peer_name, room_code])
+				_append_system_chat("%s (Peer #%d) is joining..." % [peer_name, peer_id])
 				_create_rtc_peer(peer_id, true)
 
 		"offer", "answer":
 			var from_id: int = int(msg.get("from", 1))
 			var sdp: String = String(msg.get("sdp", ""))
+			_log_debug("SIGNAL", "Received %s from Peer #%d" % [msg_type.to_upper(), from_id])
 			if not _rtc_peers.has(from_id):
 				_create_rtc_peer(from_id, false)
 			var conn: WebRTCPeerConnection = _rtc_peers.get(from_id, null)
@@ -569,6 +587,7 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 
 		"error":
 			var emsg: String = String(msg.get("message", "Signaling error"))
+			_log_debug("ERROR", emsg)
 			connection_status_changed.emit("Error: %s" % emsg, false)
 			EventBus.notification_posted.emit("Multiplayer: %s" % emsg, Color(0.95, 0.40, 0.30))
 
@@ -635,6 +654,15 @@ func _sanitize_chat_text(raw_text: String) -> String:
 	return raw_text.replace("\n", " ").replace("\r", " ").strip_edges().left(MAX_CHAT_LEN)
 
 
+func _log_debug(tag: String, msg: String) -> void:
+	var line: String = "[%s] [%s] %s" % [_time_str(), tag, msg]
+	print("[NET] " + line)
+	debug_logs.append(line)
+	while debug_logs.size() > MAX_DEBUG_LOGS:
+		debug_logs.remove_at(0)
+	debug_log_added.emit(line)
+
+
 func _time_str() -> String:
 	var t: Dictionary = Time.get_time_dict_from_system()
 	return "%02d:%02d" % [int(t.get("hour", 0)), int(t.get("minute", 0))]
@@ -652,6 +680,9 @@ func _on_peer_connected(peer_id: int) -> void:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 			return
 		connected_peers[peer_id] = _make_peer_entry(peer_id, "Viking_%d" % peer_id, Vector2i.ZERO, false)
+		_log_debug("P2P JOINED", "Peer #%d DataChannel connected to room '%s' (roomId=%s)" % [peer_id, room_code, room_id])
+		if _sig_ws != null:
+			_send_signaling({"type": "p2p_connected", "remotePeerId": peer_id})
 		peer_list_changed.emit(connected_peers)
 
 
@@ -660,6 +691,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	connected_peers.erase(peer_id)
 	_last_peer_states.erase(peer_id)
 	_cleanup_rtc_peer(peer_id)
+	_log_debug("PLAYER LEFT", "Peer #%d (%s) left room '%s'" % [peer_id, left_name, room_code])
 	peer_list_changed.emit(connected_peers)
 	if multiplayer.multiplayer_peer != null and multiplayer.is_server() and is_multiplayer_active:
 		_rpc_sync_peer_roster.rpc(connected_peers)
@@ -668,6 +700,9 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_force_immediate_sync = true
+	_log_debug("P2P JOINED", "Connected to Host Peer #1 in room '%s' (roomId=%s)" % [room_code, room_id])
+	if _sig_ws != null:
+		_send_signaling({"type": "p2p_connected", "remotePeerId": 1})
 	connection_status_changed.emit("Connected to Room '%s'" % room_code, true)
 	_rpc_register_profile.rpc_id(1, local_player_name)
 
