@@ -74,8 +74,13 @@ npm start
 In a second terminal, expose port `8080` over HTTPS/WSS using Cloudflare Tunnel:
 
 ```bash
-cloudflared tunnel --url http://localhost:8080
+cd server
+pnpm run tunnel
+# equivalent to: cloudflared tunnel --config cloudflared-quick.yml --url http://localhost:8080
 ```
+
+> **Troubleshooting HTTP 404 / `Signaling connection closed (code 1006)`:**
+> If you already have a named-tunnel config at `~/.cloudflared/config.yml` whose `ingress:` block ends in `- service: http_status:404`, running plain `cloudflared tunnel --url http://localhost:8080` still loads that file and returns HTTP 404 for `*.trycloudflare.com` (producing WebSocket `code 1006` with zero requests logged by `signaling-server.js`). Always use `pnpm run tunnel` (which passes `--config server/cloudflared-quick.yml`) or route a dedicated hostname in your named tunnel config.
 
 Cloudflare prints a public URL like `https://kent-she-naturally-cardiac.trycloudflare.com`.
 - Opening it in a browser returns `{"status":"ok","service":"valheim-webrtc-signaling","activeRooms":0}`.

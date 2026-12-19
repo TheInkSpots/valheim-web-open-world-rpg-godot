@@ -175,6 +175,22 @@ func _test_webrtc_url_and_query_params() -> void:
 		NetworkManager.normalize_signaling_url("kent-she-naturally-cardiac.trycloudflare.com") == "wss://kent-she-naturally-cardiac.trycloudflare.com",
 		"Bare Cloudflare Tunnel domain defaults to wss://"
 	)
+	_assert(
+		NetworkManager.normalize_signaling_url("https://theinkspots.github.io/valheim-web-open-world-rpg-godot/?ws=wss://kent-she-naturally-cardiac.trycloudflare.com&room=123123") == "wss://kent-she-naturally-cardiac.trycloudflare.com",
+		"Full GitHub Pages invite link extracts ?ws= signaling URL"
+	)
+	_assert(
+		NetworkManager.normalize_signaling_url("https://testing-web-word.trycloudflare.com/health") == "wss://testing-web-word.trycloudflare.com",
+		"Trailing /health suffix stripped during normalization"
+	)
+	_assert(
+		NetworkManager.signaling_url_to_health_url("https://testing-web-word.trycloudflare.com") == "https://testing-web-word.trycloudflare.com/health",
+		"HTTPS signaling URL converts to /health probe URL"
+	)
+	_assert(
+		NetworkManager.signaling_url_to_health_url("http://localhost:8080") == "http://localhost:8080/health",
+		"Local HTTP signaling URL converts to /health probe URL"
+	)
 
 	var p1: Dictionary = WebPlatformBridge.parse_query_string("?ws=wss://kent-she-naturally-cardiac.trycloudflare.com")
 	_assert(
@@ -256,6 +272,7 @@ func _test_scene_instantiation() -> void:
 	_assert(menu_inst.is_inside_tree(), "MainMenu enters tree without errors")
 	_assert(menu_inst._tunnel_url_input != null and menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu shows WebRTC Tunnel URL input immediately")
 	_assert(menu_inst._room_code_input != null and menu_inst._room_code_input.is_visible_in_tree(), "MainMenu shows Room Code input immediately")
+	_assert(menu_inst._status_label != null and menu_inst._status_label.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART, "MainMenu status label wraps diagnostic messages")
 	menu_inst.queue_free()
 
 	# 2. Player F6 isolation test

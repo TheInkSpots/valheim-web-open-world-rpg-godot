@@ -39,6 +39,7 @@ signal room_hosted(room_code: String, signaling_url: String)
 signal debug_log_added(line: String)
 signal signaling_room_ready(is_host: bool, room_code: String, room_id: String)
 signal signaling_failed(reason: String)
+signal tunnel_test_completed(ok: bool, message: String)
 
 var transport_mode: TransportMode = TransportMode.SINGLE_PLAYER
 var is_multiplayer_active: bool = false
@@ -73,6 +74,7 @@ var _ice_flush_timers: Dictionary = {} # peer_id (int) -> float
 var _ice_servers: Array = []
 var _pending_role: String = "" # "host", "join", or "join_or_host"
 var _pending_room: String = DEFAULT_ROOM_CODE
+var _diag_http: HTTPRequest = null
 
 
 func _ready() -> void:
@@ -107,6 +109,25 @@ func _process(delta: float) -> void:
 
 static func normalize_signaling_url(raw_url: String) -> String:
 	var trimmed: String = raw_url.strip_edges()
+	while (trimmed.begins_with("\"") and trimmed.ends_with("\"")) or (trimmed.begins_with("'") and trimmed.ends_with("'")):
+		if trimmed.length() < 2:
+			break
+		trimmed = trimmed.substr(1, trimmed.length() - 2).strip_edges()
+	if trimmed.is_empty():
+		return ""
+	# If the user pasted a full GitHub Pages invite link containing ?ws= or &ws=, extract it.
+	if trimmed.contains("?ws=") or trimmed.contains("&ws="):
+		var q_idx: int = trimmed.find("?")
+		if q_idx >= 0:
+			var query_part: String = trimmed.substr(q_idx)
+			var parsed_params: Dictionary = WebPlatformBridge.parse_query_string(query_part)
+			var extracted_ws: String = String(parsed_params.get("ws", "")).strip_edges()
+			if not extracted_ws.is_empty():
+				return normalize_signaling_url(extracted_ws)
+	while trimmed.ends_with("/"):
+		trimmed = trimmed.left(trimmed.length() - 1)
+	if trimmed.to_lower().ends_with("/health"):
+		trimmed = trimmed.left(trimmed.length() - 7)
 	while trimmed.ends_with("/"):
 		trimmed = trimmed.left(trimmed.length() - 1)
 	if trimmed.is_empty():
@@ -125,6 +146,103 @@ static func normalize_signaling_url(raw_url: String) -> String:
 	):
 		return "ws://" + trimmed
 	return "wss://" + trimmed
+
+
+static func signaling_url_to_health_url(raw_url: String) -> String:
+	var norm: String = normalize_signaling_url(raw_url)
+	if norm.is_empty():
+		return ""
+	if norm.begins_with("wss://"):
+		return "https://" + norm.substr(6) + "/health"
+	if norm.begins_with("ws://"):
+		return "http://" + norm.substr(5) + "/health"
+	return norm + "/health"
+
+
+func _cleanup_diag_http() -> void:
+	if _diag_http != null:
+		if is_instance_valid(_diag_http):
+			_diag_http.cancel_request()
+			_diag_http.queue_free()
+		_diag_http = null
+
+
+func test_signaling_tunnel(raw_url: String) -> void:
+	_cleanup_diag_http()
+	var health_url: String = signaling_url_to_health_url(raw_url)
+	if health_url.is_empty():
+		tunnel_test_completed.emit(false, "Enter a Signaling Tunnel URL first.")
+		return
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = 6.0
+	add_child(req)
+	_diag_http = req
+	req.request_completed.connect(_on_tunnel_test_completed.bind(health_url))
+	var err: Error = req.request(health_url)
+	if err != OK:
+		_cleanup_diag_http()
+		tunnel_test_completed.emit(false, "Could not start tunnel test (err %d)." % err)
+
+
+func _on_tunnel_test_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, health_url: String) -> void:
+	_cleanup_diag_http()
+	var text: String = body.get_string_from_utf8()
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200 and text.contains("valheim-webrtc-signaling"):
+		var active_rooms: int = 0
+		var parsed: Variant = JSON.parse_string(text)
+		if parsed is Dictionary:
+			active_rooms = int((parsed as Dictionary).get("activeRooms", 0))
+		var ok_msg: String = "Tunnel OK (200) — Signaling server online (active rooms: %d)." % active_rooms
+		_log_debug("DIAG", ok_msg)
+		tunnel_test_completed.emit(true, ok_msg)
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 404:
+		var msg_404: String = "Tunnel returned HTTP 404 (not signaling server). If ~/.cloudflared/config.yml exists, run: cd server && pnpm run tunnel"
+		_log_debug("DIAG", msg_404)
+		tunnel_test_completed.emit(false, msg_404)
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 500:
+		var msg_5xx: String = "Tunnel returned HTTP %d — check that 'pnpm start' is running on port 8080 and cloudflared is connected." % response_code
+		_log_debug("DIAG", msg_5xx)
+		tunnel_test_completed.emit(false, msg_5xx)
+		return
+	var msg_fail: String = "Cannot reach %s (DNS/CORS/404). Open it in a browser tab: HTTP 404 means ~/.cloudflared/config.yml hijacked quick tunnel — run 'cd server && pnpm run tunnel'." % health_url
+	_log_debug("DIAG", msg_fail)
+	tunnel_test_completed.emit(false, msg_fail)
+
+
+func _run_signaling_health_probe(sig_url: String, close_code: int) -> void:
+	_cleanup_diag_http()
+	var health_url: String = signaling_url_to_health_url(sig_url)
+	if health_url.is_empty():
+		return
+	var req: HTTPRequest = HTTPRequest.new()
+	req.timeout = 6.0
+	add_child(req)
+	_diag_http = req
+	req.request_completed.connect(_on_diag_health_completed.bind(health_url, close_code))
+	var err: Error = req.request(health_url)
+	if err != OK:
+		_cleanup_diag_http()
+
+
+func _on_diag_health_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, health_url: String, close_code: int) -> void:
+	_cleanup_diag_http()
+	if _rtc_mp != null or _sig_ws != null:
+		return
+	var text: String = body.get_string_from_utf8()
+	var diag_msg: String = ""
+	if result == HTTPRequest.RESULT_SUCCESS and response_code == 200 and text.contains("valheim-webrtc-signaling"):
+		diag_msg = "Signaling closed (code %d), though /health returned 200 OK — retry in a few seconds or check WebSocket proxy/firewall." % close_code
+	elif result == HTTPRequest.RESULT_SUCCESS and response_code == 404:
+		diag_msg = "Signaling closed (code %d): Tunnel returned HTTP 404 (not signaling server). If ~/.cloudflared/config.yml exists, run: cd server && pnpm run tunnel" % close_code
+	elif result == HTTPRequest.RESULT_SUCCESS and response_code >= 500:
+		diag_msg = "Signaling closed (code %d): Tunnel returned HTTP %d — check that 'pnpm start' is running on port 8080 and cloudflared is connected." % [close_code, response_code]
+	else:
+		diag_msg = "Signaling closed (code %d): Cannot reach %s (DNS/CORS/404). Open it in a browser tab: HTTP 404 means ~/.cloudflared/config.yml hijacked quick tunnel — run 'cd server && pnpm run tunnel'." % [close_code, health_url]
+	_log_debug("DIAG", diag_msg)
+	connection_status_changed.emit(diag_msg, false)
+	signaling_failed.emit(diag_msg)
 
 
 func get_transport_label() -> String:
@@ -236,6 +354,7 @@ func join_websocket_server(url: String) -> Error:
 
 
 func disconnect_session() -> void:
+	_cleanup_diag_http()
 	if _sig_ws != null:
 		_sig_ws.close()
 		_sig_ws = null
@@ -519,6 +638,8 @@ func _poll_signaling(delta: float) -> void:
 			var closed_msg: String = "Signaling connection closed (code %d). Verify signaling server & Cloudflare Tunnel." % close_code
 			connection_status_changed.emit(closed_msg, false)
 			signaling_failed.emit(closed_msg)
+			if close_code == 1006 and DisplayServer.get_name() != "headless":
+				_run_signaling_health_probe(signaling_url, close_code)
 
 
 func _tick_ice_flush_timers(delta: float) -> void:

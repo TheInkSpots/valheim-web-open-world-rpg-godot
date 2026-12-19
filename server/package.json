@@ -5,7 +5,8 @@
   "type": "module",
   "main": "signaling-server.js",
   "scripts": {
-    "start": "node signaling-server.js"
+    "start": "node signaling-server.js",
+    "tunnel": "cloudflared tunnel --config cloudflared-quick.yml --url http://localhost:8080"
   },
   "dependencies": {
     "ws": "^8.18.0"

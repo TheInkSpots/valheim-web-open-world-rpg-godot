@@ -18,6 +18,7 @@ var _quick_p2p_btn: Button
 var _host_p2p_btn: Button
 var _join_p2p_btn: Button
 var _cancel_p2p_btn: Button
+var _test_tunnel_btn: Button
 var _is_connecting_p2p: bool = false
 
 
@@ -29,6 +30,7 @@ func _ready() -> void:
 	NetworkManager.connection_status_changed.connect(_on_net_status)
 	NetworkManager.signaling_room_ready.connect(_on_signaling_room_ready)
 	NetworkManager.signaling_failed.connect(_on_signaling_failed)
+	NetworkManager.tunnel_test_completed.connect(_on_tunnel_test_completed)
 
 
 func _build_menu_ui() -> void:
@@ -106,10 +108,19 @@ func _build_menu_ui() -> void:
 	tunnel_col.add_theme_constant_override("separation", 3)
 	row1.add_child(tunnel_col)
 	tunnel_col.add_child(_make_field_label("Signaling Server Tunnel URL"))
+	var tunnel_input_row: HBoxContainer = HBoxContainer.new()
+	tunnel_input_row.add_theme_constant_override("separation", 6)
+	tunnel_col.add_child(tunnel_input_row)
 	_tunnel_url_input = LineEdit.new()
 	_tunnel_url_input.placeholder_text = "https://testing-web-word.trycloudflare.com or wss://..."
 	_tunnel_url_input.custom_minimum_size = Vector2(0, 32)
-	tunnel_col.add_child(_tunnel_url_input)
+	_tunnel_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tunnel_input_row.add_child(_tunnel_url_input)
+	_test_tunnel_btn = Button.new()
+	_test_tunnel_btn.text = "Test"
+	_test_tunnel_btn.custom_minimum_size = Vector2(68, 32)
+	_test_tunnel_btn.pressed.connect(_on_test_tunnel)
+	tunnel_input_row.add_child(_test_tunnel_btn)
 
 	var room_col: VBoxContainer = VBoxContainer.new()
 	room_col.custom_minimum_size = Vector2(240, 0)
@@ -274,6 +285,7 @@ func _build_menu_ui() -> void:
 	# --- SECTION 3: Footer Status ---
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_font_size_override("font_size", 12)
 	_status_label.modulate = Color(0.65, 0.90, 0.72)
 	_status_label.text = "Enter a Cloudflare Tunnel URL for WebRTC P2P co-op, or play Single-Player."
@@ -324,6 +336,24 @@ func _refresh_saved_worlds() -> void:
 func _on_random_room_code() -> void:
 	var prefixes: PackedStringArray = PackedStringArray(["ODIN", "THOR", "FREYA", "VALK", "LOKI", "TYR"])
 	_room_code_input.text = "%s-%03d" % [prefixes[randi() % prefixes.size()], randi_range(100, 999)]
+
+
+func _on_test_tunnel() -> void:
+	ProceduralAudio.unlock_audio()
+	if _test_tunnel_btn != null:
+		_test_tunnel_btn.disabled = true
+	if _status_label != null:
+		_status_label.modulate = Color(0.98, 0.84, 0.45)
+		_status_label.text = "Testing signaling tunnel /health..."
+	NetworkManager.test_signaling_tunnel(_tunnel_url_input.text)
+
+
+func _on_tunnel_test_completed(ok: bool, message: String) -> void:
+	if _test_tunnel_btn != null:
+		_test_tunnel_btn.disabled = false
+	if _status_label != null:
+		_status_label.modulate = Color(0.60, 0.96, 0.68) if ok else Color(1.0, 0.45, 0.38)
+		_status_label.text = message
 
 
 func _on_start_single_player() -> void:

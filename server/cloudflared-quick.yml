@@ -1,0 +1,3 @@
+# Dedicated config for Cloudflare Quick Tunnels so any global ~/.cloudflared/config.yml
+# ingress rules do not hijack *.trycloudflare.com with HTTP 404.
+url: http://localhost:8080

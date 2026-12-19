@@ -141,6 +141,11 @@ wss.on("connection", (ws, req) => {
   let myRoom = null;
   let myId = null;
   let myName = `Conn_${connId}`;
+  ws.isAlive = true;
+
+  ws.on("pong", () => {
+    ws.isAlive = true;
+  });
 
   log("WS CONNECT", `conn=#${connId} ip=${clientIp}`);
 
@@ -375,8 +380,26 @@ wss.on("connection", (ws, req) => {
   });
 });
 
+// 30s server-side ping/pong keepalive so Cloudflare Tunnel never drops idle WebSockets
+const heartbeatInterval = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 30000);
+heartbeatInterval.unref();
+
+wss.on("close", () => {
+  clearInterval(heartbeatInterval);
+});
+
 server.listen(PORT, () => {
   const addr = server.address();
   log("SERVER START", `Valheim WebRTC Signaling Server listening on ${JSON.stringify(addr)} (dual-stack IPv4+IPv6)`);
   log("SERVER START", `Health check: http://localhost:${PORT}/health`);
+  log("SERVER START", "Quick Tunnel (bypasses ~/.cloudflared/config.yml): pnpm run tunnel");
 });
