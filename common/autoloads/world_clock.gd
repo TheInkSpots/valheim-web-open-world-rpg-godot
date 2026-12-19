@@ -23,6 +23,7 @@ var day_number: int = 1
 var time_of_day: float = 0.25 # Start at morning (0.0 = dawn, 0.7 = dusk, 1.0 = next dawn)
 var time_scale: float = 1.0
 var is_paused: bool = false
+var total_world_seconds: float = 0.0
 
 var current_weather: WeatherState = WeatherState.CLEAR
 var wind_direction: Vector2 = Vector2(0.7, 0.7).normalized()
@@ -34,13 +35,18 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.seed = 4201
+	day_number = GameConfig.start_day
+	time_of_day = GameConfig.start_time_of_day
+	time_scale = GameConfig.time_scale
+	current_weather = _weather_from_name(GameConfig.default_weather)
 
 
-func reset_clock(world_seed: int, saved_day: int = 1, saved_time: float = 0.20) -> void:
+func reset_clock(world_seed: int, saved_day: int = -1, saved_time: float = -1.0) -> void:
 	_rng.seed = world_seed ^ 0x5A17
-	day_number = maxi(1, saved_day)
-	time_of_day = clampf(saved_time, 0.0, 0.999)
-	current_weather = WeatherState.CLEAR
+	day_number = maxi(1, saved_day if saved_day > 0 else GameConfig.start_day)
+	time_of_day = clampf(saved_time if saved_time >= 0.0 else GameConfig.start_time_of_day, 0.0, 0.999)
+	time_scale = GameConfig.time_scale
+	current_weather = _weather_from_name(GameConfig.default_weather)
 	_weather_timer = 0.0
 	_wind_timer = 0.0
 	_randomize_wind()
@@ -48,10 +54,45 @@ func reset_clock(world_seed: int, saved_day: int = 1, saved_time: float = 0.20) 
 	weather_changed.emit(current_weather)
 
 
+func get_total_world_seconds() -> float:
+	return total_world_seconds
+
+
+func skip_seconds(seconds: float) -> void:
+	var sec: float = maxf(0.0, seconds)
+	total_world_seconds += sec
+	var step: float = sec / DAY_DURATION_SECONDS
+	time_of_day += step
+	while time_of_day >= 1.0:
+		time_of_day -= 1.0
+		day_number += 1
+	time_updated.emit(day_number, time_of_day, is_night())
+	NetworkManager.broadcast_clock_now()
+
+
+func set_wind_override(dir: Vector2, strength: float) -> void:
+	if dir.length_squared() > 0.001:
+		wind_direction = dir.normalized()
+	wind_strength = clampf(strength, 0.0, 1.0)
+	wind_changed.emit(wind_direction, wind_strength)
+	NetworkManager.broadcast_clock_now()
+
+
+func _weather_from_name(wname: String) -> WeatherState:
+	match wname.to_upper():
+		"RAIN": return WeatherState.RAIN
+		"THUNDERSTORM": return WeatherState.THUNDERSTORM
+		"FOG": return WeatherState.FOG
+		"SNOWSTORM": return WeatherState.SNOWSTORM
+		"ASH_RAIN": return WeatherState.ASH_RAIN
+		_: return WeatherState.CLEAR
+
+
 func _process(delta: float) -> void:
 	if is_paused:
 		return
 
+	total_world_seconds += delta * time_scale
 	var step: float = (delta * time_scale) / DAY_DURATION_SECONDS
 	time_of_day += step
 	if time_of_day >= 1.0:
@@ -79,6 +120,8 @@ func is_night() -> bool:
 
 
 func advance_to_morning() -> void:
+	var rem_day: float = (1.0 - time_of_day) + 0.05
+	total_world_seconds += rem_day * DAY_DURATION_SECONDS
 	day_number += 1
 	time_of_day = 0.05
 	time_updated.emit(day_number, time_of_day, false)
@@ -161,6 +204,7 @@ func serialize() -> Dictionary:
 	return {
 		"day_number": day_number,
 		"time_of_day": time_of_day,
+		"total_world_seconds": total_world_seconds,
 		"weather": int(current_weather),
 		"wind_x": wind_direction.x,
 		"wind_y": wind_direction.y,
@@ -171,9 +215,10 @@ func serialize() -> Dictionary:
 func deserialize(data: Dictionary) -> void:
 	day_number = int(data.get("day_number", 1))
 	time_of_day = clampf(float(data.get("time_of_day", 0.25)), 0.0, 0.999)
+	total_world_seconds = float(data.get("total_world_seconds", total_world_seconds))
 	current_weather = int(data.get("weather", WeatherState.CLEAR)) as WeatherState
 	wind_direction = Vector2(float(data.get("wind_x", 0.7)), float(data.get("wind_y", 0.7))).normalized()
-	wind_strength = clampf(float(data.get("wind_strength", 0.55)), 0.1, 1.0)
+	wind_strength = clampf(float(data.get("wind_strength", 0.55)), 0.0, 1.0)
 	time_updated.emit(day_number, time_of_day, is_night())
 	weather_changed.emit(current_weather)
 	wind_changed.emit(wind_direction, wind_strength)

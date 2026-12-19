@@ -21,6 +21,8 @@ var inventory_screen: InventoryScreen
 var world_map: WorldMapOverlay
 var build_menu: BuildMenu
 var social_panel: MultiplayerSocialPanel
+var task_tracker: TaskTracker
+var gm_console: GMConsole
 var _pause_layer: CanvasLayer
 var _remote_avatars: Dictionary = {} # peer_id (int) -> RemoteVikingAvatar
 var _active_loot: Dictionary = {} # loot_uid (String) -> LootPickup
@@ -42,6 +44,11 @@ func _ready() -> void:
 	EventBus.biome_changed.connect(_on_biome_changed)
 	EventBus.crafting_station_interacted.connect(_on_crafting_station_interacted)
 	EventBus.chest_interacted.connect(_on_chest_interacted)
+	EventBus.gm_teleport_requested.connect(func(pos: Vector3) -> void:
+		if player != null:
+			player.snap_to_ground(pos.y)
+			player.global_position = pos
+	)
 	NetworkManager.remote_player_state_received.connect(_on_remote_player_state)
 	NetworkManager.peer_list_changed.connect(_on_peer_list_changed)
 	NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
@@ -78,6 +85,21 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+		var top_kc: Key = (event as InputEventKey).physical_keycode
+		if (top_kc == KEY_QUOTELEFT or top_kc == KEY_F5) and gm_console != null and gm_console.is_allowed():
+			gm_console.toggle_console()
+			_set_ui_mode(gm_console.is_open())
+			get_viewport().set_input_as_handled()
+			return
+
+	if gm_console != null and gm_console.is_open():
+		if event.is_action_pressed(&"pause_menu"):
+			gm_console.close_console()
+			_resume_gameplay()
+			get_viewport().set_input_as_handled()
+		return
+
 	if social_panel != null and social_panel.is_open():
 		if event.is_action_pressed(&"pause_menu"):
 			social_panel.close_panel()
@@ -95,6 +117,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var raw_kc: Key = (event as InputEventKey).keycode
 		if kc == KEY_B:
 			_toggle_build_menu()
+			get_viewport().set_input_as_handled()
+		elif kc == KEY_J and task_tracker != null:
+			task_tracker.toggle_tracker()
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_O:
 			_toggle_social_panel(false)
@@ -211,6 +236,17 @@ func _setup_ui() -> void:
 	add_child(social_panel)
 	social_panel.closed.connect(_resume_gameplay)
 
+	task_tracker = TaskTracker.new()
+	task_tracker.name = "TaskTracker"
+	add_child(task_tracker)
+	task_tracker.bind_player(player)
+
+	gm_console = GMConsole.new()
+	gm_console.name = "GMConsole"
+	add_child(gm_console)
+	gm_console.bind_context(player, enemy_spawner, task_tracker)
+	gm_console.closed.connect(_resume_gameplay)
+
 	_build_pause_overlay()
 
 
@@ -258,6 +294,14 @@ func _build_pause_overlay() -> void:
 		_set_ui_mode(true)
 	)
 	vbox.add_child(social_btn)
+
+	var tasks_btn: Button = Button.new()
+	tasks_btn.text = "Toggle Guided Tasks [J]"
+	tasks_btn.pressed.connect(func() -> void:
+		if task_tracker != null:
+			task_tracker.toggle_tracker()
+	)
+	vbox.add_child(tasks_btn)
 
 	var save_btn: Button = Button.new()
 	save_btn.text = "Save World Now"
@@ -314,7 +358,7 @@ func _toggle_social_panel(focus_chat: bool) -> void:
 
 
 func _handle_escape() -> void:
-	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()):
+	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()):
 		_close_all_modals()
 		_resume_gameplay()
 	elif _pause_layer.visible:
@@ -328,6 +372,8 @@ func _close_all_modals() -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if gm_console != null:
+		gm_console.visible = false
 	if social_panel != null and social_panel.is_open():
 		social_panel.close_panel()
 	_pause_layer.visible = false
@@ -345,6 +391,8 @@ func _resume_gameplay() -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if gm_console != null:
+		gm_console.visible = false
 	if social_panel != null and social_panel.is_open():
 		social_panel.visible = true
 		social_panel.close_panel()
@@ -355,7 +403,8 @@ func _resume_gameplay() -> void:
 
 func _on_pointer_lock_changed(locked: bool) -> void:
 	var social_open: bool = social_panel != null and social_panel.is_open()
-	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open:
+	var gm_open: bool = gm_console != null and gm_console.is_open()
+	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open and not gm_open:
 		_pause_layer.visible = true
 		player.ui_blocking_input = true
 
@@ -392,11 +441,11 @@ func _on_biome_changed(_biome_id: int, _biome_name: String) -> void:
 	_on_weather_changed(WorldClock.current_weather)
 
 
-func _on_crafting_station_interacted(station_id: StringName, station_name: String) -> void:
+func _on_crafting_station_interacted(station_id: StringName, station_name: String, station_node: Node, station_level: int) -> void:
 	if inventory_screen == null:
 		return
 	_close_all_modals()
-	inventory_screen.open_for_station(station_id, station_name)
+	inventory_screen.open_for_station(station_id, station_name, station_node as BuildPiece, station_level)
 	_set_ui_mode(true)
 
 

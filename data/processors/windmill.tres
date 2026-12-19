@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ProcessorConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://common/data/processor_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+processor_id = &"windmill"
+display_name = "Windmill"
+requires_fuel = false
+fuel_item = &"coal"
+max_fuel = 0
+fuel_per_item = 0
+max_input_queue = 50
+max_output_buffer = 50
+base_cycle_seconds = 30.0
+uses_wind = true
+emits_smoke = false
+reject_hint = "Windmill accepts Barley to grind Barley Flour."
+recipe_map = {
+&"barley": &"barley_flour"
+}

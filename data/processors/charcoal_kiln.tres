@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ProcessorConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://common/data/processor_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+processor_id = &"charcoal_kiln"
+display_name = "Charcoal Kiln"
+requires_fuel = false
+fuel_item = &"coal"
+max_fuel = 0
+fuel_per_item = 0
+max_input_queue = 25
+max_output_buffer = 25
+base_cycle_seconds = 15.0
+uses_wind = false
+emits_smoke = true
+reject_hint = "Load Wood or Core Wood into the Charcoal Kiln."
+recipe_map = {
+&"wood": &"coal",
+&"core_wood": &"coal",
+&"ancient_bark": &"coal",
+&"ashwood": &"coal"
+}

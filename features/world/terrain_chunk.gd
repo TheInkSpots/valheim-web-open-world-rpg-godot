@@ -258,19 +258,23 @@ func _make_biome_harvestable(uid: String, biome: WorldSeedGenerator.Biome, rng: 
 
 		WorldSeedGenerator.Biome.MOUNTAINS:
 			if roll < 0.45:
-				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Silver Vein", &"silver", 8, 140.0, Color(0.86, 0.92, 0.98), 2, true)
+				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Silver Vein", &"silver_ore", 8, 140.0, Color(0.86, 0.92, 0.98), 2, true)
 			elif roll < 0.80:
 				node.setup(uid, chunk_key, HarvestableNode.NodeKind.TREE, "Frost Fir", &"core_wood", 10, 90.0, Color(0.55, 0.68, 0.74), 1)
 			else:
 				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ROCK, "Dragon Nest", &"dragon_egg", 1, 30.0, Color(0.76, 0.42, 0.90), 0)
 
 		WorldSeedGenerator.Biome.PLAINS:
-			if roll < 0.45:
+			if roll < 0.30:
 				node.setup(uid, chunk_key, HarvestableNode.NodeKind.BERRY_BUSH, "Cloudberry Patch", &"cloudberry", 5, 15.0, Color(0.95, 0.68, 0.18), 0)
-			elif roll < 0.75:
+			elif roll < 0.45:
+				node.setup(uid, chunk_key, HarvestableNode.NodeKind.BERRY_BUSH, "Wild Flax Patch", &"flax", 6, 15.0, Color(0.86, 0.80, 0.42), 0)
+			elif roll < 0.60:
+				node.setup(uid, chunk_key, HarvestableNode.NodeKind.BERRY_BUSH, "Wild Barley Patch", &"barley", 6, 15.0, Color(0.88, 0.72, 0.28), 0)
+			elif roll < 0.80:
 				node.setup(uid, chunk_key, HarvestableNode.NodeKind.TREE, "Birch Tree", &"wood", 12, 95.0, Color(0.76, 0.66, 0.24), 1)
 			else:
-				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Fuling Scrap Ore", &"black_metal", 6, 130.0, Color(0.28, 0.65, 0.38), 2, true)
+				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Fuling Scrap Ore", &"black_metal_scrap", 6, 130.0, Color(0.28, 0.65, 0.38), 2, true)
 
 		WorldSeedGenerator.Biome.MISTLANDS:
 			if roll < 0.45:
@@ -284,7 +288,7 @@ func _make_biome_harvestable(uid: String, biome: WorldSeedGenerator.Biome, rng: 
 			if roll < 0.45:
 				node.setup(uid, chunk_key, HarvestableNode.NodeKind.TREE, "Ashwood Tree", &"ashwood", 10, 140.0, Color(0.32, 0.26, 0.26), 2)
 			else:
-				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Flametal Spire", &"flametal", 8, 180.0, Color(0.94, 0.36, 0.14), 2, true)
+				node.setup(uid, chunk_key, HarvestableNode.NodeKind.ORE, "Flametal Spire", &"flametal_ore", 8, 180.0, Color(0.94, 0.36, 0.14), 2, true)
 
 		WorldSeedGenerator.Biome.DEEP_NORTH:
 			if roll < 0.55:

@@ -37,6 +37,12 @@ enum PieceCategory {
 @export var is_chest: bool = false
 @export var is_ship: bool = false
 @export var ship_type: StringName = &""
+@export var requires_roof: bool = false
+@export var requires_fire_below: bool = false
+@export var is_station_upgrade: bool = false
+@export var upgrades_station: StringName = &""
+@export var is_processor: bool = false
+@export var processor_config_path: String = ""
 @export var color: Color = Color(0.55, 0.38, 0.22)
 @export var texture_key: StringName = &"wood"
 

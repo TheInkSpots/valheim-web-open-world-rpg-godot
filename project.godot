@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 EventBus="*res://common/autoloads/event_bus.gd"
+GameConfig="*res://common/autoloads/game_config.gd"
 WorldClock="*res://common/autoloads/world_clock.gd"
 ItemDatabase="*res://common/autoloads/item_database.gd"
 SaveManager="*res://common/autoloads/save_manager.gd"

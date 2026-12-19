@@ -16,5 +16,7 @@ signal build_mode_changed(active: bool, piece_id: StringName, support_ratio: flo
 signal sailing_state_changed(active: bool, ship_name: String, throttle: int, wind_angle_deg: float, speed_knots: float)
 signal forsaken_power_updated(power_id: StringName, active_remaining: float, cooldown_remaining: float)
 signal pvp_toggled(enabled: bool)
-signal crafting_station_interacted(station_id: StringName, station_name: String)
+signal crafting_station_interacted(station_id: StringName, station_name: String, station_node: Node, station_level: int)
 signal chest_interacted(chest_piece: Node)
+signal task_event_triggered(event_kind: StringName, target_id: StringName, amount: int)
+signal gm_teleport_requested(target_pos: Vector3)

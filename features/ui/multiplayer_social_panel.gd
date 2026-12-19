@@ -170,11 +170,11 @@ func _build_ui() -> void:
 	_debug_vbox.add_theme_constant_override("separation", 2)
 	_debug_scroll.add_child(_debug_vbox)
 
-	# --- Persistent Lower-Right Corner Chatbox (always visible!) ---
+	# --- Persistent Lower-Right Corner Chatbox (compact 4-line feed!) ---
 	_corner_chat_panel = PanelContainer.new()
 	_corner_chat_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_corner_chat_panel.offset_left = -396
-	_corner_chat_panel.offset_top = -244
+	_corner_chat_panel.offset_left = -336
+	_corner_chat_panel.offset_top = -126
 	_corner_chat_panel.offset_right = -16
 	_corner_chat_panel.offset_bottom = -16
 	_corner_chat_panel.add_theme_stylebox_override("panel", _passive_style)
@@ -318,8 +318,10 @@ func _refresh_chat_history() -> void:
 		return
 	for ch: Node in _chat_vbox.get_children():
 		ch.queue_free()
-	for entry: Dictionary in NetworkManager.chat_history:
-		_add_chat_line(entry)
+	var total: int = NetworkManager.chat_history.size()
+	var start_idx: int = maxi(0, total - 4) if not _chat_typing_active else 0
+	for i: int in range(start_idx, total):
+		_add_chat_line(NetworkManager.chat_history[i])
 	_scroll_chat_to_bottom()
 
 
@@ -422,7 +424,8 @@ func _on_status_changed(_status: String, _connected: bool) -> void:
 func _on_chat_received(entry: Dictionary) -> void:
 	if _chat_vbox != null:
 		_add_chat_line(entry)
-		while _chat_vbox.get_child_count() > NetworkManager.MAX_CHAT_HISTORY:
+		var max_lines: int = NetworkManager.MAX_CHAT_HISTORY if _chat_typing_active else 4
+		while _chat_vbox.get_child_count() > max_lines:
 			_chat_vbox.get_child(0).queue_free()
 		_scroll_chat_to_bottom()
 

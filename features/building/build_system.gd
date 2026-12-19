@@ -66,6 +66,13 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 				if is_instance_valid(existing) and existing.uid == uid:
 					existing.apply_chest_items(items_arr)
 					break
+		&"update_processor":
+			var uid: String = String(payload.get("uid", ""))
+			var st: Dictionary = payload.get("state", {})
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid and existing is ProcessingStation:
+					(existing as ProcessingStation).apply_processor_state(st)
+					break
 		&"remove_building":
 			var uid: String = String(payload.get("uid", ""))
 			SaveManager.remove_building_by_uid(uid)
@@ -220,13 +227,14 @@ func try_place_piece(player: PlayerController) -> bool:
 	var piece: BuildPiece = spawn_piece(uid, data, _preview_pos, rot_y)
 	SaveManager.record_building_placed(piece.serialize())
 	NetworkManager.broadcast_world_delta(&"place_building", piece.serialize())
+	EventBus.task_event_triggered.emit(&"piece_placed", data.id, 1)
 	ProceduralAudio.play_sfx(&"build_place", -6.0)
 	recalculate_structural_integrity()
 	return true
 
 
 func spawn_piece(uid: String, data: BuildPieceData, world_pos: Vector3, rot_y: float) -> BuildPiece:
-	var piece: BuildPiece = BuildPiece.new()
+	var piece: BuildPiece = ProcessingStation.new() if data.is_processor else BuildPiece.new()
 	piece.setup(uid, data)
 	add_child(piece)
 	piece.global_position = world_pos
@@ -331,7 +339,7 @@ func _snap_to_piece(existing: BuildPiece, raw_pos: Vector3, data: BuildPieceData
 
 
 func _check_station_requirement(data: BuildPieceData, pos: Vector3) -> bool:
-	if data.required_station == &"":
+	if GameConfig.nocost or data.required_station == &"":
 		return true
 	for st: Node in get_tree().get_nodes_in_group(&"crafting_stations"):
 		if st is Node3D and st.get(&"provides_station") == data.required_station:
@@ -341,6 +349,8 @@ func _check_station_requirement(data: BuildPieceData, pos: Vector3) -> bool:
 
 
 func _has_materials(inv: InventoryComponent, data: BuildPieceData) -> bool:
+	if GameConfig.nocost:
+		return true
 	for mat_id: StringName in data.cost.keys():
 		if not inv.has_item(mat_id, int(data.cost[mat_id])):
 			return false
@@ -348,6 +358,8 @@ func _has_materials(inv: InventoryComponent, data: BuildPieceData) -> bool:
 
 
 func _consume_materials(inv: InventoryComponent, data: BuildPieceData) -> void:
+	if GameConfig.nocost:
+		return
 	for mat_id: StringName in data.cost.keys():
 		inv.remove_item(mat_id, int(data.cost[mat_id]))
 
@@ -389,4 +401,6 @@ func _restore_saved_buildings() -> void:
 			var sp: BuildPiece = spawn_piece(String(entry.get("uid", "")), d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(entry.get("rot_y", 0.0)))
 			if entry.has("chest_items"):
 				sp.apply_chest_items(entry["chest_items"])
+			if entry.has("processor_state") and sp is ProcessingStation:
+				(sp as ProcessingStation).apply_processor_state(entry["processor_state"])
 	recalculate_structural_integrity()

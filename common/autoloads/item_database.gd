@@ -12,9 +12,58 @@ var boss_order: Array[StringName] = []
 
 func _ready() -> void:
 	_populate_items()
+	_assign_item_metadata()
 	_populate_recipes()
 	_populate_build_pieces()
 	_populate_bosses()
+
+
+func _assign_item_metadata() -> void:
+	var emoji_map: Dictionary = {
+		&"wood": "🪵", &"stone": "🪨", &"flint": "🔺", &"leather_scraps": "🟫", &"deer_hide": "🦌",
+		&"resin": "💧", &"deer_trophy": "🏆", &"core_wood": "🌲", &"copper_ore": "🥉", &"tin_ore": "⬜",
+		&"copper": "🟧", &"tin": "🔩", &"bronze": "🟡", &"ancient_seed": "🌱", &"iron_scrap": "⛓️",
+		&"iron": "🧱", &"ancient_bark": "🌿", &"withered_bone": "🦴", &"silver_ore": "🪨", &"silver": "⚪",
+		&"wolf_pelt": "🐺", &"dragon_egg": "🥚", &"black_metal_scrap": "🟩", &"black_metal": "💎",
+		&"fuling_totem": "🗿", &"chitin": "🐚", &"black_marble": "⬛", &"yggdrasil_wood": "🌳",
+		&"refined_eitr": "🔮", &"sealbreaker": "🗝️", &"flametal_ore": "🌋", &"flametal": "🔥",
+		&"ashwood": "🪵", &"faders_bell": "🔔", &"frost_alloy": "❄️", &"jotunn_heart": "💙",
+		&"coal": "🔥", &"surtling_core": "☄️", &"flax": "🌾", &"linen_thread": "🧵",
+		&"barley": "🌾", &"barley_flour": "🥖", &"wood_arrow": "🏹", &"bone_bolt": "➹",
+		&"raw_meat": "🥩", &"raspberry": "🍓", &"honey": "🍯", &"cooked_boar_meat": "🍖",
+		&"cooked_deer_meat": "🥩", &"queens_jam": "🫙", &"sausages": "🌭", &"lox_meat_pie": "🥧",
+		&"cloudberry": "🫐", &"seeker_aspic": "🍮", &"stuffed_mushroom": "🍄", &"poison_resist_mead": "🧪",
+		&"hammer": "🔨", &"stone_axe": "🪓", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
+		&"antler_pickaxe": "⛏️", &"bronze_sword": "⚔️", &"bronze_axe": "🪓", &"bronze_atgeir": "🔱",
+		&"iron_mace": "🔨", &"silver_sword": "⚔️", &"blackmetal_sword": "⚔️", &"crude_bow": "🏹",
+		&"finewood_bow": "🏹", &"arbalest": "🏹", &"staff_of_embers": "🔥", &"staff_of_frost": "❄️",
+		&"staff_of_protection": "🛡️", &"wood_shield": "🛡️", &"bronze_buckler": "🛡️",
+		&"iron_buckler": "🛡️", &"silver_shield": "🛡️", &"rag_tunic": "👕", &"leather_tunic": "🧥",
+		&"leather_helm": "🪖", &"bronze_cuirass": "🦺", &"wolf_fur_cape": "🧣",
+		&"hard_antler": "🦌", &"swamp_key": "🗝️", &"wishbone": "🦴", &"dragon_tear": "💧",
+		&"torn_spirit": "👻", &"queen_drop": "👑", &"ashlands_relic": "🏺", &"crown_of_valheim": "👑",
+		&"wisplight": "✨",
+	}
+	for id_var: Variant in items.keys():
+		var id: StringName = id_var as StringName
+		var it: ItemData = items[id]
+		if emoji_map.has(id):
+			it.emoji_icon = String(emoji_map[id])
+		elif it.category == ItemData.Category.TROPHY:
+			it.emoji_icon = "🏆"
+		if id == &"wood_arrow" or id == &"bone_bolt":
+			it.is_ammo = true
+		if id == &"wishbone" or id == &"wisplight":
+			it.is_accessory = true
+		if it.is_equippable() and not it.is_ammo and not it.is_accessory:
+			it.max_durability = 100.0 + float(it.tier - 1) * 35.0
+			if it.tier >= 6:
+				it.repair_station = &"black_forge"
+			elif it.tier >= 2 and id != &"antler_pickaxe" and id != &"finewood_bow" and id != &"wolf_fur_cape":
+				it.repair_station = &"forge"
+			else:
+				it.repair_station = &"workbench"
+			it.repair_level = 1
 
 
 func get_item(item_id: StringName) -> ItemData:
@@ -202,6 +251,18 @@ func _populate_items() -> void:
 	_mat(&"bone_bolt", "Bone Bolt", "High-velocity crossbow bolts.", Color(0.88, 0.85, 0.75), 0.1, 4)
 	_mat(&"raw_meat", "Raw Meat", "Fresh hunted meat. Cook over a Campfire or Cauldron.", Color(0.82, 0.24, 0.22), 1.0, 1)
 	_key(&"wisplight", "Wisplight", "Dispels Mistlands fog around you.", Color(0.70, 0.92, 1.0), 5)
+	_mat(&"coal", "Coal", "Fuel for Smelters and Blast Furnaces.", Color(0.22, 0.22, 0.24), 1.0, 2)
+	_mat(&"surtling_core", "Surtling Core", "Fiery core used to build Kilns and Smelters.", Color(0.98, 0.36, 0.12), 1.0, 2)
+	_mat(&"copper", "Copper Bar", "Refined copper ingot from a Smelter.", Color(0.88, 0.52, 0.26), 10.0, 2, true)
+	_mat(&"tin", "Tin Bar", "Refined tin ingot from a Smelter.", Color(0.82, 0.84, 0.88), 8.0, 2, true)
+	_mat(&"silver_ore", "Silver Ore", "Unrefined silver vein ore (smelt in Smelter).", Color(0.74, 0.80, 0.88), 12.0, 4, true)
+	_mat(&"black_metal_scrap", "Black Metal Scrap", "Fuling scrap (refine in Blast Furnace).", Color(0.32, 0.56, 0.38), 12.0, 5, true)
+	_mat(&"flametal_ore", "Flametal Ore", "Volcanic ore (refine in Blast Furnace).", Color(0.86, 0.30, 0.14), 12.0, 7, true)
+	_mat(&"flax", "Flax", "Plains fiber (spin into Linen Thread).", Color(0.86, 0.80, 0.42), 0.2, 5)
+	_mat(&"linen_thread", "Linen Thread", "Woven thread spun on a Spinning Wheel.", Color(0.92, 0.90, 0.78), 0.2, 5)
+	_mat(&"barley", "Barley", "Plains grain (grind in Windmill).", Color(0.88, 0.74, 0.30), 0.2, 5)
+	_mat(&"barley_flour", "Barley Flour", "Milled flour for late-game feasts.", Color(0.96, 0.92, 0.76), 0.2, 5)
+	_food(&"poison_resist_mead", "Poison Resist Mead", "Grants 5m resistance to Swamp poison.", 10.0, 10.0, 0.0, 1.0, 300.0, Color(0.42, 0.92, 0.46), 3)
 
 	# --- 3-SLOT FOODS (Health, Stamina, Eitr Archetypes) ---
 	_food(&"raspberry", "Raspberries", "Sweet Meadows berries (+Stamina).", 7.0, 20.0, 0.0, 1.0, 600.0, Color(0.88, 0.18, 0.28), 1)
@@ -268,12 +329,13 @@ func _populate_items() -> void:
 	_trophy(&"trophy_frost_sovereign", "Frost Sovereign Trophy", &"frost_sovereign", Color(0.52, 0.88, 1.0), 8)
 
 
-func _add_recipe(id: StringName, res_id: StringName, amt: int, station: StringName, ing: Dictionary, unlock: StringName) -> void:
+func _add_recipe(id: StringName, res_id: StringName, amt: int, station: StringName, ing: Dictionary, unlock: StringName, req_lv: int = 1) -> void:
 	var r: RecipeData = RecipeData.new()
 	r.id = id
 	r.result_item_id = res_id
 	r.result_amount = amt
 	r.required_station = station
+	r.required_level = req_lv
 	r.ingredients = ing
 	r.unlock_material = unlock
 	recipes.append(r)
@@ -294,26 +356,26 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_cooked_boar", &"cooked_boar_meat", 2, &"", {&"leather_scraps": 1, &"wood": 1}, &"leather_scraps")
 	_add_recipe(&"rec_cooked_deer", &"cooked_deer_meat", 2, &"", {&"deer_hide": 1, &"wood": 1}, &"deer_hide")
 	_add_recipe(&"rec_queens_jam", &"queens_jam", 4, &"workbench", {&"raspberry": 6, &"honey": 2}, &"raspberry")
-	_add_recipe(&"rec_bronze", &"bronze", 2, &"forge", {&"copper_ore": 2, &"tin_ore": 1}, &"copper_ore")
+	_add_recipe(&"rec_bronze", &"bronze", 1, &"forge", {&"copper": 2, &"tin": 1}, &"copper")
 	_add_recipe(&"rec_bronze_sword", &"bronze_sword", 1, &"forge", {&"wood": 2, &"bronze": 6, &"leather_scraps": 2}, &"bronze")
 	_add_recipe(&"rec_bronze_axe", &"bronze_axe", 1, &"forge", {&"wood": 4, &"bronze": 6, &"leather_scraps": 2}, &"bronze")
 	_add_recipe(&"rec_bronze_buckler", &"bronze_buckler", 1, &"forge", {&"wood": 4, &"bronze": 8}, &"bronze")
-	_add_recipe(&"rec_bronze_atgeir", &"bronze_atgeir", 1, &"forge", {&"core_wood": 8, &"bronze": 8}, &"bronze")
-	_add_recipe(&"rec_iron", &"iron", 2, &"forge", {&"iron_scrap": 2, &"wood": 2}, &"iron_scrap")
-	_add_recipe(&"rec_iron_mace", &"iron_mace", 1, &"forge", {&"wood": 4, &"iron": 12, &"leather_scraps": 3}, &"iron")
+	_add_recipe(&"rec_bronze_atgeir", &"bronze_atgeir", 1, &"forge", {&"core_wood": 8, &"bronze": 8}, &"bronze", 2)
+	_add_recipe(&"rec_iron_mace", &"iron_mace", 1, &"forge", {&"wood": 4, &"iron": 12, &"leather_scraps": 3}, &"iron", 2)
 	_add_recipe(&"rec_iron_buckler", &"iron_buckler", 1, &"forge", {&"iron": 10, &"wood": 4}, &"iron")
-	_add_recipe(&"rec_wolf_cape", &"wolf_fur_cape", 1, &"workbench", {&"wolf_pelt": 6, &"silver": 2}, &"wolf_pelt")
-	_add_recipe(&"rec_silver_sword", &"silver_sword", 1, &"forge", {&"wood": 2, &"silver": 16, &"iron": 4}, &"silver")
-	_add_recipe(&"rec_blackmetal_sword", &"blackmetal_sword", 1, &"forge", {&"wood": 2, &"black_metal": 16}, &"black_metal")
+	_add_recipe(&"rec_wolf_cape", &"wolf_fur_cape", 1, &"workbench", {&"wolf_pelt": 6, &"silver": 2}, &"wolf_pelt", 2)
+	_add_recipe(&"rec_silver_sword", &"silver_sword", 1, &"forge", {&"wood": 2, &"silver": 16, &"iron": 4}, &"silver", 2)
+	_add_recipe(&"rec_blackmetal_sword", &"blackmetal_sword", 1, &"forge", {&"wood": 2, &"black_metal": 16}, &"black_metal", 2)
 	_add_recipe(&"rec_arbalest", &"arbalest", 1, &"black_forge", {&"yggdrasil_wood": 10, &"iron": 8}, &"yggdrasil_wood")
-	_add_recipe(&"rec_staff_embers", &"staff_of_embers", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
+	_add_recipe(&"rec_staff_embers", &"staff_of_embers", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr", 2)
 	_add_recipe(&"rec_staff_frost", &"staff_of_frost", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
 	_add_recipe(&"rec_staff_protection", &"staff_of_protection", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
-	_add_recipe(&"rec_seeker_aspic", &"seeker_aspic", 2, &"workbench", {&"refined_eitr": 2, &"honey": 2}, &"refined_eitr")
+	_add_recipe(&"rec_seeker_aspic", &"seeker_aspic", 2, &"cauldron", {&"refined_eitr": 2, &"honey": 2}, &"refined_eitr")
 	_add_recipe(&"rec_cook_boar_raw", &"cooked_boar_meat", 2, &"", {&"raw_meat": 2}, &"raw_meat")
 	_add_recipe(&"rec_sausages", &"sausages", 4, &"cauldron", {&"raw_meat": 2, &"withered_bone": 1}, &"withered_bone")
-	_add_recipe(&"rec_lox_pie", &"lox_meat_pie", 2, &"cauldron", {&"raw_meat": 4, &"cloudberry": 4}, &"cloudberry")
+	_add_recipe(&"rec_lox_pie", &"lox_meat_pie", 2, &"cauldron", {&"raw_meat": 4, &"barley_flour": 2}, &"barley_flour")
 	_add_recipe(&"rec_stuffed_mushroom", &"stuffed_mushroom", 2, &"cauldron", {&"refined_eitr": 2, &"raspberry": 4}, &"refined_eitr")
+	_add_recipe(&"rec_poison_mead", &"poison_resist_mead", 2, &"cauldron", {&"honey": 2, &"coal": 2, &"raspberry": 4}, &"withered_bone")
 	_add_recipe(&"rec_wisplight", &"wisplight", 1, &"artisan_table", {&"torn_spirit": 1, &"silver": 1}, &"torn_spirit")
 
 
@@ -333,6 +395,7 @@ func _populate_build_pieces() -> void:
 	p.size = Vector3(2.0, 1.1, 1.1)
 	p.cost = {&"wood": 10}
 	p.provides_station = &"workbench"
+	p.requires_roof = true
 	p.color = Color(0.58, 0.39, 0.22)
 	_add_piece(p)
 
@@ -478,9 +541,10 @@ func _populate_build_pieces() -> void:
 	p.category = BuildPieceData.PieceCategory.CRAFTING
 	p.material_tier = BuildPieceData.MaterialTier.STONE
 	p.size = Vector3(1.6, 1.2, 1.2)
-	p.cost = {&"stone": 4, &"wood": 6, &"copper_ore": 4}
+	p.cost = {&"stone": 4, &"wood": 6, &"copper": 4}
 	p.required_station = &"workbench"
 	p.provides_station = &"forge"
+	p.requires_roof = true
 	p.color = Color(0.45, 0.40, 0.38)
 	_add_piece(p)
 
@@ -505,6 +569,7 @@ func _populate_build_pieces() -> void:
 	p.cost = {&"black_marble": 8, &"yggdrasil_wood": 8}
 	p.required_station = &"workbench"
 	p.provides_station = &"black_forge"
+	p.requires_roof = true
 	p.color = Color(0.28, 0.22, 0.34)
 	_add_piece(p)
 
@@ -526,9 +591,10 @@ func _populate_build_pieces() -> void:
 	p.category = BuildPieceData.PieceCategory.CRAFTING
 	p.material_tier = BuildPieceData.MaterialTier.STONE
 	p.size = Vector3(1.1, 0.9, 1.1)
-	p.cost = {&"wood": 6, &"stone": 6, &"tin_ore": 4}
+	p.cost = {&"wood": 6, &"stone": 6, &"tin": 4}
 	p.required_station = &"workbench"
 	p.provides_station = &"cauldron"
+	p.requires_fire_below = true
 	p.color = Color(0.28, 0.28, 0.32)
 	_add_piece(p)
 
@@ -541,8 +607,52 @@ func _populate_build_pieces() -> void:
 	p.cost = {&"wood": 10, &"dragon_tear": 2}
 	p.required_station = &"workbench"
 	p.provides_station = &"artisan_table"
+	p.requires_roof = true
 	p.color = Color(0.46, 0.62, 0.72)
 	_add_piece(p)
+
+	# --- STATION UPGRADES (+1 Lv within 5m, unique by piece_id) ---
+	for upg_def: Dictionary in [
+		{"id": &"chopping_block", "name": "Chopping Block", "target": &"workbench", "req": &"workbench", "cost": {&"wood": 10, &"flint": 6}, "col": Color(0.62, 0.44, 0.24)},
+		{"id": &"tanning_rack", "name": "Tanning Rack", "target": &"workbench", "req": &"workbench", "cost": {&"wood": 10, &"deer_hide": 4}, "col": Color(0.72, 0.54, 0.34)},
+		{"id": &"forge_cooler", "name": "Forge Cooler", "target": &"forge", "req": &"forge", "cost": {&"wood": 10, &"copper": 4}, "col": Color(0.32, 0.48, 0.62)},
+		{"id": &"smiths_anvil", "name": "Smith's Anvil", "target": &"forge", "req": &"forge", "cost": {&"iron": 10, &"wood": 4}, "col": Color(0.38, 0.40, 0.46)},
+		{"id": &"black_forge_cooler", "name": "Black Forge Cooler", "target": &"black_forge", "req": &"black_forge", "cost": {&"iron": 6, &"black_marble": 6}, "col": Color(0.36, 0.26, 0.48)},
+		{"id": &"spice_rack", "name": "Spice Rack", "target": &"cauldron", "req": &"cauldron", "cost": {&"wood": 6, &"honey": 4}, "col": Color(0.78, 0.56, 0.28)},
+	]:
+		p = BuildPieceData.new()
+		p.id = upg_def["id"]
+		p.display_name = upg_def["name"]
+		p.category = BuildPieceData.PieceCategory.CRAFTING
+		p.material_tier = BuildPieceData.MaterialTier.WOOD
+		p.size = Vector3(1.0, 0.9, 0.8)
+		p.cost = upg_def["cost"]
+		p.required_station = upg_def["req"]
+		p.is_station_upgrade = true
+		p.upgrades_station = upg_def["target"]
+		p.color = upg_def["col"]
+		_add_piece(p)
+
+	# --- DEDICATED PROCESSING QUEUES ---
+	for proc_def: Dictionary in [
+		{"id": &"charcoal_kiln", "name": "Charcoal Kiln", "req": &"workbench", "cost": {&"stone": 12, &"surtling_core": 2}, "sz": Vector3(1.8, 2.2, 1.8), "col": Color(0.42, 0.40, 0.38), "cfg": "res://data/processors/charcoal_kiln.tres"},
+		{"id": &"smelter", "name": "Smelter", "req": &"workbench", "cost": {&"stone": 14, &"surtling_core": 2}, "sz": Vector3(2.0, 2.1, 2.0), "col": Color(0.48, 0.36, 0.32), "cfg": "res://data/processors/smelter.tres"},
+		{"id": &"blast_furnace", "name": "Blast Furnace", "req": &"artisan_table", "cost": {&"stone": 16, &"iron": 8, &"surtling_core": 2}, "sz": Vector3(2.2, 2.6, 2.2), "col": Color(0.30, 0.32, 0.36), "cfg": "res://data/processors/blast_furnace.tres"},
+		{"id": &"spinning_wheel", "name": "Spinning Wheel", "req": &"artisan_table", "cost": {&"wood": 12, &"iron": 4}, "sz": Vector3(1.4, 1.4, 1.0), "col": Color(0.68, 0.50, 0.28), "cfg": "res://data/processors/spinning_wheel.tres"},
+		{"id": &"windmill", "name": "Windmill", "req": &"artisan_table", "cost": {&"stone": 16, &"wood": 20, &"iron": 8}, "sz": Vector3(2.4, 4.2, 2.4), "col": Color(0.76, 0.68, 0.54), "cfg": "res://data/processors/windmill.tres"},
+	]:
+		p = BuildPieceData.new()
+		p.id = proc_def["id"]
+		p.display_name = proc_def["name"]
+		p.category = BuildPieceData.PieceCategory.CRAFTING
+		p.material_tier = BuildPieceData.MaterialTier.STONE
+		p.size = proc_def["sz"]
+		p.cost = proc_def["cost"]
+		p.required_station = proc_def["req"]
+		p.is_processor = true
+		p.processor_config_path = String(proc_def["cfg"])
+		p.color = proc_def["col"]
+		_add_piece(p)
 
 	p = BuildPieceData.new()
 	p.id = &"portal"

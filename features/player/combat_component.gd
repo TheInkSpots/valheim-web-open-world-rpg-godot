@@ -71,6 +71,9 @@ func begin_primary_action(aim_origin: Vector3, aim_dir: Vector3) -> void:
 	var weapon: ItemData = inventory.get_equipped_weapon_data()
 	if weapon != null and weapon.is_hammer:
 		return # Hammer left-click is handled by BuildSystem
+	if weapon != null and not inventory.is_equipped_weapon_usable():
+		EventBus.notification_posted.emit("%s broken! Repair it for free at a Crafting Station." % weapon.display_name, Color(0.95, 0.42, 0.25))
+		return
 
 	if weapon != null and weapon.category == ItemData.Category.BOW:
 		if not inventory.has_item(&"wood_arrow", 1):
@@ -249,7 +252,8 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 	# 3rd hit of primary combo deals 2x damage; secondary deals 2.2x cleave/thrust
 	var combo_mult: float = 2.2 if is_secondary else (2.0 if _combo_step == 3 else 1.0)
 	var skill_mult: float = skills.get_damage_multiplier(skill_id)
-	var final_dmg: float = base_dmg * combo_mult * skill_mult * stats.get_damage_bonus_multiplier()
+	var q_mult: float = inventory.get_equipped_weapon_quality_mult()
+	var final_dmg: float = base_dmg * combo_mult * skill_mult * q_mult * stats.get_damage_bonus_multiplier() * GameConfig.player_damage_multiplier
 
 	var is_chop: bool = weapon != null and weapon.is_chop_tool
 	var is_pick: bool = weapon != null and weapon.is_pickaxe_tool
@@ -325,8 +329,10 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 
 	if hit_any_enemy:
 		skills.gain_xp(skill_id, 1.5, stats.is_rested())
+		inventory.damage_equipped_weapon(1.5)
 		ProceduralAudio.play_sfx(&"hit_flesh", -6.0)
 	elif hit_any_resource:
+		inventory.damage_equipped_weapon(2.0)
 		if is_chop:
 			skills.gain_xp(&"wood_cutting", 1.4, stats.is_rested())
 		elif is_pick:
@@ -343,6 +349,7 @@ func process_incoming_attack(data: DamageData, attacker: Node) -> float:
 		return 0.0
 
 	if is_blocking:
+		inventory.damage_equipped_shield(1.5)
 		var shield: ItemData = inventory.get_equipped_shield_data()
 		var weapon: ItemData = inventory.get_equipped_weapon_data()
 		var base_block: float = shield.block_armor if shield != null else (weapon.damage * 0.45 if weapon != null else 8.0)

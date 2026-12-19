@@ -1,34 +1,110 @@
 class_name InventoryScreen
 extends CanvasLayer
-## Tab Inventory, Crafting & Discovery, 18-Skill Progression panel, PvP Crossed-Swords Toggle,
-## and World Save / `.vweb` Export screen.
+## Valheim-inspired 3-column Inventory, Character Equipment (with live rotating 3D Viking preview),
+## Crafting / Upgrades / Free Repair, 18-Skill Progression, Chest / Infinite Supply Drawer,
+## PvP Toggle, Save World, Drag-and-Drop world-drop backdrop, and Floating Tooltip.
 
 signal closed()
 
+class DropBackdrop extends ColorRect:
+	var owner_screen: InventoryScreen = null
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return data is Dictionary and StringName((data as Dictionary).get("source_container", &"")) == &"bag"
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		if owner_screen != null and data is Dictionary:
+			owner_screen.call(&"_handle_backdrop_drop", int((data as Dictionary).get("source_index", -1)))
+
+
 var _player: PlayerController
+var _backdrop: DropBackdrop
 var _panel: PanelContainer
-var _inv_grid: GridContainer
-var _craft_list: VBoxContainer
-var _skills_list: VBoxContainer
-var _weight_label: Label
-var _equip_label: Label
 var _pvp_button: Button
 var _save_status_label: Label
-var _station_bar: HBoxContainer
-var _station_label: Label
-var _drop_mode_btn: Button
-var _chest_col: VBoxContainer
-var _chest_list: VBoxContainer
+
+# Left: Character Equipment & Live 3D Preview
+var _preview_viewport: SubViewport
+var _preview_pivot: Node3D
+var _preview_helm: MeshInstance3D
+var _preview_cape: MeshInstance3D
+var _preview_chest: MeshInstance3D
+var _preview_weapon: MeshInstance3D
+var _preview_shield: MeshInstance3D
+var _equip_slots: Dictionary = {} # StringName -> ItemSlot
+var _stats_footer: Label
+
+# Center: 8x4 Bag Grid + Weight + Filters + Chest / Infinite Supply
+var _weight_bar: ProgressBar
+var _weight_lbl: Label
+var _filter_mode: StringName = &"all"
+var _filter_btns: Dictionary = {}
+var _stack_chest_btn: Button
+var _bag_slot_nodes: Array[ItemSlot] = []
+var _chest_panel: PanelContainer
+var _chest_title_lbl: Label
+var _chest_grid: GridContainer
+
+# Right: Station Crafting, Upgrades, Skills & Free Repair
+var _station_lbl: Label
+var _right_tab: StringName = &"craft" # &"craft", &"upgrade", &"skills"
+var _tab_btns: Dictionary = {}
+var _list_vbox: VBoxContainer
+var _detail_panel: PanelContainer
+var _detail_lbl: Label
+var _repair_btn: Button
+var _action_btn: Button
+var _selected_recipe: RecipeData = null
+var _selected_upgrade_idx: int = -1
+
+# Floating Tooltip
+var _tooltip: PanelContainer
+var _tooltip_lbl: Label
+var _tooltip_dur_bar: ProgressBar
+
+# Active context (keep _station_filter field name for test compatibility)
 var _station_filter: StringName = &""
 var _station_title: String = ""
+var _active_station_node: BuildPiece = null
+var _active_station_level: int = 1
 var _active_chest: BuildPiece = null
-var _drop_mode: bool = false
+var _supply_title: String = ""
+var _infinite_supply_items: Array[StringName] = []
+
+const REPAIR_STATIONS: Array[StringName] = [&"workbench", &"forge", &"stonecutter", &"black_forge"]
+const LEFT_EQUIP_TYPES: Array[StringName] = [&"HEAD", &"CHEST", &"LEGS", &"CAPE"]
+const RIGHT_EQUIP_TYPES: Array[StringName] = [&"MAIN_HAND", &"OFF_HAND", &"ACCESSORY", &"AMMO"]
 
 
 func _ready() -> void:
 	layer = 12
 	visible = false
 	_build_ui()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if _preview_pivot != null:
+		_preview_pivot.rotate_y(delta * 0.65)
+	if _tooltip != null and _tooltip.visible:
+		var vp_size: Vector2 = get_viewport().get_visible_rect().size
+		var mp: Vector2 = get_viewport().get_mouse_position() + Vector2(16.0, 14.0)
+		var ts: Vector2 = _tooltip.size
+		mp.x = clampf(mp.x, 8.0, maxf(8.0, vp_size.x - ts.x - 8.0))
+		mp.y = clampf(mp.y, 8.0, maxf(8.0, vp_size.y - ts.y - 8.0))
+		_tooltip.position = mp
+
+
+func _physics_process(_delta: float) -> void:
+	if not visible or _active_station_node == null or _player == null:
+		return
+	if not is_instance_valid(_active_station_node):
+		clear_station_context()
+		return
+	var max_dist: float = _active_station_node.interaction_range + 0.8
+	if _player.global_position.distance_to(_active_station_node.global_position) > max_dist:
+		clear_station_context()
 
 
 func bind_player(player: PlayerController) -> void:
@@ -39,100 +115,114 @@ func bind_player(player: PlayerController) -> void:
 
 
 func open_screen() -> void:
-	_station_filter = &""
-	_station_title = ""
+	clear_station_context(false)
 	_active_chest = null
-	_drop_mode = false
+	_infinite_supply_items.clear()
+	_right_tab = &"craft"
 	visible = true
 	refresh()
 
 
-func open_for_station(station_id: StringName, station_name: String) -> void:
+func open_with_station(station: BuildPiece, level: int) -> void:
+	if station == null or station.piece_data == null:
+		open_screen()
+		return
+	open_for_station(station.provides_station, station.piece_data.display_name, station, level)
+
+
+func open_for_station(station_id: StringName, station_name: String, station_node: BuildPiece = null, station_level: int = 1) -> void:
 	_station_filter = station_id
 	_station_title = station_name
+	_active_station_node = station_node
+	_active_station_level = maxi(1, station_level)
 	_active_chest = null
-	_drop_mode = false
+	_infinite_supply_items.clear()
+	_selected_recipe = null
+	_selected_upgrade_idx = -1
+	_right_tab = &"craft"
 	visible = true
 	refresh()
 
 
 func open_chest(chest_piece: BuildPiece) -> void:
-	_station_filter = &""
-	_station_title = ""
+	clear_station_context(false)
 	_active_chest = chest_piece
-	_drop_mode = false
+	_infinite_supply_items.clear()
 	visible = true
 	refresh()
 
 
-func close_screen() -> void:
+func open_infinite_supply_chest(title: String, item_ids: Array[StringName]) -> void:
+	clear_station_context(false)
+	_active_chest = null
+	_supply_title = title
+	_infinite_supply_items = item_ids.duplicate()
+	visible = true
+	refresh()
+
+
+func clear_station_context(do_refresh: bool = true) -> void:
 	_station_filter = &""
 	_station_title = ""
+	_active_station_node = null
+	_active_station_level = 1
+	_selected_recipe = null
+	_selected_upgrade_idx = -1
+	if do_refresh and visible:
+		refresh()
+
+
+func close_screen() -> void:
+	clear_station_context(false)
 	_active_chest = null
-	_drop_mode = false
+	_infinite_supply_items.clear()
+	if _tooltip != null:
+		_tooltip.visible = false
 	visible = false
 	closed.emit()
 
 
 func refresh() -> void:
-	if not visible or _player == null:
+	if not visible or _player == null or _panel == null:
 		return
-	_refresh_inventory_grid()
-	_refresh_crafting_list()
-	_refresh_skills_list()
-	var inv: InventoryComponent = _player.inventory_component
-	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
-	_weight_label.text = "Weight: %.1f / %.0f  |  Armor: %.0f  |  Comfort: %d" % [
-		inv.get_total_weight(),
-		max_w,
-		inv.get_total_armor(),
-		_player.survival_stats.comfort_level,
-	]
-	_equip_label.text = "Weapon: %s | Shield: %s | Armor: %s" % [
-		String(inv.equipped_weapon) if inv.equipped_weapon != &"" else "Unarmed",
-		String(inv.equipped_shield) if inv.equipped_shield != &"" else "None",
-		String(inv.equipped_chest) if inv.equipped_chest != &"" else "None",
-	]
-	_pvp_button.text = "⚔ PvP: ON (Consensual)" if _player.survival_stats.pvp_enabled else "⚔ PvP: OFF (Safe)"
-	_pvp_button.modulate = Color(1.0, 0.45, 0.38) if _player.survival_stats.pvp_enabled else Color(0.75, 0.92, 0.78)
-	if _station_bar != null:
-		_station_bar.visible = _station_filter != &""
-		if _station_filter != &"":
-			_station_label.text = "%s — Crafting & Repair" % _station_title.to_upper()
-	if _drop_mode_btn != null:
-		_drop_mode_btn.text = "Mode: DROP" if _drop_mode else ("Mode: DEPOSIT" if _active_chest != null else "Mode: USE")
-	if _chest_col != null:
-		_chest_col.visible = _active_chest != null and is_instance_valid(_active_chest)
-		if _chest_col.visible:
-			_refresh_chest_list()
+	_refresh_equip_panel()
+	_refresh_bag_panel()
+	_refresh_chest_panel()
+	_refresh_right_panel()
+	_refresh_repair_button()
+	_pvp_button.text = "⚔ PvP: ON" if _player.survival_stats.pvp_enabled else "⚔ PvP: OFF"
+	_pvp_button.modulate = Color(1.0, 0.45, 0.38) if _player.survival_stats.pvp_enabled else Color(0.75, 0.94, 0.78)
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.05, 0.08, 0.72)
-	add_child(backdrop)
+	_backdrop = DropBackdrop.new()
+	_backdrop.owner_screen = self
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.color = Color(0.03, 0.04, 0.07, 0.72)
+	add_child(_backdrop)
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.offset_left = -500
-	_panel.offset_top = -290
-	_panel.offset_right = 500
-	_panel.offset_bottom = 290
-	backdrop.add_child(_panel)
+	_panel.offset_left = -580
+	_panel.offset_top = -310
+	_panel.offset_right = 580
+	_panel.offset_bottom = 310
+	_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.10, 0.13, 0.96), Color(0.68, 0.54, 0.30, 0.90), 8, 12, 2))
+	_backdrop.add_child(_panel)
 
-	var main_vbox: VBoxContainer = VBoxContainer.new()
-	main_vbox.add_theme_constant_override("separation", 10)
-	_panel.add_child(main_vbox)
+	var main_vb: VBoxContainer = VBoxContainer.new()
+	main_vb.add_theme_constant_override("separation", 8)
+	_panel.add_child(main_vb)
 
-	# Header Row
+	# --- Header Row ---
 	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
-	main_vbox.add_child(header)
+	header.add_theme_constant_override("separation", 10)
+	main_vb.add_child(header)
 
 	var title: Label = Label.new()
-	title.text = "VIKING INVENTORY, CRAFTING & SKILLS"
-	title.add_theme_font_size_override("font_size", 18)
+	title.text = "VIKING INVENTORY, EQUIPMENT & CRAFTING"
+	title.add_theme_font_size_override("font_size", 16)
+	title.modulate = Color(0.98, 0.84, 0.46)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
@@ -151,201 +241,797 @@ func _build_ui() -> void:
 	close_btn.pressed.connect(close_screen)
 	header.add_child(close_btn)
 
-	_weight_label = Label.new()
-	_weight_label.add_theme_font_size_override("font_size", 13)
-	main_vbox.add_child(_weight_label)
-
-	_equip_label = Label.new()
-	_equip_label.add_theme_font_size_override("font_size", 12)
-	_equip_label.modulate = Color(0.85, 0.88, 0.94)
-	main_vbox.add_child(_equip_label)
-
-	_station_bar = HBoxContainer.new()
-	_station_bar.visible = false
-	_station_bar.add_theme_constant_override("separation", 10)
-	main_vbox.add_child(_station_bar)
-	_station_label = Label.new()
-	_station_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_station_label.modulate = Color(0.98, 0.84, 0.44)
-	_station_bar.add_child(_station_label)
-	var repair_btn: Button = Button.new()
-	repair_btn.text = "Repair Gear (Free)"
-	repair_btn.pressed.connect(_on_repair_pressed)
-	_station_bar.add_child(repair_btn)
-	var all_rec_btn: Button = Button.new()
-	all_rec_btn.text = "Show All Recipes"
-	all_rec_btn.pressed.connect(func() -> void:
-		_station_filter = &""
-		refresh()
-	)
-	_station_bar.add_child(all_rec_btn)
-
-	# 3-Column Body
+	# --- 3-Column Body ---
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 14)
-	main_vbox.add_child(cols)
+	cols.add_theme_constant_override("separation", 12)
+	main_vb.add_child(cols)
 
-	# Column 1: Inventory Grid (32 slots)
-	var inv_col: VBoxContainer = VBoxContainer.new()
-	inv_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(inv_col)
-	var inv_hdr_row: HBoxContainer = HBoxContainer.new()
-	inv_col.add_child(inv_hdr_row)
-	var inv_hdr: Label = Label.new()
-	inv_hdr.text = "Bag"
-	inv_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inv_hdr_row.add_child(inv_hdr)
-	_drop_mode_btn = Button.new()
-	_drop_mode_btn.text = "Mode: USE"
-	_drop_mode_btn.pressed.connect(func() -> void:
-		_drop_mode = not _drop_mode
-		refresh()
-	)
-	inv_hdr_row.add_child(_drop_mode_btn)
-	_inv_grid = GridContainer.new()
-	_inv_grid.columns = 4
-	_inv_grid.add_theme_constant_override("h_separation", 6)
-	_inv_grid.add_theme_constant_override("v_separation", 6)
-	inv_col.add_child(_inv_grid)
+	cols.add_child(_build_character_equip_column())
+	cols.add_child(_build_bag_column())
+	cols.add_child(_build_crafting_column())
 
-	# Optional Storage Chest Column
-	_chest_col = VBoxContainer.new()
-	_chest_col.custom_minimum_size = Vector2(210, 0)
-	_chest_col.visible = false
-	cols.add_child(_chest_col)
-	var chest_hdr: Label = Label.new()
-	chest_hdr.text = "Chest (Click to Take)"
-	_chest_col.add_child(chest_hdr)
-	var chest_scroll: ScrollContainer = ScrollContainer.new()
-	chest_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_chest_col.add_child(chest_scroll)
-	_chest_list = VBoxContainer.new()
-	_chest_list.add_theme_constant_override("separation", 4)
-	chest_scroll.add_child(_chest_list)
-
-	# Column 2: Crafting & Discovery
-	var craft_col: VBoxContainer = VBoxContainer.new()
-	craft_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(craft_col)
-	var craft_hdr: Label = Label.new()
-	craft_hdr.text = "Crafting (Discovered Recipes)"
-	craft_col.add_child(craft_hdr)
-	var craft_scroll: ScrollContainer = ScrollContainer.new()
-	craft_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	craft_col.add_child(craft_scroll)
-	_craft_list = VBoxContainer.new()
-	_craft_list.add_theme_constant_override("separation", 4)
-	craft_scroll.add_child(_craft_list)
-
-	# Column 3: 18 Skills
-	var skill_col: VBoxContainer = VBoxContainer.new()
-	skill_col.custom_minimum_size = Vector2(220, 0)
-	cols.add_child(skill_col)
-	var skill_hdr: Label = Label.new()
-	skill_hdr.text = "Skills (0 - 100)"
-	skill_col.add_child(skill_hdr)
-	var skill_scroll: ScrollContainer = ScrollContainer.new()
-	skill_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	skill_col.add_child(skill_scroll)
-	_skills_list = VBoxContainer.new()
-	_skills_list.add_theme_constant_override("separation", 3)
-	skill_scroll.add_child(_skills_list)
-
+	# --- Footer ---
 	_save_status_label = Label.new()
-	_save_status_label.add_theme_font_size_override("font_size", 12)
-	_save_status_label.modulate = Color(0.68, 0.92, 0.68)
-	main_vbox.add_child(_save_status_label)
+	_save_status_label.add_theme_font_size_override("font_size", 11)
+	_save_status_label.modulate = Color(0.70, 0.90, 0.70)
+	_save_status_label.text = "Drag items to rearrange/equip/drop · RMB Use/Equip · Shift+Click Split/Move · Ctrl+Click Drop"
+	main_vb.add_child(_save_status_label)
+
+	_build_tooltip()
 
 
-func _refresh_inventory_grid() -> void:
-	for ch: Node in _inv_grid.get_children():
-		ch.queue_free()
-	var inv: InventoryComponent = _player.inventory_component
-	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+func _build_character_equip_column() -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.custom_minimum_size = Vector2(248, 0)
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	pc.add_child(vb)
+
+	var hdr: Label = Label.new()
+	hdr.text = "CHARACTER & GEAR"
+	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_size_override("font_size", 12)
+	hdr.modulate = Color(0.92, 0.84, 0.62)
+	vb.add_child(hdr)
+
+	var mid_hb: HBoxContainer = HBoxContainer.new()
+	mid_hb.add_theme_constant_override("separation", 4)
+	mid_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(mid_hb)
+
+	var left_eq: VBoxContainer = VBoxContainer.new()
+	left_eq.add_theme_constant_override("separation", 5)
+	mid_hb.add_child(left_eq)
+	for st: StringName in LEFT_EQUIP_TYPES:
+		var slot: ItemSlot = _create_slot(&"equip", 0, st, 0)
+		_equip_slots[st] = slot
+		left_eq.add_child(slot)
+
+	var vp_box: PanelContainer = PanelContainer.new()
+	vp_box.custom_minimum_size = Vector2(116, 236)
+	vp_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vp_box.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.07, 0.10, 0.95), Color(0.42, 0.36, 0.26, 0.75), 5, 2, 1))
+	mid_hb.add_child(vp_box)
+
+	var svc: SubViewportContainer = SubViewportContainer.new()
+	svc.stretch = true
+	svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vp_box.add_child(svc)
+
+	_preview_viewport = SubViewport.new()
+	_preview_viewport.size = Vector2i(112, 224)
+	_preview_viewport.own_world_3d = true
+	_preview_viewport.transparent_bg = true
+	_preview_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	svc.add_child(_preview_viewport)
+	_populate_preview_viking()
+
+	var right_eq: VBoxContainer = VBoxContainer.new()
+	right_eq.add_theme_constant_override("separation", 5)
+	mid_hb.add_child(right_eq)
+	for st: StringName in RIGHT_EQUIP_TYPES:
+		var slot: ItemSlot = _create_slot(&"equip", 0, st, 0)
+		_equip_slots[st] = slot
+		right_eq.add_child(slot)
+
+	_stats_footer = Label.new()
+	_stats_footer.add_theme_font_size_override("font_size", 11)
+	_stats_footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stats_footer.modulate = Color(0.84, 0.90, 0.94)
+	vb.add_child(_stats_footer)
+
+	return pc
+
+
+func _populate_preview_viking() -> void:
+	var cam: Camera3D = Camera3D.new()
+	cam.fov = 38.0
+	_preview_viewport.add_child(cam)
+	cam.look_at_from_position(Vector3(0.0, 1.05, 3.2), Vector3(0.0, 0.95, 0.0), Vector3.UP)
+
+	var light: DirectionalLight3D = DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-30.0, 28.0, 0.0)
+	light.shadow_enabled = false
+	light.light_energy = 1.6
+	_preview_viewport.add_child(light)
+
+	_preview_pivot = Node3D.new()
+	_preview_viewport.add_child(_preview_pivot)
+
+	var legs: MeshInstance3D = MeshInstance3D.new()
+	var lm: BoxMesh = BoxMesh.new()
+	lm.size = Vector3(0.46, 0.72, 0.28)
+	legs.mesh = lm
+	legs.position = Vector3(0.0, 0.36, 0.0)
+	legs.material_override = _flat_mat(Color(0.28, 0.22, 0.16))
+	_preview_pivot.add_child(legs)
+
+	_preview_chest = MeshInstance3D.new()
+	var cm: BoxMesh = BoxMesh.new()
+	cm.size = Vector3(0.60, 0.66, 0.34)
+	_preview_chest.mesh = cm
+	_preview_chest.position = Vector3(0.0, 1.02, 0.0)
+	_preview_chest.material_override = _flat_mat(Color(0.48, 0.34, 0.22))
+	_preview_pivot.add_child(_preview_chest)
+
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var hm: SphereMesh = SphereMesh.new()
+	hm.radius = 0.22
+	hm.height = 0.44
+	head.mesh = hm
+	head.position = Vector3(0.0, 1.56, 0.0)
+	head.material_override = _flat_mat(Color(0.88, 0.72, 0.56))
+	_preview_pivot.add_child(head)
+
+	_preview_helm = MeshInstance3D.new()
+	var helm_m: SphereMesh = SphereMesh.new()
+	helm_m.radius = 0.245
+	helm_m.height = 0.28
+	_preview_helm.mesh = helm_m
+	_preview_helm.position = Vector3(0.0, 1.66, 0.0)
+	_preview_helm.material_override = _flat_mat(Color(0.62, 0.66, 0.72))
+	_preview_helm.visible = false
+	_preview_pivot.add_child(_preview_helm)
+
+	_preview_cape = MeshInstance3D.new()
+	var cape_m: BoxMesh = BoxMesh.new()
+	cape_m.size = Vector3(0.56, 0.85, 0.08)
+	_preview_cape.mesh = cape_m
+	_preview_cape.position = Vector3(0.0, 0.90, -0.22)
+	_preview_cape.material_override = _flat_mat(Color(0.45, 0.18, 0.16))
+	_preview_cape.visible = false
+	_preview_pivot.add_child(_preview_cape)
+
+	_preview_weapon = MeshInstance3D.new()
+	var wm: BoxMesh = BoxMesh.new()
+	wm.size = Vector3(0.10, 0.95, 0.10)
+	_preview_weapon.mesh = wm
+	_preview_weapon.position = Vector3(0.44, 1.08, 0.20)
+	_preview_weapon.rotation_degrees = Vector3(22.0, 0.0, -14.0)
+	_preview_weapon.material_override = _flat_mat(Color(0.72, 0.76, 0.80))
+	_preview_weapon.visible = false
+	_preview_pivot.add_child(_preview_weapon)
+
+	_preview_shield = MeshInstance3D.new()
+	var sm: CylinderMesh = CylinderMesh.new()
+	sm.top_radius = 0.30
+	sm.bottom_radius = 0.30
+	sm.height = 0.06
+	_preview_shield.mesh = sm
+	_preview_shield.position = Vector3(-0.42, 0.98, 0.22)
+	_preview_shield.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_preview_shield.material_override = _flat_mat(Color(0.58, 0.38, 0.20))
+	_preview_shield.visible = false
+	_preview_pivot.add_child(_preview_shield)
+
+
+func _build_bag_column() -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.custom_minimum_size = Vector2(476, 0)
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	pc.add_child(vb)
+
+	# Weight bar row
+	var wt_hb: HBoxContainer = HBoxContainer.new()
+	wt_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(wt_hb)
+
+	_weight_lbl = Label.new()
+	_weight_lbl.add_theme_font_size_override("font_size", 11)
+	_weight_lbl.text = "Weight: 0 / 300"
+	wt_hb.add_child(_weight_lbl)
+
+	_weight_bar = ProgressBar.new()
+	_weight_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weight_bar.custom_minimum_size = Vector2(0, 14)
+	_weight_bar.show_percentage = false
+	_weight_bar.max_value = 300.0
+	wt_hb.add_child(_weight_bar)
+
+	# Controls row: Filter pills + Sort + Stack->Chest
+	var ctrl_hb: HBoxContainer = HBoxContainer.new()
+	ctrl_hb.add_theme_constant_override("separation", 4)
+	vb.add_child(ctrl_hb)
+
+	for pair: Array in [[&"all", "All"], [&"gear", "Gear"], [&"food", "Food"], [&"mats", "Mats"]]:
+		var key: StringName = pair[0] as StringName
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(88, 44)
+		btn.text = String(pair[1])
 		btn.add_theme_font_size_override("font_size", 11)
-		var slot: Variant = inv.slots[i]
-		if slot != null:
-			var it: ItemData = ItemDatabase.get_item(slot["id"])
-			var dname: String = it.display_name if it != null else String(slot["id"])
-			btn.text = "%s\nx%d" % [dname.left(11), int(slot["amount"])]
-			btn.tooltip_text = "%s\n%s" % [dname, it.description if it != null else ""]
-			btn.pressed.connect(_on_slot_clicked.bind(i))
+		btn.pressed.connect(func() -> void:
+			_filter_mode = key
+			refresh()
+		)
+		_filter_btns[key] = btn
+		ctrl_hb.add_child(btn)
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ctrl_hb.add_child(spacer)
+
+	var sort_btn: Button = Button.new()
+	sort_btn.text = "Sort"
+	sort_btn.add_theme_font_size_override("font_size", 11)
+	sort_btn.pressed.connect(func() -> void:
+		if _player != null:
+			_player.inventory_component.sort_bag()
+	)
+	ctrl_hb.add_child(sort_btn)
+
+	_stack_chest_btn = Button.new()
+	_stack_chest_btn.text = "Stack→Chest"
+	_stack_chest_btn.add_theme_font_size_override("font_size", 11)
+	_stack_chest_btn.visible = false
+	_stack_chest_btn.pressed.connect(_on_stack_all_to_chest)
+	ctrl_hb.add_child(_stack_chest_btn)
+
+	var bag_hdr: Label = Label.new()
+	bag_hdr.text = "Row 1 = Hotbar (1–8)  |  Bag (8×4)"
+	bag_hdr.add_theme_font_size_override("font_size", 10)
+	bag_hdr.modulate = Color(0.76, 0.80, 0.86)
+	vb.add_child(bag_hdr)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	vb.add_child(grid)
+
+	_bag_slot_nodes.clear()
+	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+		var slot: ItemSlot = _create_slot(&"bag", i, &"", i + 1 if i < InventoryComponent.HOTBAR_SIZE else 0)
+		_bag_slot_nodes.append(slot)
+		grid.add_child(slot)
+
+	# Optional Open Chest / Infinite Supply Panel
+	_chest_panel = PanelContainer.new()
+	_chest_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_chest_panel.visible = false
+	_chest_panel.add_theme_stylebox_override("panel", _make_style(Color(0.08, 0.09, 0.12, 0.92), Color(0.70, 0.56, 0.30, 0.80), 5, 6, 1))
+	vb.add_child(_chest_panel)
+
+	var cvb: VBoxContainer = VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 4)
+	_chest_panel.add_child(cvb)
+
+	_chest_title_lbl = Label.new()
+	_chest_title_lbl.add_theme_font_size_override("font_size", 11)
+	_chest_title_lbl.modulate = Color(0.98, 0.84, 0.46)
+	cvb.add_child(_chest_title_lbl)
+
+	var cscroll: ScrollContainer = ScrollContainer.new()
+	cscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cvb.add_child(cscroll)
+
+	_chest_grid = GridContainer.new()
+	_chest_grid.columns = 4
+	_chest_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chest_grid.add_theme_constant_override("h_separation", 4)
+	_chest_grid.add_theme_constant_override("v_separation", 4)
+	cscroll.add_child(_chest_grid)
+
+	return pc
+
+
+func _build_crafting_column() -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.11, 0.90), Color(0.45, 0.39, 0.28, 0.75), 6, 8, 1))
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	pc.add_child(vb)
+
+	_station_lbl = Label.new()
+	_station_lbl.text = "HAND CRAFTING"
+	_station_lbl.add_theme_font_size_override("font_size", 13)
+	_station_lbl.modulate = Color(0.98, 0.84, 0.46)
+	vb.add_child(_station_lbl)
+
+	var tabs_hb: HBoxContainer = HBoxContainer.new()
+	tabs_hb.add_theme_constant_override("separation", 4)
+	vb.add_child(tabs_hb)
+	for pair: Array in [[&"craft", "Craft"], [&"upgrade", "Upgrade"], [&"skills", "Skills"]]:
+		var key: StringName = pair[0] as StringName
+		var btn: Button = Button.new()
+		btn.text = String(pair[1])
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.pressed.connect(func() -> void:
+			_right_tab = key
+			refresh()
+		)
+		_tab_btns[key] = btn
+		tabs_hb.add_child(btn)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+
+	_list_vbox = VBoxContainer.new()
+	_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_vbox.add_theme_constant_override("separation", 3)
+	scroll.add_child(_list_vbox)
+
+	_detail_panel = PanelContainer.new()
+	_detail_panel.custom_minimum_size = Vector2(0, 74)
+	_detail_panel.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.06, 0.09, 0.90), Color(0.36, 0.32, 0.25, 0.70), 5, 6, 1))
+	vb.add_child(_detail_panel)
+
+	_detail_lbl = Label.new()
+	_detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_lbl.add_theme_font_size_override("font_size", 11)
+	_detail_lbl.text = "Select a recipe or gear item above."
+	_detail_panel.add_child(_detail_lbl)
+
+	var act_hb: HBoxContainer = HBoxContainer.new()
+	act_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(act_hb)
+
+	_repair_btn = Button.new()
+	_repair_btn.text = "🔨 Repair (0)"
+	_repair_btn.custom_minimum_size = Vector2(124, 34)
+	_repair_btn.visible = false
+	_repair_btn.pressed.connect(_on_repair_pressed)
+	act_hb.add_child(_repair_btn)
+
+	_action_btn = Button.new()
+	_action_btn.text = "Craft"
+	_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_action_btn.custom_minimum_size = Vector2(0, 34)
+	_action_btn.pressed.connect(_on_primary_action_pressed)
+	act_hb.add_child(_action_btn)
+
+	return pc
+
+
+func _build_tooltip() -> void:
+	_tooltip = PanelContainer.new()
+	_tooltip.visible = false
+	_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip.z_index = 40
+	_tooltip.custom_minimum_size = Vector2(210, 0)
+	_tooltip.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.07, 0.10, 0.97), Color(0.84, 0.68, 0.34, 0.95), 6, 8, 2))
+	add_child(_tooltip)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip.add_child(vb)
+
+	_tooltip_lbl = Label.new()
+	_tooltip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tooltip_lbl.add_theme_font_size_override("font_size", 11)
+	_tooltip_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_tooltip_lbl)
+
+	_tooltip_dur_bar = ProgressBar.new()
+	_tooltip_dur_bar.custom_minimum_size = Vector2(0, 5)
+	_tooltip_dur_bar.show_percentage = false
+	_tooltip_dur_bar.max_value = 1.0
+	_tooltip_dur_bar.visible = false
+	_tooltip_dur_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_tooltip_dur_bar)
+
+
+func _create_slot(cid: StringName, idx: int, eq_type: StringName, hk: int) -> ItemSlot:
+	var slot: ItemSlot = ItemSlot.new()
+	slot.container_id = cid
+	slot.slot_index = idx
+	slot.accepted_equip_slot = eq_type
+	slot.hotbar_key = hk
+	slot.slot_dropped.connect(_on_slot_dropped)
+	slot.slot_action.connect(_on_slot_action)
+	slot.slot_hovered.connect(_on_slot_hovered)
+	slot.slot_unhovered.connect(_on_slot_unhovered)
+	return slot
+
+
+func _refresh_equip_panel() -> void:
+	var inv: InventoryComponent = _player.inventory_component
+	for st_var: Variant in _equip_slots.keys():
+		var st: StringName = st_var as StringName
+		var slot_node: ItemSlot = _equip_slots[st]
+		var iid: StringName = inv.get_equipped_slot_item_id(st)
+		if iid != &"":
+			var bidx: int = inv.find_slot_index_for_item(iid)
+			var sd: Dictionary = inv.slots[bidx] if (bidx >= 0 and inv.slots[bidx] is Dictionary) else {"id": iid, "amount": 1, "quality": 1}
+			slot_node.set_slot_content(ItemDatabase.get_item(iid), sd)
 		else:
-			btn.text = "-"
-			btn.disabled = true
-		_inv_grid.add_child(btn)
+			slot_node.set_slot_content(null, {}, "·")
+
+	# Update 3D preview visibility & tint
+	_preview_helm.visible = inv.equipped_helm != &""
+	_preview_cape.visible = inv.equipped_cape != &""
+	_preview_weapon.visible = inv.equipped_weapon != &""
+	_preview_shield.visible = inv.equipped_shield != &""
+	var chest_it: ItemData = ItemDatabase.get_item(inv.equipped_chest)
+	_preview_chest.material_override = _flat_mat(chest_it.icon_color if chest_it != null else Color(0.48, 0.34, 0.22))
+	var cape_it: ItemData = ItemDatabase.get_item(inv.equipped_cape)
+	if cape_it != null:
+		_preview_cape.material_override = _flat_mat(cape_it.icon_color)
+
+	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
+	var res_list: PackedStringArray = PackedStringArray()
+	if inv.has_frost_resist_gear():
+		res_list.append("Frost")
+	if _player.survival_stats.active_effects.has(&"poison_resist"):
+		res_list.append("Poison")
+	var move_pct: int = 80 if inv.is_encumbered(_player.survival_stats.get_extra_carry_weight()) else 100
+	_stats_footer.text = "Armor: %.0f  |  Move: %d%%\nWeight: %.0f / %.0f\nComfort: %d  |  Res: %s" % [
+		inv.get_total_armor(),
+		move_pct,
+		inv.get_total_weight(),
+		max_w,
+		_player.survival_stats.comfort_level,
+		", ".join(res_list) if not res_list.is_empty() else "None",
+	]
 
 
-func _refresh_crafting_list() -> void:
-	for ch: Node in _craft_list.get_children():
+func _refresh_bag_panel() -> void:
+	var inv: InventoryComponent = _player.inventory_component
+	var cur_w: float = inv.get_total_weight()
+	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
+	_weight_lbl.text = "Weight: %.0f / %.0f" % [cur_w, max_w]
+	_weight_bar.max_value = max_w
+	_weight_bar.value = minf(cur_w, max_w)
+	_weight_bar.modulate = Color(0.95, 0.32, 0.26) if cur_w > max_w else (Color(0.96, 0.80, 0.28) if cur_w > max_w * 0.8 else Color(0.45, 0.88, 0.52))
+
+	for k_var: Variant in _filter_btns.keys():
+		var k: StringName = k_var as StringName
+		(_filter_btns[k] as Button).modulate = Color(1.0, 0.88, 0.45) if k == _filter_mode else Color.WHITE
+
+	_stack_chest_btn.visible = _active_chest != null and is_instance_valid(_active_chest)
+
+	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+		var snode: ItemSlot = _bag_slot_nodes[i]
+		var slot: Variant = inv.slots[i]
+		if slot is Dictionary:
+			var sd: Dictionary = slot as Dictionary
+			var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+			snode.set_slot_content(it, sd)
+			snode.modulate = Color.WHITE if _matches_filter(it) else Color(1.0, 1.0, 1.0, 0.24)
+		else:
+			snode.set_slot_content(null, {})
+			snode.modulate = Color.WHITE
+
+
+func _matches_filter(it: ItemData) -> bool:
+	if it == null or _filter_mode == &"all":
+		return true
+	match _filter_mode:
+		&"gear":
+			return it.is_equippable()
+		&"food":
+			return it.category == ItemData.Category.FOOD or it.category == ItemData.Category.CONSUMABLE
+		&"mats":
+			return it.category == ItemData.Category.MATERIAL or it.category == ItemData.Category.TROPHY or it.category == ItemData.Category.BOSS_KEY
+	return true
+
+
+func _refresh_chest_panel() -> void:
+	for ch: Node in _chest_grid.get_children():
 		ch.queue_free()
+
+	if not _infinite_supply_items.is_empty():
+		_chest_panel.visible = true
+		_chest_title_lbl.text = "%s (Click to take stack)" % _supply_title
+		for iid: StringName in _infinite_supply_items:
+			var it: ItemData = ItemDatabase.get_item(iid)
+			if it == null:
+				continue
+			var btn: Button = Button.new()
+			btn.add_theme_font_size_override("font_size", 10)
+			var give_amt: int = 1 if it.is_equippable() else mini(it.max_stack, 25)
+			btn.text = "%s %s x%d" % [it.emoji_icon, it.display_name.left(9), give_amt]
+			btn.pressed.connect(func() -> void:
+				if _player != null:
+					_player.give_item(iid, give_amt)
+					ProceduralAudio.play_sfx(&"pickup", -10.0)
+			)
+			_chest_grid.add_child(btn)
+		return
+
+	if _active_chest != null and is_instance_valid(_active_chest):
+		_chest_panel.visible = true
+		_chest_title_lbl.text = "Storage Chest (%d/%d — Click to take, Shift+Click bag to store)" % [_active_chest.chest_items.size(), BuildPiece.MAX_CHEST_SLOTS]
+		for i: int in range(_active_chest.chest_items.size()):
+			var entry: Dictionary = _active_chest.chest_items[i]
+			var iid: StringName = StringName(entry["id"])
+			var it: ItemData = ItemDatabase.get_item(iid)
+			var btn: Button = Button.new()
+			btn.add_theme_font_size_override("font_size", 10)
+			btn.text = "%s %s x%d" % [it.emoji_icon if it != null else "📦", (it.display_name if it != null else String(iid)).left(9), int(entry["amount"])]
+			btn.pressed.connect(_on_chest_withdraw.bind(i))
+			_chest_grid.add_child(btn)
+		return
+
+	_chest_panel.visible = false
+
+
+func _refresh_right_panel() -> void:
+	if _station_filter != &"":
+		_station_lbl.text = "%s  Lv. %d" % [_station_title.to_upper(), _active_station_level]
+	else:
+		_station_lbl.text = "HAND CRAFTING"
+
+	for k_var: Variant in _tab_btns.keys():
+		var k: StringName = k_var as StringName
+		(_tab_btns[k] as Button).modulate = Color(1.0, 0.88, 0.45) if k == _right_tab else Color.WHITE
+
+	for ch: Node in _list_vbox.get_children():
+		ch.queue_free()
+
+	if _right_tab == &"craft":
+		_build_craft_tab()
+	elif _right_tab == &"upgrade":
+		_build_upgrade_tab()
+	else:
+		_build_skills_tab()
+
+
+func _build_craft_tab() -> void:
 	var inv: InventoryComponent = _player.inventory_component
 	var stations: Array[StringName] = _player.get_nearby_crafting_stations()
 	if _station_filter != &"" and not stations.has(_station_filter):
 		stations.append(_station_filter)
 
+	var matching: Array[RecipeData] = []
 	for rec: RecipeData in ItemDatabase.recipes:
-		if _station_filter != &"":
-			if rec.required_station != _station_filter:
-				continue
-		elif not inv.discovered_recipes.has(rec.id) and rec.required_station != &"":
+		if rec.required_station != _station_filter:
 			continue
+		if _station_filter == &"" and not inv.discovered_recipes.has(rec.id):
+			# Always keep starter hand recipes visible so new players are never stuck
+			if not (rec.result_item_id in [&"hammer", &"stone_axe", &"club", &"torch"]):
+				continue
+		matching.append(rec)
+
+	matching.sort_custom(func(a: RecipeData, b: RecipeData) -> bool:
+		var ca: bool = inv.can_craft(a, stations, _active_station_level)
+		var cb: bool = inv.can_craft(b, stations, _active_station_level)
+		if ca != cb:
+			return ca
+		return a.required_level < b.required_level
+	)
+
+	if _selected_recipe == null and not matching.is_empty():
+		_selected_recipe = matching[0]
+
+	for rec: RecipeData in matching:
 		var res: ItemData = ItemDatabase.get_item(rec.result_item_id)
 		if res == null:
 			continue
-		var row: HBoxContainer = HBoxContainer.new()
-		var cost_parts: PackedStringArray = PackedStringArray()
-		for k: StringName in rec.ingredients.keys():
-			cost_parts.append("%s:%d" % [String(k), int(rec.ingredients[k])])
-		var st_txt: String = " [%s]" % String(rec.required_station) if rec.required_station != &"" else ""
-		var lbl: Label = Label.new()
-		lbl.text = "%s x%d (%s)%s" % [res.display_name, rec.result_amount, ", ".join(cost_parts), st_txt]
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 12)
-		row.add_child(lbl)
-
+		var can_do: bool = inv.can_craft(rec, stations, _active_station_level)
+		var level_locked: bool = rec.required_station != &"" and _active_station_level < rec.required_level and not GameConfig.nocost
 		var btn: Button = Button.new()
-		btn.text = "Craft"
-		btn.disabled = not inv.can_craft(rec, stations)
-		btn.pressed.connect(_on_craft_pressed.bind(rec))
-		row.add_child(btn)
-		_craft_list.add_child(row)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		var badge: String = "  [Lv.%d Req]" % rec.required_level if level_locked else ""
+		btn.text = "%s %s x%d%s" % [res.emoji_icon, res.display_name, rec.result_amount, badge]
+		if level_locked:
+			btn.modulate = Color(0.96, 0.72, 0.34, 0.72)
+		elif not can_do:
+			btn.modulate = Color(0.75, 0.78, 0.84, 0.75)
+		else:
+			btn.modulate = Color(0.84, 1.0, 0.84)
+		if _selected_recipe == rec:
+			btn.text = "▶ " + btn.text
+		btn.pressed.connect(func() -> void:
+			_selected_recipe = rec
+			refresh()
+		)
+		_list_vbox.add_child(btn)
+
+	_detail_panel.visible = true
+	_action_btn.visible = true
+	_action_btn.text = "Craft"
+	if _selected_recipe == null:
+		_detail_lbl.text = "No recipes available at this station."
+		_action_btn.disabled = true
+		return
+	var r_it: ItemData = ItemDatabase.get_item(_selected_recipe.result_item_id)
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("%s %s x%d  (Station Lv.%d)" % [r_it.emoji_icon if r_it != null else "📦", r_it.display_name if r_it != null else String(_selected_recipe.result_item_id), _selected_recipe.result_amount, _selected_recipe.required_level])
+	for mk: StringName in _selected_recipe.ingredients.keys():
+		var need: int = int(_selected_recipe.ingredients[mk])
+		var have: int = inv.get_item_count(mk)
+		var mi: ItemData = ItemDatabase.get_item(mk)
+		var mark: String = "✓" if (have >= need or GameConfig.nocost) else "✗"
+		lines.append(" %s %s: %d / %d" % [mark, mi.display_name if mi != null else String(mk), have, need])
+	_detail_lbl.text = "\n".join(lines)
+	_action_btn.disabled = not inv.can_craft(_selected_recipe, stations, _active_station_level)
 
 
-func _refresh_skills_list() -> void:
-	for ch: Node in _skills_list.get_children():
-		ch.queue_free()
+func _build_upgrade_tab() -> void:
+	var inv: InventoryComponent = _player.inventory_component
+	var upgradeables: Array[int] = []
+	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+		if inv.slots[i] == null:
+			continue
+		var sd: Dictionary = inv.slots[i] as Dictionary
+		var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+		if it != null and it.max_durability > 0.0 and (_station_filter == &"" or it.repair_station == _station_filter):
+			upgradeables.append(i)
+
+	if _selected_upgrade_idx < 0 and not upgradeables.is_empty():
+		_selected_upgrade_idx = upgradeables[0]
+
+	for idx: int in upgradeables:
+		var sd: Dictionary = inv.slots[idx] as Dictionary
+		var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+		var q: int = int(sd.get("quality", 1))
+		var btn: Button = Button.new()
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.text = "%s %s  ★%d → ★%d" % [it.emoji_icon, it.display_name, q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
+		if _selected_upgrade_idx == idx:
+			btn.text = "▶ " + btn.text
+		btn.pressed.connect(func() -> void:
+			_selected_upgrade_idx = idx
+			refresh()
+		)
+		_list_vbox.add_child(btn)
+
+	_detail_panel.visible = true
+	_action_btn.visible = true
+	_action_btn.text = "Upgrade"
+	if _selected_upgrade_idx < 0 or _selected_upgrade_idx >= InventoryComponent.TOTAL_SLOTS or inv.slots[_selected_upgrade_idx] == null:
+		_detail_lbl.text = "No upgradeable gear here."
+		_action_btn.disabled = true
+		return
+	var sel: Dictionary = inv.slots[_selected_upgrade_idx] as Dictionary
+	var sit: ItemData = ItemDatabase.get_item(StringName(sel["id"]))
+	var cur_q: int = int(sel.get("quality", 1))
+	var req_lv: int = cur_q + 1
+	var mat_id: StringName = &"wood" if sit.tier <= 1 else (&"bronze" if sit.tier == 2 else (&"iron" if sit.tier == 3 else &"silver"))
+	var mat_cost: int = cur_q * 4
+	var have: int = inv.get_item_count(mat_id)
+	_detail_lbl.text = "%s %s (★%d → ★%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability" % [
+		sit.emoji_icon, sit.display_name, cur_q, cur_q + 1,
+		String(sit.repair_station).capitalize(), req_lv,
+		String(mat_id).capitalize(), have, mat_cost,
+	]
+	_action_btn.disabled = cur_q >= InventoryComponent.MAX_QUALITY or (not GameConfig.nocost and (_active_station_level < req_lv or have < mat_cost or sit.repair_station != _station_filter))
+
+
+func _build_skills_tab() -> void:
+	_detail_panel.visible = false
+	_action_btn.visible = false
 	for s: StringName in SkillComponent.ALL_SKILLS:
+		var lv: int = _player.skill_component.get_level(s)
+		var hb: HBoxContainer = HBoxContainer.new()
 		var lbl: Label = Label.new()
-		lbl.text = "%s: %d / 100" % [SkillComponent.format_skill_name(s), _player.skill_component.get_level(s)]
-		lbl.add_theme_font_size_override("font_size", 12)
-		_skills_list.add_child(lbl)
+		lbl.text = "%s: %d" % [SkillComponent.format_skill_name(s), lv]
+		lbl.custom_minimum_size = Vector2(145, 0)
+		lbl.add_theme_font_size_override("font_size", 11)
+		hb.add_child(lbl)
+		var pb: ProgressBar = ProgressBar.new()
+		pb.max_value = 100.0
+		pb.value = float(lv)
+		pb.show_percentage = false
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.custom_minimum_size = Vector2(0, 10)
+		hb.add_child(pb)
+		_list_vbox.add_child(hb)
 
 
-func _refresh_chest_list() -> void:
-	for ch: Node in _chest_list.get_children():
-		ch.queue_free()
-	if _active_chest == null or not is_instance_valid(_active_chest):
+func _refresh_repair_button() -> void:
+	if _repair_btn == null or _player == null:
 		return
-	if _active_chest.chest_items.is_empty():
-		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "(Empty — click a bag item)"
-		empty_lbl.modulate = Color(0.7, 0.72, 0.76)
-		_chest_list.add_child(empty_lbl)
+	var show_repair: bool = _station_filter in REPAIR_STATIONS
+	_repair_btn.visible = show_repair
+	if not show_repair:
 		return
-	for i: int in range(_active_chest.chest_items.size()):
-		var entry: Dictionary = _active_chest.chest_items[i]
-		var it: ItemData = ItemDatabase.get_item(StringName(entry["id"]))
-		var btn: Button = Button.new()
-		btn.text = "%s x%d" % [it.display_name if it != null else String(entry["id"]), int(entry["amount"])]
-		btn.pressed.connect(_on_chest_slot_clicked.bind(i))
-		_chest_list.add_child(btn)
+	var inv: InventoryComponent = _player.inventory_component
+	var repairable: Array[int] = inv.find_repairable_slot_indices(_station_filter, _active_station_level)
+	_repair_btn.text = "🔨 Repair (%d)" % repairable.size()
+	_repair_btn.disabled = repairable.is_empty()
+	if repairable.is_empty():
+		var wrong_station_hint: String = ""
+		for slot: Variant in inv.slots:
+			if slot is Dictionary:
+				var sd: Dictionary = slot as Dictionary
+				var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+				if it != null and it.max_durability > 0.0 and float(sd.get("durability", it.max_durability)) < inv.get_slot_max_durability(sd) - 0.01:
+					if it.repair_station != _station_filter:
+						wrong_station_hint = "Needs %s to repair %s" % [String(it.repair_station).capitalize(), it.display_name]
+						break
+		_repair_btn.tooltip_text = wrong_station_hint if not wrong_station_hint.is_empty() else "Nothing to repair here"
+	else:
+		_repair_btn.tooltip_text = "Click: repair 1 item (Free) · Shift+Click: repair all (%d)" % repairable.size()
 
 
-func _on_chest_slot_clicked(idx: int) -> void:
+func _on_repair_pressed() -> void:
+	if _player == null:
+		return
+	var inv: InventoryComponent = _player.inventory_component
+	var repairable: Array[int] = inv.find_repairable_slot_indices(_station_filter, _active_station_level)
+	if repairable.is_empty():
+		return
+	var repair_all: bool = Input.is_key_pressed(KEY_SHIFT)
+	var count: int = 0
+	if repair_all:
+		for idx: int in repairable:
+			if inv.repair_slot_index(idx):
+				count += 1
+	else:
+		if inv.repair_slot_index(repairable[0]):
+			count = 1
+	ProceduralAudio.play_sfx(&"build_place", -6.0)
+	_save_status_label.text = "Repaired %d item(s) for free at %s!" % [count, _station_title]
+	EventBus.notification_posted.emit("Repaired %d item(s) at %s!" % [count, _station_title], Color(0.62, 0.96, 0.68))
+	refresh()
+
+
+func _on_primary_action_pressed() -> void:
+	if _player == null:
+		return
+	if _right_tab == &"craft" and _selected_recipe != null:
+		var stations: Array[StringName] = _player.get_nearby_crafting_stations()
+		if _station_filter != &"" and not stations.has(_station_filter):
+			stations.append(_station_filter)
+		_player.inventory_component.craft_recipe(_selected_recipe, stations, _active_station_level)
+		refresh()
+	elif _right_tab == &"upgrade" and _selected_upgrade_idx >= 0:
+		_player.inventory_component.upgrade_gear_slot(_selected_upgrade_idx, _station_filter, _active_station_level)
+		refresh()
+
+
+func _on_slot_dropped(src_c: StringName, src_idx: int, dst_c: StringName, dst_idx: int, dst_eq: StringName) -> void:
+	if _player == null:
+		return
+	var inv: InventoryComponent = _player.inventory_component
+	if src_c == &"bag" and dst_c == &"bag":
+		inv.swap_or_merge_slots(src_idx, dst_idx)
+	elif src_c == &"bag" and dst_c == &"equip":
+		if inv.equip_slot_from_bag(src_idx, dst_eq):
+			ProceduralAudio.play_sfx(&"ui_click", -8.0)
+	refresh()
+
+
+func _on_slot_action(cid: StringName, idx: int, eq_slot: StringName, action_name: StringName) -> void:
+	if _player == null:
+		return
+	var inv: InventoryComponent = _player.inventory_component
+	if cid == &"equip":
+		if action_name == &"use":
+			inv.unequip_slot(eq_slot)
+			refresh()
+		return
+	match action_name:
+		&"use":
+			inv.use_slot(idx, _player.survival_stats)
+		&"drop":
+			_handle_backdrop_drop(idx)
+		&"shift":
+			if _active_chest != null and is_instance_valid(_active_chest):
+				var slot: Variant = inv.slots[idx]
+				if slot is Dictionary:
+					var sd: Dictionary = slot as Dictionary
+					var moved: int = _active_chest.deposit_to_chest(StringName(sd["id"]), int(sd["amount"]))
+					if moved > 0:
+						inv.remove_item(StringName(sd["id"]), moved)
+			else:
+				inv.split_slot(idx)
+	refresh()
+
+
+func _handle_backdrop_drop(bag_idx: int) -> void:
+	if _player == null or bag_idx < 0:
+		return
+	var fwd: Vector3 = -_player.camera.global_transform.basis.z
+	_player.inventory_component.drop_slot(bag_idx, _player.global_position + Vector3(fwd.x, 0.6, fwd.z).normalized() * 1.4)
+	refresh()
+
+
+func _on_chest_withdraw(idx: int) -> void:
 	if _player == null or _active_chest == null or not is_instance_valid(_active_chest):
 		return
 	if idx < 0 or idx >= _active_chest.chest_items.size():
@@ -356,38 +1042,56 @@ func _on_chest_slot_clicked(idx: int) -> void:
 	refresh()
 
 
-func _on_slot_clicked(idx: int) -> void:
-	if _player == null:
+func _on_stack_all_to_chest() -> void:
+	if _player == null or _active_chest == null or not is_instance_valid(_active_chest):
 		return
-	if _drop_mode:
-		var fwd: Vector3 = -_player.camera.global_transform.basis.z
-		_player.inventory_component.drop_slot(idx, _player.global_position + Vector3(fwd.x, 0.6, fwd.z).normalized() * 1.4)
-	elif _active_chest != null and is_instance_valid(_active_chest):
-		var slot: Variant = _player.inventory_component.slots[idx]
-		if slot != null:
-			var item_id: StringName = slot["id"]
-			var amt: int = int(slot["amount"])
-			var moved: int = _active_chest.deposit_to_chest(item_id, amt)
+	var inv: InventoryComponent = _player.inventory_component
+	var existing_ids: Dictionary = {}
+	for entry: Dictionary in _active_chest.chest_items:
+		existing_ids[StringName(entry["id"])] = true
+	for i: int in range(InventoryComponent.HOTBAR_SIZE, InventoryComponent.TOTAL_SLOTS):
+		if inv.slots[i] == null:
+			continue
+		var sd: Dictionary = inv.slots[i] as Dictionary
+		var iid: StringName = StringName(sd["id"])
+		if existing_ids.has(iid):
+			var moved: int = _active_chest.deposit_to_chest(iid, int(sd["amount"]))
 			if moved > 0:
-				_player.inventory_component.remove_item(item_id, moved)
-	else:
-		_player.inventory_component.use_slot(idx, _player.survival_stats)
+				inv.remove_item(iid, moved)
 	refresh()
 
 
-func _on_repair_pressed() -> void:
-	ProceduralAudio.play_sfx(&"build_place", -8.0)
-	_save_status_label.text = "All equipped tools, weapons & armor repaired at %s!" % _station_title
-	EventBus.notification_posted.emit("Gear repaired for free at %s!" % _station_title, Color(0.60, 0.94, 0.66))
+func _on_slot_hovered(_node: Control, it: ItemData, sd: Dictionary) -> void:
+	if _tooltip == null or it == null:
+		return
+	var lines: PackedStringArray = PackedStringArray()
+	var q: int = int(sd.get("quality", 1))
+	lines.append("%s %s%s" % [it.emoji_icon, it.display_name, ("  ★%d" % q) if q > 1 else ""])
+	if not it.description.is_empty():
+		lines.append(it.description)
+	lines.append("Weight: %.1f  |  Tier %d" % [it.weight * float(sd.get("amount", 1)), it.tier])
+	if it.damage > 0.0:
+		lines.append("Dmg: %.0f  |  Block: %.0f (x%.1f)" % [it.damage * (1.0 + float(q - 1) * 0.2), it.block_armor, it.parry_bonus])
+	if it.armor_value > 0.0:
+		lines.append("Armor: %.0f%s" % [it.armor_value + float(q - 1) * 2.0, "  |  Frost Resist" if it.frost_resist else ""])
+	if it.category == ItemData.Category.FOOD:
+		lines.append("HP +%.0f  Stam +%.0f  Eitr +%.0f  (%ds)" % [it.food_health, it.food_stamina, it.food_eitr, int(it.food_duration)])
+	if it.max_durability > 0.0:
+		var max_d: float = it.max_durability * (1.0 + float(q - 1) * 0.25)
+		var cur_d: float = float(sd.get("durability", max_d))
+		_tooltip_dur_bar.visible = true
+		_tooltip_dur_bar.value = clampf(cur_d / max_d, 0.0, 1.0)
+		lines.append("Durability: %.0f / %.0f  |  Repairs at: %s" % [cur_d, max_d, String(it.repair_station).capitalize()])
+	else:
+		_tooltip_dur_bar.visible = false
+	lines.append("[RMB] Use/Equip · [Shift] Split/Move · [Ctrl] Drop")
+	_tooltip_lbl.text = "\n".join(lines)
+	_tooltip.visible = true
 
 
-func _on_craft_pressed(recipe: RecipeData) -> void:
-	if _player != null:
-		var stations: Array[StringName] = _player.get_nearby_crafting_stations()
-		if _station_filter != &"" and not stations.has(_station_filter):
-			stations.append(_station_filter)
-		_player.inventory_component.craft_recipe(recipe, stations)
-		refresh()
+func _on_slot_unhovered() -> void:
+	if _tooltip != null:
+		_tooltip.visible = false
 
 
 func _on_pvp_pressed() -> void:
@@ -401,3 +1105,20 @@ func _on_save_pressed() -> void:
 		return
 	var ok: bool = SaveManager.save_world(_player.serialize_player())
 	_save_status_label.text = "Saved world '%s' (Seed %d)!" % [SaveManager.active_world_name, SaveManager.active_world_seed] if ok else "Save failed!"
+
+
+func _flat_mat(col: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = 0.85
+	return m
+
+
+func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+	return sb

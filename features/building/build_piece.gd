@@ -4,6 +4,16 @@ extends StaticBody3D
 ## color-coded stability (Blue -> Green -> Yellow -> Orange -> Dark Red -> Collapse),
 ## comfort contribution, Crafting Station radius, Bed respawn, Portal travel, and Campfire smoke.
 
+enum StationType {
+	NONE,
+	WORKBENCH,
+	FORGE,
+	STONECUTTER,
+	BLACK_FORGE,
+	CAULDRON,
+	ARTISAN_TABLE,
+}
+
 var uid: String = ""
 var piece_id: StringName = &"wood_wall"
 var piece_data: BuildPieceData
@@ -11,6 +21,13 @@ var current_hp: float = 200.0
 var is_grounded: bool = false
 var support_value: float = 100.0
 var provides_station: StringName = &""
+var station_type: StationType = StationType.NONE
+var is_station_upgrade: bool = false
+var upgrades_station: StationType = StationType.NONE
+var requires_roof: bool = false
+var requires_fire_below: bool = false
+var interaction_range: float = 4.2
+var upgrade_scan_radius: float = 5.0
 var comfort_bonus: int = 0
 var comfort_group: StringName = &""
 var fire_lit: bool = true
@@ -24,15 +41,102 @@ var _smoke_timer: float = 0.0
 var _collapse_timer: float = -1.0
 
 
+static func station_name_to_type(sname: StringName) -> StationType:
+	match sname:
+		&"workbench": return StationType.WORKBENCH
+		&"forge": return StationType.FORGE
+		&"stonecutter": return StationType.STONECUTTER
+		&"black_forge": return StationType.BLACK_FORGE
+		&"cauldron": return StationType.CAULDRON
+		&"artisan_table": return StationType.ARTISAN_TABLE
+		_: return StationType.NONE
+
+
+static func station_type_to_name(stype: StationType) -> StringName:
+	match stype:
+		StationType.WORKBENCH: return &"workbench"
+		StationType.FORGE: return &"forge"
+		StationType.STONECUTTER: return &"stonecutter"
+		StationType.BLACK_FORGE: return &"black_forge"
+		StationType.CAULDRON: return &"cauldron"
+		StationType.ARTISAN_TABLE: return &"artisan_table"
+		_: return &""
+
+
 func setup(p_uid: String, p_data: BuildPieceData) -> void:
 	uid = p_uid
 	piece_data = p_data
 	piece_id = p_data.id
 	current_hp = p_data.max_hp
 	provides_station = p_data.provides_station
+	station_type = station_name_to_type(p_data.provides_station)
+	is_station_upgrade = p_data.is_station_upgrade
+	upgrades_station = station_name_to_type(p_data.upgrades_station)
+	requires_roof = p_data.requires_roof
+	requires_fire_below = p_data.requires_fire_below
 	comfort_bonus = p_data.comfort_bonus
 	comfort_group = p_data.comfort_group
 	fire_lit = p_data.emits_heat
+
+
+func get_effective_station_level() -> int:
+	if station_type == StationType.NONE or not is_inside_tree():
+		return 1
+	var unique_upgrades: Dictionary = {}
+	for node: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+		if node is BuildPiece:
+			var bp: BuildPiece = node as BuildPiece
+			if bp.is_station_upgrade and bp.upgrades_station == station_type:
+				if global_position.distance_to(bp.global_position) <= upgrade_scan_radius:
+					unique_upgrades[bp.piece_id] = true
+	return 1 + unique_upgrades.size()
+
+
+func _has_roof_cover() -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var origin: Vector3 = global_position + Vector3(0.0, 0.9, 0.0)
+	var dirs: Array[Vector3] = [
+		Vector3.UP,
+		Vector3(0.5, 0.866, 0.0),
+		Vector3(-0.5, 0.866, 0.0),
+		Vector3(0.0, 0.866, 0.5),
+		Vector3(0.0, 0.866, -0.5),
+	]
+	var hits: int = 0
+	for d: Vector3 in dirs:
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + d.normalized() * 12.0, 1 | 2)
+		q.exclude = [get_rid()]
+		if not space.intersect_ray(q).is_empty():
+			hits += 1
+	return hits >= 4
+
+
+func _has_lit_fire_below() -> bool:
+	if not is_inside_tree():
+		return false
+	for node: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+		if node is BuildPiece:
+			var bp: BuildPiece = node as BuildPiece
+			if bp != self and bp.is_lit_fire():
+				var dx: float = bp.global_position.x - global_position.x
+				var dz: float = bp.global_position.z - global_position.z
+				var dy: float = bp.global_position.y - global_position.y
+				if Vector2(dx, dz).length() <= 1.4 and dy >= -1.5 and dy <= 0.4:
+					return true
+	return false
+
+
+func can_interact(_player: Node3D = null) -> Dictionary:
+	if station_type == StationType.NONE:
+		return {"ok": false, "reason": ""}
+	var dname: String = piece_data.display_name if piece_data != null else String(provides_station)
+	if requires_roof and not _has_roof_cover():
+		return {"ok": false, "reason": "%s needs a roof" % dname}
+	if requires_fire_below and not _has_lit_fire_below():
+		return {"ok": false, "reason": "%s requires a lit fire underneath" % dname}
+	return {"ok": true, "reason": ""}
 
 
 func _ready() -> void:
@@ -124,7 +228,10 @@ func get_interact_prompt() -> String:
 	if piece_data.emits_heat:
 		return "[E] %s Campfire" % ("Stoke" if not fire_lit else "Campfire (Warming)")
 	if provides_station != &"":
-		return "[E] Open %s" % piece_data.display_name
+		var check: Dictionary = can_interact(null)
+		if not bool(check["ok"]):
+			return "[E] %s (%s)" % [piece_data.display_name, String(check["reason"])]
+		return "[E] Use %s (Lv. %d)" % [piece_data.display_name, get_effective_station_level()]
 	return ""
 
 
@@ -151,8 +258,14 @@ func interact(player: Node) -> void:
 		EventBus.chest_interacted.emit(self)
 		return
 	if provides_station != &"":
+		var check: Dictionary = can_interact(player as Node3D)
+		if not bool(check["ok"]):
+			EventBus.notification_posted.emit(String(check["reason"]), Color(0.96, 0.56, 0.28))
+			return
 		ProceduralAudio.play_sfx(&"ui_click", -10.0)
-		EventBus.crafting_station_interacted.emit(provides_station, piece_data.display_name)
+		var lv: int = get_effective_station_level()
+		EventBus.crafting_station_interacted.emit(provides_station, piece_data.display_name, self, lv)
+		EventBus.task_event_triggered.emit(&"station_opened", provides_station, 1)
 		return
 	if piece_data.emits_heat and not fire_lit:
 		fire_lit = true

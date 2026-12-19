@@ -227,6 +227,17 @@ func _build_menu_ui() -> void:
 	play_btn.pressed.connect(_on_start_single_player)
 	left.add_child(play_btn)
 
+	if OS.is_debug_build() or GameConfig.gm_console_enabled:
+		var gm_btn: Button = Button.new()
+		gm_btn.text = "GM Test Map (Debug)"
+		gm_btn.custom_minimum_size = Vector2(0, 28)
+		gm_btn.modulate = Color(0.98, 0.84, 0.44)
+		gm_btn.pressed.connect(func() -> void:
+			ProceduralAudio.unlock_audio()
+			get_tree().change_scene_to_file("res://scenes/debug/gm_test_map.tscn")
+		)
+		left.add_child(gm_btn)
+
 	left.add_child(_make_field_label("Saved Worlds (Delta Persistence)"))
 	_saved_worlds_list = ItemList.new()
 	_saved_worlds_list.custom_minimum_size = Vector2(0, 82)

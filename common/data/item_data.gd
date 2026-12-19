@@ -30,7 +30,13 @@ enum Category {
 @export var max_stack: int = 50
 @export var weight: float = 1.0
 @export var icon_color: Color = Color(0.85, 0.78, 0.65)
+@export var emoji_icon: String = "📦"
 @export var tier: int = 1
+@export var max_durability: float = 0.0
+@export var repair_station: StringName = &"workbench"
+@export var repair_level: int = 1
+@export var is_accessory: bool = false
+@export var is_ammo: bool = false
 
 # Combat / Tool stats
 @export var damage: float = 0.0
@@ -61,20 +67,23 @@ enum Category {
 
 
 func is_equippable() -> bool:
-	return category in [
-		Category.WEAPON_1H,
-		Category.WEAPON_2H,
-		Category.BOW,
-		Category.CROSSBOW,
-		Category.STAFF_ELEMENTAL,
-		Category.STAFF_BLOOD,
-		Category.SHIELD,
-		Category.TOOL,
-		Category.ARMOR_HELM,
-		Category.ARMOR_CHEST,
-		Category.ARMOR_LEGS,
-		Category.ARMOR_CAPE,
-	]
+	return get_equip_slot_type() != &""
+
+
+func get_equip_slot_type() -> StringName:
+	if is_accessory:
+		return &"ACCESSORY"
+	if is_ammo:
+		return &"AMMO"
+	match category:
+		Category.ARMOR_HELM: return &"HEAD"
+		Category.ARMOR_CHEST: return &"CHEST"
+		Category.ARMOR_LEGS: return &"LEGS"
+		Category.ARMOR_CAPE: return &"CAPE"
+		Category.SHIELD: return &"OFF_HAND"
+		Category.WEAPON_1H, Category.WEAPON_2H, Category.BOW, Category.CROSSBOW, Category.STAFF_ELEMENTAL, Category.STAFF_BLOOD, Category.TOOL:
+			return &"MAIN_HAND"
+	return &""
 
 
 func is_weapon_or_tool() -> bool:

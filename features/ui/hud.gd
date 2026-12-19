@@ -30,7 +30,9 @@ var _food_bars: Array[ProgressBar] = []
 var _hotbar_panels: Array[PanelContainer] = []
 var _hotbar_accents: Array[ColorRect] = []
 var _hotbar_labels: Array[Label] = []
+var _hotbar_dur_bars: Array[ProgressBar] = []
 var _gear_strip_label: Label
+var _food_blink_flags: Array[bool] = [false, false, false]
 
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -117,6 +119,10 @@ func _process(delta: float) -> void:
 	if _gear_refresh_timer >= 0.25:
 		_gear_refresh_timer = 0.0
 		_refresh_gear_strip()
+	var pulse: float = 0.72 + 0.28 * sin(float(Time.get_ticks_msec()) * 0.008)
+	for i: int in range(3):
+		if i < _food_containers.size() and _food_blink_flags[i]:
+			_food_containers[i].modulate = Color(1.0, 0.80, 0.50, pulse)
 
 
 func _connect_signals() -> void:
@@ -184,16 +190,25 @@ func _build_hud_tree() -> void:
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 9)
+		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.text = "-"
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_apply_text_shadow(lbl)
 		slot_vb.add_child(lbl)
 
+		var dur_bar: ProgressBar = ProgressBar.new()
+		dur_bar.custom_minimum_size = Vector2(0, 3)
+		dur_bar.max_value = 1.0
+		dur_bar.show_percentage = false
+		dur_bar.visible = false
+		dur_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_vb.add_child(dur_bar)
+
 		hotbar.add_child(panel)
 		_hotbar_panels.append(panel)
 		_hotbar_accents.append(accent)
 		_hotbar_labels.append(lbl)
+		_hotbar_dur_bars.append(dur_bar)
 
 	var gear_panel: PanelContainer = PanelContainer.new()
 	gear_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -577,9 +592,11 @@ func _on_foods_changed(food_slots: Array) -> void:
 			_food_labels[i].text = "%s\n%d:%02d" % [String(f.get("name", "Food")).left(11), mins, secs]
 			_food_dots[i].color = f.get("color", Color(0.95, 0.65, 0.25)) as Color
 			_food_bars[i].value = clampf(rem / total, 0.0, 1.0)
-			var blink: bool = bool(f.get("blinking", false))
+			var blink: bool = (rem / total) < 0.25
+			_food_blink_flags[i] = blink
 			_food_containers[i].modulate = Color(1.0, 0.78, 0.45) if blink else Color.WHITE
 		else:
+			_food_blink_flags[i] = false
 			_food_labels[i].text = "Empty"
 			_food_dots[i].color = Color(0.35, 0.35, 0.38, 0.5)
 			_food_bars[i].value = 0.0
@@ -603,6 +620,8 @@ func _on_status_effects_changed(effects: Dictionary) -> void:
 			"freezing": col = Color(0.32, 0.76, 1.0)
 			"poison": col = Color(0.62, 0.92, 0.28)
 			"smoked": col = Color(0.78, 0.62, 0.42)
+			"burning": col = Color(1.0, 0.36, 0.14)
+			"poison_resist": col = Color(0.45, 0.94, 0.56)
 			"no_skill_drain": col = Color(0.98, 0.86, 0.42)
 		pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(col.darkened(0.68), col, 3, 3, 1))
 		var lbl: Label = Label.new()
@@ -704,12 +723,22 @@ func _refresh_hotbar() -> void:
 		var slot: Variant = inv.slots[i]
 		if slot != null:
 			var it: ItemData = ItemDatabase.get_item(slot["id"])
-			var dname: String = it.display_name if it != null else String(slot["id"])
-			_hotbar_labels[i].text = "%s\nx%d" % [dname.left(8), int(slot["amount"])]
+			var icon: String = it.emoji_icon if it != null else "📦"
+			var amt: int = int(slot["amount"])
+			_hotbar_labels[i].text = "%s\nx%d" % [icon, amt] if (it == null or it.max_stack > 1) else icon
 			_hotbar_accents[i].color = it.icon_color if it != null else Color(0.75, 0.72, 0.65)
+			var max_d: float = inv.get_slot_max_durability(slot)
+			if max_d > 0.0:
+				var r: float = clampf(float(slot.get("durability", max_d)) / max_d, 0.0, 1.0)
+				_hotbar_dur_bars[i].visible = true
+				_hotbar_dur_bars[i].value = r
+				_hotbar_dur_bars[i].modulate = Color(0.32, 0.92, 0.42) if r > 0.5 else (Color(0.98, 0.80, 0.25) if r > 0.2 else Color(0.96, 0.28, 0.24))
+			else:
+				_hotbar_dur_bars[i].visible = false
 		else:
 			_hotbar_labels[i].text = "-"
 			_hotbar_accents[i].color = Color(0.30, 0.32, 0.36, 0.35)
+			_hotbar_dur_bars[i].visible = false
 		_hotbar_panels[i].add_theme_stylebox_override("panel", _slot_active_style if i == inv.active_hotbar_index else _slot_inactive_style)
 
 

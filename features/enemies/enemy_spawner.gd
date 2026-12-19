@@ -40,10 +40,11 @@ func _process(delta: float) -> void:
 
 	_timer -= delta
 	if _timer <= 0.0:
-		_timer = SPAWN_INTERVAL
+		_timer = GameConfig.bot_spawn_interval_sec
 		_prune_invalid_enemies()
-		_despawn_far_enemies()
-		_try_spawn_near_any_player()
+		if GameConfig.bots_enabled:
+			_despawn_far_enemies()
+			_try_spawn_near_any_player()
 
 	if NetworkManager.is_multiplayer_active and NetworkManager.connected_peers.size() > 1:
 		_sync_timer += delta
@@ -86,7 +87,7 @@ func spawn_forsaken_boss(boss_id: StringName, spawn_pos: Vector3) -> BossControl
 
 func _try_spawn_near_any_player() -> void:
 	var active: Array[Node] = get_tree().get_nodes_in_group(&"enemies")
-	if active.size() >= MAX_ACTIVE_ENEMIES:
+	if not GameConfig.bots_enabled or active.size() >= GameConfig.max_active_bots:
 		return
 
 	var players: Array[Node3D] = _get_active_players()

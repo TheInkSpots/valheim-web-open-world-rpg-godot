@@ -43,8 +43,10 @@ var _emit_accumulator: float = 0.0
 
 func initialize(p_health: HealthComponent) -> void:
 	health_component = p_health
-	health_component.max_hp = BASE_HEALTH
-	health_component.hp = BASE_HEALTH
+	health_component.max_hp = GameConfig.base_health
+	health_component.hp = GameConfig.base_health
+	max_stamina = GameConfig.base_stamina
+	stamina = GameConfig.base_stamina
 	_recompute_max_pools()
 	_emit_hud_update()
 
@@ -99,6 +101,9 @@ func eat_food(item: ItemData) -> bool:
 		food_slots.append(FoodSlotState.from_item(item))
 
 	_recompute_max_pools()
+	if item.id == &"poison_resist_mead":
+		add_status_effect(&"poison_resist", 300.0)
+	EventBus.task_event_triggered.emit(&"food_eaten", item.id, 1)
 	ProceduralAudio.play_sfx(&"eat_food", -7.0)
 	EventBus.notification_posted.emit("Ate %s (+%d HP, +%d Stam%s)" % [
 		item.display_name,
@@ -111,7 +116,7 @@ func eat_food(item: ItemData) -> bool:
 
 
 func consume_stamina(cost: float) -> bool:
-	if cost <= 0.0:
+	if GameConfig.godmode or cost <= 0.0:
 		return true
 	if stamina < cost:
 		return false
@@ -121,6 +126,8 @@ func consume_stamina(cost: float) -> bool:
 
 
 func drain_stamina_continuous(rate_per_sec: float, delta: float) -> bool:
+	if GameConfig.godmode:
+		return true
 	var amt: float = rate_per_sec * delta
 	if stamina < amt:
 		stamina = 0.0
@@ -131,7 +138,7 @@ func drain_stamina_continuous(rate_per_sec: float, delta: float) -> bool:
 
 
 func consume_eitr(cost: float) -> bool:
-	if cost <= 0.0:
+	if GameConfig.godmode or cost <= 0.0:
 		return true
 	if eitr < cost:
 		return false
@@ -313,7 +320,7 @@ func _tick_status_effects(delta: float) -> void:
 		if has_effect(&"freezing"):
 			var f_dmg: DamageData = DamageData.create(3.0, DamageData.DamageType.FROST, 0.0, 0.0)
 			health_component.take_damage(f_dmg, get_forsaken_resist_flags())
-		if has_effect(&"poison"):
+		if has_effect(&"poison") and not has_effect(&"poison_resist"):
 			var p_dmg: DamageData = DamageData.create(4.0, DamageData.DamageType.POISON, 0.0, 0.0)
 			health_component.take_damage(p_dmg, get_forsaken_resist_flags())
 		if has_effect(&"smoked"):
@@ -351,6 +358,12 @@ func _tick_regeneration(delta: float) -> void:
 
 	hp_regen_mult = maxf(0.1, hp_regen_mult)
 	stam_regen_mult = maxf(0.2, stam_regen_mult)
+
+	if GameConfig.godmode:
+		health_component.hp = health_component.max_hp
+		stamina = max_stamina
+		eitr = max_eitr
+		return
 
 	# Food HP regen per sec
 	var food_hp_regen: float = 0.35

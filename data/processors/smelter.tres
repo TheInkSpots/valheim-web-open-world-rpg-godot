@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ProcessorConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://common/data/processor_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+processor_id = &"smelter"
+display_name = "Smelter"
+requires_fuel = true
+fuel_item = &"coal"
+max_fuel = 20
+fuel_per_item = 2
+max_input_queue = 10
+max_output_buffer = 10
+base_cycle_seconds = 30.0
+uses_wind = false
+emits_smoke = true
+reject_hint = "Smelter accepts Copper Ore, Tin Ore, Scrap Iron, or Silver Ore."
+recipe_map = {
+&"copper_ore": &"copper",
+&"tin_ore": &"tin",
+&"iron_scrap": &"iron",
+&"silver_ore": &"silver"
+}

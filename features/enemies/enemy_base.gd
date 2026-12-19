@@ -427,7 +427,7 @@ static func _get_archetype_config(arch_id: StringName) -> Dictionary:
 		&"greydwarf":
 			return {"name": "Greydwarf", "hp": 50.0, "damage": 14.0, "dtype": DamageData.DamageType.BLUNT, "speed": 4.8, "detect": 16.0, "range": 2.3, "scale": 1.05, "color": Color(0.22, 0.34, 0.24), "weak": DamageData.DamageType.FIRE, "loot": [{"id": &"wood", "min": 2, "max": 3, "chance": 1.0}, {"id": &"stone", "min": 1, "max": 2, "chance": 0.8}, {"id": &"ancient_seed", "min": 1, "max": 1, "chance": 0.35}]}
 		&"skeleton":
-			return {"name": "Skeleton", "hp": 45.0, "damage": 18.0, "dtype": DamageData.DamageType.SLASH, "speed": 4.4, "detect": 16.0, "range": 2.3, "scale": 1.0, "color": Color(0.84, 0.82, 0.74), "weak": DamageData.DamageType.BLUNT | DamageData.DamageType.FIRE, "resist": DamageData.DamageType.PIERCE, "loot": [{"id": &"withered_bone", "min": 1, "max": 2, "chance": 0.75}]}
+			return {"name": "Skeleton", "hp": 45.0, "damage": 18.0, "dtype": DamageData.DamageType.SLASH, "speed": 4.4, "detect": 16.0, "range": 2.3, "scale": 1.0, "color": Color(0.84, 0.82, 0.74), "weak": DamageData.DamageType.BLUNT | DamageData.DamageType.FIRE, "resist": DamageData.DamageType.PIERCE, "loot": [{"id": &"withered_bone", "min": 1, "max": 2, "chance": 0.75}, {"id": &"surtling_core", "min": 1, "max": 1, "chance": 0.35}]}
 		&"troll":
 			return {"name": "Forest Troll", "hp": 320.0, "damage": 42.0, "dtype": DamageData.DamageType.BLUNT, "speed": 5.2, "detect": 22.0, "range": 3.8, "scale": 2.2, "color": Color(0.24, 0.46, 0.62), "weak": DamageData.DamageType.PIERCE, "resist": DamageData.DamageType.BLUNT, "loot": [{"id": &"leather_scraps", "min": 5, "max": 8, "chance": 1.0}, {"id": &"ancient_seed", "min": 1, "max": 2, "chance": 0.6}]}
 		&"draugr":
@@ -441,7 +441,7 @@ static func _get_archetype_config(arch_id: StringName) -> Dictionary:
 		&"drake":
 			return {"name": "Frost Drake", "hp": 95.0, "damage": 42.0, "dtype": DamageData.DamageType.FROST, "speed": 6.2, "detect": 22.0, "range": 3.0, "scale": 1.15, "color": Color(0.55, 0.78, 0.96), "weak": DamageData.DamageType.FIRE, "resist": DamageData.DamageType.FROST, "loot": [{"id": &"silver", "min": 1, "max": 2, "chance": 0.4}]}
 		&"fuling":
-			return {"name": "Fuling", "hp": 185.0, "damage": 62.0, "dtype": DamageData.DamageType.SLASH, "speed": 6.2, "detect": 20.0, "range": 2.4, "scale": 0.9, "color": Color(0.48, 0.72, 0.28), "loot": [{"id": &"black_metal", "min": 1, "max": 2, "chance": 1.0}, {"id": &"fuling_totem", "min": 1, "max": 1, "chance": 0.35}]}
+			return {"name": "Fuling", "hp": 185.0, "damage": 62.0, "dtype": DamageData.DamageType.SLASH, "speed": 6.2, "detect": 20.0, "range": 2.4, "scale": 0.9, "color": Color(0.48, 0.72, 0.28), "loot": [{"id": &"black_metal_scrap", "min": 1, "max": 2, "chance": 1.0}, {"id": &"fuling_totem", "min": 1, "max": 1, "chance": 0.35}]}
 		&"deathsquito":
 			return {"name": "Deathsquito", "hp": 25.0, "damage": 70.0, "dtype": DamageData.DamageType.PIERCE, "speed": 9.0, "detect": 24.0, "range": 2.2, "scale": 0.6, "color": Color(0.65, 0.22, 0.16), "loot": [{"id": &"cloudberry", "min": 1, "max": 2, "chance": 0.5}]}
 		&"lox":

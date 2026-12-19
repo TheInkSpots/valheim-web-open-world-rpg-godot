@@ -97,6 +97,7 @@ func _on_boss_health_changed(cur_hp: float, m_hp: float) -> void:
 func _on_died(killer: DamageData) -> void:
 	if boss_data != null:
 		SaveManager.mark_boss_defeated(boss_data.id)
+		EventBus.task_event_triggered.emit(&"boss_defeated", boss_data.id, 1)
 		if not is_network_puppet and NetworkManager.is_multiplayer_active:
 			NetworkManager.broadcast_world_delta(&"defeat_boss", {"boss_id": String(boss_data.id)})
 		EventBus.boss_encounter_updated.emit(boss_data.display_name, 0.0, health.max_hp, false)

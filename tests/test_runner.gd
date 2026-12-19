@@ -31,6 +31,7 @@ func _run_all_tests() -> void:
 	_test_save_manager_delta_persistence()
 	_test_webrtc_url_and_query_params()
 	await _test_scene_instantiation()
+	await _test_v2_features_and_gm_map()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -496,11 +497,33 @@ func _test_scene_instantiation() -> void:
 	_assert(tree_node.hp < hp_before_swing, "Live player swing chops Beech Tree in front of Viking")
 	tree_node.queue_free()
 
-	# Workbench [E] interaction opens InventoryScreen filtered to workbench
+	# Workbench [E] interaction enforces roof check, scans unique upgrades within 5m
 	var wb_data: BuildPieceData = ItemDatabase.get_build_piece(&"workbench")
 	var wb: BuildPiece = game_inst.build_system.spawn_piece("test_wb", wb_data, p.global_position + Vector3(2.0, 0.0, 0.0), 0.0)
+	await get_tree().physics_frame
+	_assert(not bool(wb.can_interact(p)["ok"]), "Unroofed Workbench is blocked from opening")
+	var wb_roof: StaticBody3D = StaticBody3D.new()
+	wb_roof.collision_layer = 2
+	var wb_rc: CollisionShape3D = CollisionShape3D.new()
+	var wb_rb: BoxShape3D = BoxShape3D.new()
+	wb_rb.size = Vector3(8.0, 0.4, 8.0)
+	wb_rc.shape = wb_rb
+	wb_roof.add_child(wb_rc)
+	game_inst.add_child(wb_roof)
+	wb_roof.global_position = wb.global_position + Vector3(0.0, 3.2, 0.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_assert(bool(wb.can_interact(p)["ok"]), "Roofed Workbench passes 5-ray shelter check")
 	wb.interact(p)
-	_assert(game_inst.inventory_screen.visible and game_inst.inventory_screen._station_filter == &"workbench", "Interacting with Workbench opens station crafting UI")
+	_assert(game_inst.inventory_screen.visible and game_inst.inventory_screen._station_filter == &"workbench", "Interacting with roofed Workbench opens station crafting UI")
+	_assert(game_inst.inventory_screen._active_station_level == 1, "Base Workbench reports Lv. 1")
+	var cb_data: BuildPieceData = ItemDatabase.get_build_piece(&"chopping_block")
+	var cb1: BuildPiece = game_inst.build_system.spawn_piece("test_cb1", cb_data, wb.global_position + Vector3(1.5, 0.0, 0.0), 0.0)
+	var cb2: BuildPiece = game_inst.build_system.spawn_piece("test_cb2", cb_data, wb.global_position + Vector3(-1.5, 0.0, 0.0), 0.0)
+	_assert(wb.get_effective_station_level() == 2, "Duplicate Chopping Blocks only grant +1 unique station level (Lv. 2)")
+	cb1.queue_free()
+	cb2.queue_free()
+	wb_roof.queue_free()
 	game_inst.inventory_screen.close_screen()
 
 	# Storage Chest deposit/withdraw + update_chest delta
@@ -564,4 +587,149 @@ func _test_scene_instantiation() -> void:
 	_assert(game_inst.social_panel._corner_chat_panel.visible, "Lower-right chat panel stays visible after closing modal")
 
 	game_inst.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v2_features_and_gm_map() -> void:
+	# 1. GameConfig loaded cleanly
+	_assert(GameConfig.reload_config() and GameConfig.base_health > 0.0 and GameConfig.max_active_bots > 0, "GameConfig reloads data/game_config.json")
+
+	# 2. GMConsole.run_smoke_tests() validates recipes, repair stations, tasks & all 5 processors
+	var smoke_errs: Array[String] = GMConsole.run_smoke_tests()
+	_assert(smoke_errs.is_empty(), "GMConsole.run_smoke_tests() passes with 0 errors (%s)" % ("" if smoke_errs.is_empty() else ", ".join(smoke_errs)))
+	_assert(ProgressionTasks.validate_tasks().is_empty(), "ProgressionTasks graph has zero cycles or missing prereqs")
+
+	# 3. TaskTracker caps active cards at <= 3 (1 primary + max 2 hints) and completes on event
+	var tracker: TaskTracker = TaskTracker.new()
+	add_child(tracker)
+	await get_tree().process_frame
+	tracker.reset_tasks()
+	_assert(tracker.get_active_tasks().size() <= 3, "TaskTracker displays at most 3 active cards")
+	EventBus.task_event_triggered.emit(&"station_opened", &"workbench", 1)
+	_assert(tracker._completed.has("t_use_workbench"), "TaskTracker completes t_use_workbench on station_opened event")
+	tracker.queue_free()
+
+	# 4. Inventory v2: Emoji icons, 8 equip slots, durability wear, Free Repair (wrong station ignored), Upgrade ★1->★2, swap/merge/split/sort
+	var inv: InventoryComponent = InventoryComponent.new()
+	add_child(inv)
+	await get_tree().process_frame
+	_assert(ItemDatabase.get_item(&"stone_axe").emoji_icon != "" and ItemDatabase.get_item(&"bronze").emoji_icon != "", "ItemDatabase assigns Emoji icons")
+	inv.add_item(&"stone_axe", 1)
+	inv.add_item(&"wood", 10)
+	inv.add_item(&"wood", 5)
+	inv.slots[0] = {"id": &"wood", "amount": 10, "durability": 0.0, "quality": 1}
+	inv.slots[1] = {"id": &"wood", "amount": 5, "durability": 0.0, "quality": 1}
+	inv.slots[2] = null
+	inv.swap_or_merge_slots(1, 0)
+	_assert(int(inv.slots[0]["amount"]) == 15 and inv.slots[1] == null, "InventoryComponent merges identical stacks on drag-drop")
+	_assert(inv.split_slot(0) and int(inv.slots[0]["amount"]) == 8 and int(inv.slots[1]["amount"]) == 7, "InventoryComponent splits stack cleanly")
+	inv.slots[10] = {"id": &"stone", "amount": 4, "durability": 0.0, "quality": 1}
+	inv.slots[11] = {"id": &"raspberry", "amount": 3, "durability": 0.0, "quality": 1}
+	inv.sort_bag()
+	_assert(inv.slots[8] != null and inv.slots[9] != null, "InventoryComponent sorts bag slots 8..31 keeping hotbar untouched")
+
+	# Durability wear & station-specific Free Repair + Upgrade
+	var axe_idx: int = inv.find_slot_index_for_item(&"stone_axe")
+	if axe_idx < 0:
+		inv.add_item(&"stone_axe", 1)
+		axe_idx = inv.find_slot_index_for_item(&"stone_axe")
+	var max_d: float = inv.get_slot_max_durability(inv.slots[axe_idx])
+	inv.slots[axe_idx]["durability"] = max_d * 0.25
+	_assert(inv.find_repairable_slot_indices(&"forge", 2).is_empty(), "Forge does not list Workbench-tier Stone Axe for repair")
+	var wb_rep: Array[int] = inv.find_repairable_slot_indices(&"workbench", 1)
+	_assert(wb_rep.size() == 1 and inv.repair_slot_index(wb_rep[0]) and is_equal_approx(float(inv.slots[axe_idx]["durability"]), max_d), "Free Repair restores damaged Stone Axe at Workbench")
+	inv.add_item(&"wood", 10)
+	_assert(inv.upgrade_gear_slot(axe_idx, &"workbench", 2) and int(inv.slots[axe_idx]["quality"]) == 2, "Upgrading Stone Axe raises quality from ★1 to ★2")
+	inv.add_item(&"wishbone", 1)
+	var wb_bag: int = inv.find_slot_index_for_item(&"wishbone")
+	_assert(inv.equip_slot_from_bag(wb_bag, &"ACCESSORY") and inv.equipped_accessory == &"wishbone", "Accessory equip slot equips Wishbone")
+	inv.queue_free()
+
+	# 5. Cauldron fire check
+	var caul_data: BuildPieceData = ItemDatabase.get_build_piece(&"cauldron")
+	var caul: BuildPiece = BuildPiece.new()
+	caul.setup("test_caul", caul_data)
+	add_child(caul)
+	caul.global_position = Vector3(50.0, 2.0, 50.0)
+	await get_tree().physics_frame
+	_assert(not bool(caul.can_interact(null)["ok"]), "Cauldron blocks interaction without a lit fire below")
+	var fire: BuildPiece = BuildPiece.new()
+	fire.setup("test_c_fire", ItemDatabase.get_build_piece(&"campfire"))
+	add_child(fire)
+	fire.global_position = Vector3(50.0, 1.1, 50.0)
+	await get_tree().physics_frame
+	_assert(bool(caul.can_interact(null)["ok"]), "Cauldron opens when a lit Campfire is directly underneath")
+	caul.queue_free()
+	fire.queue_free()
+
+	# 6. Dedicated Processing Stations (Kiln, Smelter fuel pause, Blast Furnace reject, Spinning Wheel, Windmill wind scaling)
+	var kiln: ProcessingStation = ProcessingStation.new()
+	kiln.setup("t_kiln", ItemDatabase.get_build_piece(&"charcoal_kiln"))
+	add_child(kiln)
+	kiln.last_world_time = 0.0
+	_assert(bool(kiln.try_feed_item(&"wood")["ok"]), "Charcoal Kiln accepts Wood")
+	kiln.simulate_to_time(16.0, 1.0)
+	_assert(kiln.output_buffer.size() == 1 and kiln.output_buffer[0] == &"coal", "Charcoal Kiln produces Coal after 15s catch-up")
+	kiln.queue_free()
+
+	var smelter: ProcessingStation = ProcessingStation.new()
+	smelter.setup("t_smelter", ItemDatabase.get_build_piece(&"smelter"))
+	add_child(smelter)
+	smelter.last_world_time = 0.0
+	smelter.fuel = 1 # insufficient (needs 2)
+	smelter.try_feed_item(&"copper_ore")
+	smelter.simulate_to_time(60.0, 1.0)
+	_assert(smelter.output_buffer.is_empty(), "Smelter pauses when Coal < 2")
+	smelter.fuel = 2
+	smelter.simulate_to_time(95.0, 1.0)
+	_assert(smelter.output_buffer.size() == 1 and smelter.output_buffer[0] == &"copper" and smelter.fuel == 0, "Smelter consumes 2 Coal and outputs Copper bar")
+	smelter.queue_free()
+
+	var bf: ProcessingStation = ProcessingStation.new()
+	bf.setup("t_bf", ItemDatabase.get_build_piece(&"blast_furnace"))
+	add_child(bf)
+	bf.last_world_time = 0.0
+	_assert(not bool(bf.try_feed_item(&"copper_ore")["ok"]), "Blast Furnace rejects low-tier Copper Ore")
+	_assert(bool(bf.try_feed_item(&"black_metal_scrap")["ok"]), "Blast Furnace accepts Black Metal Scrap")
+	bf.fuel = 2
+	bf.simulate_to_time(31.0, 1.0)
+	_assert(bf.output_buffer.size() == 1 and bf.output_buffer[0] == &"black_metal", "Blast Furnace outputs Black Metal bar")
+	bf.queue_free()
+
+	var spin: ProcessingStation = ProcessingStation.new()
+	spin.setup("t_spin", ItemDatabase.get_build_piece(&"spinning_wheel"))
+	add_child(spin)
+	spin.last_world_time = 0.0
+	spin.try_feed_item(&"flax")
+	spin.simulate_to_time(31.0, 1.0)
+	_assert(spin.output_buffer.size() == 1 and spin.output_buffer[0] == &"linen_thread", "Spinning Wheel converts Flax to Linen Thread")
+	spin.queue_free()
+
+	var mill: ProcessingStation = ProcessingStation.new()
+	mill.setup("t_mill", ItemDatabase.get_build_piece(&"windmill"))
+	add_child(mill)
+	mill.last_world_time = 0.0
+	mill.try_feed_item(&"barley")
+	mill.simulate_to_time(12.0, 0.0) # calm -> 60s cycle
+	_assert(mill.output_buffer.is_empty(), "Windmill runs slowly in calm wind (0%)")
+	mill.simulate_to_time(24.0, 1.0) # max wind -> 10s cycle
+	_assert(mill.output_buffer.size() == 1 and mill.output_buffer[0] == &"barley_flour", "Windmill scales fast at 100% wind and outputs Barley Flour")
+	mill.queue_free()
+
+	# 7. GM Test Map load + InventoryScreen 1280x720 bounds + compact 4-line chatbox check
+	var gm_ps: PackedScene = load("res://scenes/debug/gm_test_map.tscn")
+	_assert(gm_ps != null, "gm_test_map.tscn loads")
+	var gm_inst: Node = gm_ps.instantiate()
+	add_child(gm_inst)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_assert(gm_inst.is_inside_tree() and gm_inst.gm_console != null, "GM Test Map enters tree with GMConsole bound")
+	gm_inst.inventory_screen.open_screen()
+	await get_tree().process_frame
+	var panel_rect: Rect2 = gm_inst.inventory_screen._panel.get_rect()
+	_assert(panel_rect.size.x <= 1280.0 and panel_rect.size.y <= 720.0, "InventoryScreen fits inside 1280x720 (%.0fx%.0f)" % [panel_rect.size.x, panel_rect.size.y])
+	var chat_rect: Rect2 = gm_inst.social_panel._corner_chat_panel.get_rect()
+	_assert(chat_rect.size.y <= 130.0, "Passive lower-right chatbox stays compact (height %.0fpx)" % chat_rect.size.y)
+	gm_inst.inventory_screen.close_screen()
+	gm_inst.queue_free()
 	await get_tree().process_frame
