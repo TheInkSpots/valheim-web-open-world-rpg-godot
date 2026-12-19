@@ -199,6 +199,50 @@ func _test_webrtc_url_and_query_params() -> void:
 	NetworkManager.call(&"_log_debug", "ROOM OPENED", "roomId=RM-TEST01 roomCode=MIDGARD")
 	_assert(NetworkManager.debug_logs.size() >= 1 and NetworkManager.debug_logs[NetworkManager.debug_logs.size() - 1].contains("RM-TEST01"), "NetworkManager records debug_logs with roomId")
 	_assert(NetworkManager.room_id == "", "NetworkManager exposes room_id field")
+
+	# Verify hosted/joined/error signaling gate (prevent Tab 2 false hosting)
+	var ready_events: Array[Dictionary] = []
+	var fail_events: Array[String] = []
+	var on_ready: Callable = func(is_h: bool, rcode: String, rid: String) -> void:
+		ready_events.append({"is_host": is_h, "room_code": rcode, "room_id": rid})
+	var on_fail: Callable = func(reason: String) -> void:
+		fail_events.append(reason)
+	NetworkManager.signaling_room_ready.connect(on_ready)
+	NetworkManager.signaling_failed.connect(on_fail)
+
+	NetworkManager.disconnect_session()
+	NetworkManager.local_player_name = "HostViking"
+	NetworkManager.call(&"_handle_signaling_message", {"type": "hosted", "room": "MIDGARD", "roomId": "RM-ABC123", "id": 1})
+	_assert(
+		NetworkManager.local_peer_id == 1
+		and ready_events.size() == 1
+		and bool(ready_events[0]["is_host"])
+		and String(ready_events[0]["room_id"]) == "RM-ABC123",
+		"Signaling 'hosted' sets local_peer_id=1 and emits signaling_room_ready(true, MIDGARD, RM-ABC123)"
+	)
+
+	NetworkManager.disconnect_session()
+	NetworkManager.local_player_name = "JoinViking"
+	NetworkManager.call(&"_handle_signaling_message", {"type": "joined", "room": "MIDGARD", "roomId": "RM-ABC123", "id": 2})
+	_assert(
+		NetworkManager.local_peer_id == 2
+		and not NetworkManager.connected_peers.has(1)
+		and NetworkManager.connected_peers.has(2)
+		and not bool(NetworkManager.connected_peers[2]["is_host"])
+		and ready_events.size() == 2
+		and not bool(ready_events[1]["is_host"]),
+		"Signaling 'joined' sets local_peer_id=2 without fake local host Peer #1"
+	)
+
+	NetworkManager.disconnect_session()
+	NetworkManager.call(&"_handle_signaling_message", {"type": "error", "message": "Room 'MISSING' not found."})
+	_assert(
+		fail_events.size() == 1 and not NetworkManager.is_multiplayer_active,
+		"Signaling 'error' emits signaling_failed and keeps multiplayer inactive"
+	)
+
+	NetworkManager.signaling_room_ready.disconnect(on_ready)
+	NetworkManager.signaling_failed.disconnect(on_fail)
 	NetworkManager.disconnect_session()
 
 

@@ -14,6 +14,11 @@ var _room_code_input: LineEdit
 var _ws_url_input: LineEdit
 var _status_label: Label
 var _saved_worlds_list: ItemList
+var _quick_p2p_btn: Button
+var _host_p2p_btn: Button
+var _join_p2p_btn: Button
+var _cancel_p2p_btn: Button
+var _is_connecting_p2p: bool = false
 
 
 func _ready() -> void:
@@ -22,6 +27,8 @@ func _ready() -> void:
 	_apply_launch_query_params()
 	_refresh_saved_worlds()
 	NetworkManager.connection_status_changed.connect(_on_net_status)
+	NetworkManager.signaling_room_ready.connect(_on_signaling_room_ready)
+	NetworkManager.signaling_failed.connect(_on_signaling_failed)
 
 
 func _build_menu_ui() -> void:
@@ -110,13 +117,13 @@ func _build_menu_ui() -> void:
 	room_col.size_flags_stretch_ratio = 1.0
 	room_col.add_theme_constant_override("separation", 3)
 	row1.add_child(room_col)
-	room_col.add_child(_make_field_label("Room Code"))
+	room_col.add_child(_make_field_label("Room Code or Room ID"))
 	var room_input_row: HBoxContainer = HBoxContainer.new()
 	room_input_row.add_theme_constant_override("separation", 6)
 	room_col.add_child(room_input_row)
 	_room_code_input = LineEdit.new()
 	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	_room_code_input.placeholder_text = "MIDGARD"
+	_room_code_input.placeholder_text = "MIDGARD or RM-XXXXXX"
 	_room_code_input.custom_minimum_size = Vector2(0, 32)
 	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_input_row.add_child(_room_code_input)
@@ -126,33 +133,40 @@ func _build_menu_ui() -> void:
 	rnd_btn.pressed.connect(_on_random_room_code)
 	room_input_row.add_child(rnd_btn)
 
-	# Row 2: Quick Co-op / Host / Join
+	# Row 2: Quick Co-op / Host / Join / Cancel
 	var p2p_btn_row: HBoxContainer = HBoxContainer.new()
 	p2p_btn_row.add_theme_constant_override("separation", 8)
 	p2p_vbox.add_child(p2p_btn_row)
 
-	var quick_p2p_btn: Button = Button.new()
-	quick_p2p_btn.text = "Quick Co-op P2P (Auto Join / Host)"
-	quick_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	quick_p2p_btn.size_flags_stretch_ratio = 1.5
-	quick_p2p_btn.modulate = Color(0.75, 1.0, 0.80)
-	quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
-	p2p_btn_row.add_child(quick_p2p_btn)
+	_quick_p2p_btn = Button.new()
+	_quick_p2p_btn.text = "Quick Co-op P2P (Auto Join / Host)"
+	_quick_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	_quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quick_p2p_btn.size_flags_stretch_ratio = 1.5
+	_quick_p2p_btn.modulate = Color(0.75, 1.0, 0.80)
+	_quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
+	p2p_btn_row.add_child(_quick_p2p_btn)
 
-	var host_p2p_btn: Button = Button.new()
-	host_p2p_btn.text = "Host P2P Room"
-	host_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	host_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host_p2p_btn.pressed.connect(_on_host_webrtc)
-	p2p_btn_row.add_child(host_p2p_btn)
+	_host_p2p_btn = Button.new()
+	_host_p2p_btn.text = "Host P2P Room"
+	_host_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	_host_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_host_p2p_btn.pressed.connect(_on_host_webrtc)
+	p2p_btn_row.add_child(_host_p2p_btn)
 
-	var join_p2p_btn: Button = Button.new()
-	join_p2p_btn.text = "Join P2P Room"
-	join_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	join_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	join_p2p_btn.pressed.connect(_on_join_webrtc)
-	p2p_btn_row.add_child(join_p2p_btn)
+	_join_p2p_btn = Button.new()
+	_join_p2p_btn.text = "Join P2P Room"
+	_join_p2p_btn.custom_minimum_size = Vector2(0, 36)
+	_join_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_join_p2p_btn.pressed.connect(_on_join_webrtc)
+	p2p_btn_row.add_child(_join_p2p_btn)
+
+	_cancel_p2p_btn = Button.new()
+	_cancel_p2p_btn.text = "Cancel"
+	_cancel_p2p_btn.custom_minimum_size = Vector2(76, 36)
+	_cancel_p2p_btn.visible = false
+	_cancel_p2p_btn.pressed.connect(_on_cancel_p2p)
+	p2p_btn_row.add_child(_cancel_p2p_btn)
 
 	# --- SECTION 2: Compact 2-Column Body ---
 	var columns: HBoxContainer = HBoxContainer.new()
@@ -322,24 +336,40 @@ func _on_start_single_player() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_game.tscn")
 
 
+func _set_connecting_state(connecting: bool, status_text: String) -> void:
+	_is_connecting_p2p = connecting
+	if _quick_p2p_btn != null:
+		_quick_p2p_btn.disabled = connecting
+	if _host_p2p_btn != null:
+		_host_p2p_btn.disabled = connecting
+	if _join_p2p_btn != null:
+		_join_p2p_btn.disabled = connecting
+	if _cancel_p2p_btn != null:
+		_cancel_p2p_btn.visible = connecting
+	if not status_text.is_empty() and _status_label != null:
+		_status_label.modulate = Color(0.98, 0.84, 0.45) if connecting else Color(0.65, 0.90, 0.72)
+		_status_label.text = status_text
+
+
+func _on_cancel_p2p() -> void:
+	NetworkManager.disconnect_session()
+	_set_connecting_state(false, "Cancelled.")
+
+
 func _on_quick_coop_webrtc() -> void:
 	ProceduralAudio.unlock_audio()
 	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
-	WorldClock.reset_clock(world_seed)
 	var err: Error = NetworkManager.quick_play_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
 	if err == OK:
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
 
 
 func _on_host_webrtc() -> void:
 	ProceduralAudio.unlock_audio()
 	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
-	WorldClock.reset_clock(world_seed)
 	var err: Error = NetworkManager.host_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
 	if err == OK:
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
 
 
 func _on_join_webrtc() -> void:
@@ -347,7 +377,22 @@ func _on_join_webrtc() -> void:
 	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
 	var err: Error = NetworkManager.join_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
 	if err == OK:
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
+
+
+func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> void:
+	_is_connecting_p2p = false
+	if is_host:
+		var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
+		WorldClock.reset_clock(world_seed)
+	get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+
+
+func _on_signaling_failed(reason: String) -> void:
+	_set_connecting_state(false, "")
+	if _status_label != null:
+		_status_label.modulate = Color(1.0, 0.45, 0.38)
+		_status_label.text = reason
 
 
 func _on_host_multiplayer() -> void:

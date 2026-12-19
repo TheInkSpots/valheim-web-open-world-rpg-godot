@@ -59,6 +59,15 @@ function allocatePeerId(room) {
   return room.nextId++;
 }
 
+function findRoom(codeOrId) {
+  const key = normalizeRoomCode(codeOrId);
+  if (rooms.has(key)) return rooms.get(key);
+  for (const room of rooms.values()) {
+    if (room.roomId.toUpperCase() === key) return room;
+  }
+  return null;
+}
+
 function pruneDeadPeers(room) {
   for (const [id, peer] of room.peers.entries()) {
     if (!peer || peer.ws.readyState !== WebSocket.OPEN) {
@@ -68,6 +77,13 @@ function pruneDeadPeers(room) {
 }
 
 const server = http.createServer((req, res) => {
+  const clientIp =
+    req.headers["cf-connecting-ip"] ||
+    req.headers["x-forwarded-for"] ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  log("HTTP", `${req.method} ${req.url} ip=${clientIp}`);
+
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -104,6 +120,15 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD_BYTES });
+
+server.on("upgrade", (req) => {
+  const clientIp =
+    req.headers["cf-connecting-ip"] ||
+    req.headers["x-forwarded-for"] ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  log("WS UPGRADE", `url=${req.url} ip=${clientIp}`);
+});
 
 wss.on("connection", (ws, req) => {
   const connId = nextConnId++;
@@ -208,18 +233,19 @@ wss.on("connection", (ws, req) => {
     );
   };
 
-  const joinRoom = (roomCode, playerName) => {
+  const joinRoom = (codeOrId, playerName) => {
     leaveCurrentRoom();
     const joinName = sanitizePlayerName(playerName, `Viking_c${connId}`);
-    log("PLAYER JOINING", `roomCode='${roomCode}' playerName='${joinName}' conn=#${connId}`);
+    log("PLAYER JOINING", `target='${codeOrId}' playerName='${joinName}' conn=#${connId}`);
 
-    const room = rooms.get(roomCode);
+    const room = findRoom(codeOrId);
     if (!room) {
-      const reason = `Room '${roomCode}' not found.`;
-      log("JOIN FAILED", `roomCode='${roomCode}' playerName='${joinName}' conn=#${connId} reason='${reason}'`);
+      const reason = `Room '${codeOrId}' not found.`;
+      log("JOIN FAILED", `target='${codeOrId}' playerName='${joinName}' conn=#${connId} reason='${reason}'`);
       send(ws, { type: "error", message: reason });
       return;
     }
+    const roomCode = room.roomCode;
     pruneDeadPeers(room);
     const hostPeer = room.peers.get(1);
     if (!hostPeer) {
@@ -284,14 +310,14 @@ wss.on("connection", (ws, req) => {
 
       case "join_or_host": {
         const code = normalizeRoomCode(msg.room);
-        const existing = rooms.get(code);
+        const existing = findRoom(code);
         if (existing) {
           pruneDeadPeers(existing);
         }
         if (!existing || !existing.peers.has(1)) {
           hostRoom(code, msg.name);
         } else {
-          joinRoom(code, msg.name);
+          joinRoom(existing.roomCode, msg.name);
         }
         return;
       }
@@ -349,7 +375,8 @@ wss.on("connection", (ws, req) => {
   });
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  log("SERVER START", `Valheim WebRTC Signaling Server listening on http://0.0.0.0:${PORT}`);
+server.listen(PORT, () => {
+  const addr = server.address();
+  log("SERVER START", `Valheim WebRTC Signaling Server listening on ${JSON.stringify(addr)} (dual-stack IPv4+IPv6)`);
   log("SERVER START", `Health check: http://localhost:${PORT}/health`);
 });

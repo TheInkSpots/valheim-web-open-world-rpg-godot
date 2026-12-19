@@ -276,8 +276,8 @@ func _refresh_players() -> void:
 	for ch: Node in _players_vbox.get_children():
 		ch.queue_free()
 
-	var local_id: int = 1
-	if NetworkManager.is_multiplayer_active and multiplayer.multiplayer_peer != null:
+	var local_id: int = NetworkManager.local_peer_id
+	if local_id <= 0 and NetworkManager.is_multiplayer_active and multiplayer.multiplayer_peer != null:
 		local_id = multiplayer.get_unique_id()
 
 	var peer_ids: Array[int] = []
