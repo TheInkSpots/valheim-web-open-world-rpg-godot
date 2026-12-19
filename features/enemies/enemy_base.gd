@@ -32,6 +32,8 @@ var loot_table: Array[Dictionary] = [] # [{"id": StringName, "min": int, "max": 
 var health: HealthComponent
 var state: AIState = AIState.IDLE
 var target_player: Node3D = null
+var tameable: TameableComponent = null
+var rider: Node3D = null
 
 var _state_timer: float = 0.0
 var _attack_timer: float = 0.0
@@ -39,9 +41,11 @@ var _patrol_target: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 var _hp_label: Label3D
 var _visual_root: Node3D
+var _visual_adapter: VisualRigAdapter = null
 var _net_target_pos: Vector3 = Vector3.ZERO
 var _net_target_yaw: float = 0.0
 var _net_has_state: bool = false
+var _stomp_cooldown: float = 0.0
 
 
 func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
@@ -80,18 +84,167 @@ func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
 	health.health_changed.connect(_on_health_changed)
 	health.staggered.connect(_on_staggered)
 
+	if arch_id in [&"boar", &"wolf", &"lox"] and tameable == null:
+		tameable = TameableComponent.new()
+		tameable.name = "TameableComponent"
+		tameable.load_config_for_species(arch_id)
+		tameable.star_level = star_level
+		add_child(tameable)
+		tameable.tamed.connect(_on_tamed)
+		tameable.offspring_spawned.connect(_on_offspring_spawned)
+		tameable.matured.connect(_on_matured)
+
+
+func configure_as_offspring(species_id: StringName, p_star: int, mature_at: float) -> void:
+	configure_archetype(species_id, p_star)
+	body_scale *= 0.5
+	if tameable != null:
+		tameable.is_tamed = true
+		tameable.is_offspring = true
+		tameable.mature_world_time = mature_at
+		tameable.prevent_dawn_despawn = true
+	if is_inside_tree():
+		_apply_tamed_groups()
+
 
 func _ready() -> void:
 	add_to_group(&"enemies")
-	collision_layer = 8 # Layer 4: Enemy
+	collision_layer = 8 | (16 if tameable != null else 0) # Layer 4: Enemy [+ Layer 5: Interactable]
 	collision_mask = 1 | 2 | 4 | 8 # Terrain, Building, Player, Enemy
 
 	if health == null:
 		configure_archetype(archetype_id, star_level)
+	if tameable != null:
+		add_to_group(&"tameable_creatures")
+		if tameable.is_tamed:
+			_apply_tamed_groups()
 
 	_home_pos = global_position
 	_patrol_target = _home_pos
 	_build_body_and_mesh()
+
+
+func _apply_tamed_groups() -> void:
+	remove_from_group(&"enemies")
+	add_to_group(&"tamed_creatures")
+	add_to_group(&"shieldable_allies")
+
+
+func _on_tamed(_c: Node3D) -> void:
+	_apply_tamed_groups()
+	state = AIState.IDLE
+	target_player = null
+	ProceduralAudio.play_sfx(&"forsaken_power", -8.0)
+	EventBus.notification_posted.emit("%s is tame!" % display_name, Color(1.0, 0.58, 0.78))
+
+
+func _on_offspring_spawned(species_id: StringName, child_star: int, spawn_pos: Vector3) -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.current_scene == null:
+		return
+	var child: EnemyBase = EnemyBase.new()
+	var grow_s: float = tameable.config.grow_seconds if (tameable != null and tameable.config != null) else 1800.0
+	child.configure_as_offspring(species_id, child_star, WorldClock.get_total_world_seconds() + grow_s)
+	tree.current_scene.add_child(child)
+	child.global_position = spawn_pos
+
+
+func _on_matured(_c: Node3D) -> void:
+	body_scale *= 2.0
+	if _visual_root != null:
+		_visual_root.scale = Vector3.ONE
+	EventBus.notification_posted.emit("%s has grown into an adult!" % display_name, Color(0.65, 0.96, 0.68))
+
+
+func apply_protection_bubble(shield_hp: float, _duration: float = 120.0) -> void:
+	if health != null:
+		health.blood_shield_hp = maxf(health.blood_shield_hp, shield_hp)
+
+
+func get_interact_prompt() -> String:
+	if tameable == null:
+		return ""
+	var near_fire: bool = _is_near_lit_fire(6.0)
+	var st: String = tameable.get_status_text(WorldClock.get_total_world_seconds(), near_fire)
+	if tameable.is_tamed and tameable.config != null:
+		if tameable.config.can_follow_command:
+			return "[E] %s — Toggle Follow/Stay" % st
+		if tameable.config.can_be_ridden:
+			return "[E] %s" % ("Mount Lox" if tameable.has_saddle else "Equip Lox Saddle (Need Lox Saddle)")
+	return st
+
+
+func interact(player: Node) -> void:
+	if tameable == null:
+		return
+	if not tameable.is_tamed:
+		EventBus.notification_posted.emit(get_interact_prompt(), Color(0.96, 0.86, 0.48))
+		return
+	if tameable.config != null and tameable.config.can_follow_command:
+		tameable.command_state = 0 if tameable.command_state == 1 else 1
+		tameable.owner_peer_id = NetworkManager.local_peer_id
+		target_player = player as Node3D if tameable.command_state == 1 else null
+		EventBus.notification_posted.emit(
+			"%s is %s!" % [display_name, "following" if tameable.command_state == 1 else "staying"],
+			Color(0.68, 0.95, 0.72)
+		)
+	elif tameable.config != null and tameable.config.can_be_ridden:
+		if not tameable.has_saddle:
+			var inv: InventoryComponent = player.get_node_or_null("InventoryComponent") as InventoryComponent
+			if inv != null and inv.remove_item(tameable.config.saddle_item_id, 1):
+				tameable.has_saddle = true
+				EventBus.notification_posted.emit("Equipped Lox Saddle! Press [E] again to ride.", Color(0.98, 0.84, 0.42))
+			else:
+				EventBus.notification_posted.emit("Craft a Lox Saddle at Workbench first.", Color(0.96, 0.56, 0.28))
+		elif player.has_method(&"mount_lox"):
+			player.call(&"mount_lox", self)
+
+
+func get_saddle_world_position() -> Vector3:
+	if _visual_adapter != null:
+		var sock: BoneAttachment3D = _visual_adapter.get_socket(&"Socket_Saddle")
+		if sock != null:
+			return sock.global_position + Vector3(0.0, 0.45, 0.0)
+	return global_position + Vector3(0.0, 1.9 * body_scale, 0.0)
+
+
+func apply_rider_control(move_dir: Vector3, wants_sprint: bool, wants_stomp: bool, delta: float) -> void:
+	if tameable == null:
+		return
+	if _stomp_cooldown > 0.0:
+		_stomp_cooldown -= delta
+	var speed: float = move_speed
+	if wants_sprint and move_dir.length_squared() > 0.01 and tameable.mount_stamina > 1.0:
+		speed = move_speed * 1.85
+		tameable.mount_stamina = maxf(0.0, tameable.mount_stamina - 22.0 * delta)
+	else:
+		tameable.mount_stamina = minf(tameable.mount_stamina_max, tameable.mount_stamina + 14.0 * delta)
+	if move_dir.length_squared() > 0.01:
+		_steer_toward(move_dir, speed, delta)
+	else:
+		velocity.x = lerpf(velocity.x, 0.0, 10.0 * delta)
+		velocity.z = lerpf(velocity.z, 0.0, 10.0 * delta)
+	if wants_stomp and _stomp_cooldown <= 0.0 and tameable.mount_stamina >= 25.0:
+		tameable.mount_stamina -= 25.0
+		_stomp_cooldown = 1.6
+		DamagePopup3D.spawn(get_tree().current_scene, global_position + Vector3(0.0, 1.0, 0.0), "STOMP!", &"crit")
+		for e: Node in get_tree().get_nodes_in_group(&"enemies"):
+			if e != self and e is Node3D and (e as Node3D).global_position.distance_to(global_position) <= 4.2:
+				if e.has_method(&"receive_damage"):
+					e.call(&"receive_damage", DamageData.create(65.0, DamageData.DamageType.BLUNT, 55.0, 7.0), self)
+	_apply_vertical_and_slide(delta)
+	if _visual_adapter != null:
+		_visual_adapter.set_move_blend(clampf(Vector2(velocity.x, velocity.z).length() / maxf(0.1, move_speed * 1.85), 0.0, 1.0))
+
+
+func _is_near_lit_fire(radius: float) -> bool:
+	if not is_inside_tree():
+		return false
+	for bp: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+		if bp is BuildPiece and (bp as BuildPiece).is_lit_fire():
+			if (bp as Node3D).global_position.distance_to(global_position) <= radius:
+				return true
+	return false
 
 
 func _physics_process(delta: float) -> void:
@@ -108,6 +261,24 @@ func _physics_process(delta: float) -> void:
 	if _attack_timer > 0.0:
 		_attack_timer -= delta
 
+	if rider != null:
+		return
+
+	if tameable != null:
+		var near_fire: bool = _is_near_lit_fire(6.0)
+		var alerted: bool = state == AIState.CHASE or state == AIState.ATTACK
+		tameable.tick_simulation(delta, WorldClock.get_total_world_seconds(), alerted, near_fire)
+		if near_fire and tameable.config != null and tameable.config.fears_fire_while_wild and not tameable.is_tamed:
+			_steer_toward(Vector3.BACK, move_speed * 1.2, delta)
+			_apply_vertical_and_slide(delta)
+			return
+		if tameable.is_tamed:
+			_tick_tamed_ai(delta)
+			_apply_vertical_and_slide(delta)
+			if _visual_adapter != null:
+				_visual_adapter.set_move_blend(clampf(Vector2(velocity.x, velocity.z).length() / maxf(0.1, move_speed), 0.0, 1.0))
+			return
+
 	if health.is_staggered():
 		state = AIState.STAGGERED
 		velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
@@ -120,6 +291,38 @@ func _physics_process(delta: float) -> void:
 	_update_target()
 	_tick_ai(delta)
 	_apply_vertical_and_slide(delta)
+	if _visual_adapter != null:
+		_visual_adapter.set_move_blend(clampf(Vector2(velocity.x, velocity.z).length() / maxf(0.1, move_speed), 0.0, 1.0))
+
+
+func _tick_tamed_ai(delta: float) -> void:
+	# Tamed wolves in FOLLOW mode track the player and fight hostile enemies
+	var enemy_target: Node3D = null
+	if tameable != null and tameable.config != null and tameable.config.can_follow_command:
+		var best_d: float = 14.0
+		for en: Node in get_tree().get_nodes_in_group(&"enemies"):
+			if en != self and en is Node3D and is_instance_valid(en):
+				var d: float = (en as Node3D).global_position.distance_to(global_position)
+				if d < best_d:
+					best_d = d
+					enemy_target = en as Node3D
+	if enemy_target != null:
+		var to_e: Vector3 = enemy_target.global_position - global_position
+		if Vector2(to_e.x, to_e.z).length() <= attack_range:
+			if _attack_timer <= 0.0:
+				_execute_attack(enemy_target)
+				_attack_timer = attack_cooldown
+		else:
+			_steer_toward(to_e.normalized(), move_speed, delta)
+		return
+	if tameable != null and tameable.command_state == 1 and target_player != null and is_instance_valid(target_player):
+		var to_owner: Vector3 = target_player.global_position - global_position
+		to_owner.y = 0.0
+		if to_owner.length() > 3.5:
+			_steer_toward(to_owner.normalized(), move_speed, delta)
+			return
+	velocity.x = lerpf(velocity.x, 0.0, 8.0 * delta)
+	velocity.z = lerpf(velocity.z, 0.0, 8.0 * delta)
 
 
 func serialize_network_state() -> Dictionary:
@@ -159,6 +362,8 @@ func apply_network_state(d: Dictionary) -> void:
 
 
 func play_attack_lunge() -> void:
+	if _visual_adapter != null:
+		_visual_adapter.play_upper_action(&"Attack_1")
 	if _visual_root != null:
 		var tw: Tween = create_tween()
 		tw.tween_property(_visual_root, "position:z", -0.35, 0.09)
@@ -168,6 +373,9 @@ func play_attack_lunge() -> void:
 func receive_damage(data: DamageData, attacker: Node = null) -> float:
 	if state == AIState.DEAD:
 		return 0.0
+	if tameable != null and tameable.is_tamed and attacker != null and attacker.is_in_group(&"players"):
+		if data == null or data.source_name != &"butcher_knife":
+			return 0.0
 	if is_network_puppet:
 		NetworkManager.request_enemy_damage(net_id, data)
 		return maxf(1.0, data.amount)
@@ -405,6 +613,23 @@ func _build_body_and_mesh() -> void:
 	var eye_col: Color = Color(0.3, 0.95, 0.35) if not is_passive else Color(0.95, 0.85, 0.65)
 	eye.material_override = PixelMaterialLibrary.get_material(&"enemy_eye", eye_col, 0.2, eye_col * 1.4)
 	_visual_root.add_child(eye)
+
+	var glb_map: Dictionary = {
+		&"boar": ["res://assets/models/creatures/boar.glb", true],
+		&"wolf": ["res://assets/models/creatures/wolf.glb", true],
+		&"lox": ["res://assets/models/creatures/lox.glb", true],
+		&"skeleton": ["res://assets/models/creatures/skeleton_minion.glb", false],
+	}
+	if glb_map.has(archetype_id):
+		var ginfo: Array = glb_map[archetype_id]
+		var gpath: String = String(ginfo[0])
+		if ResourceLoader.exists(gpath):
+			_visual_adapter = VisualRigAdapter.new()
+			_visual_adapter.name = "RigAdapter"
+			_visual_adapter.scale = Vector3.ONE * (body_scale if archetype_id != &"lox" else body_scale * 0.52)
+			var star_tint: Color = Color.WHITE if star_level == 0 else (Color(1.0, 0.90, 0.72) if star_level == 1 else Color(1.0, 0.68, 0.68))
+			_visual_adapter.configure(gpath, _visual_root, bool(ginfo[1]), star_tint, true)
+			add_child(_visual_adapter)
 
 	_hp_label = Label3D.new()
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED

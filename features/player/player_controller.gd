@@ -30,8 +30,10 @@ var pitch: float = -0.22
 var respawn_position: Vector3 = Vector3(0.0, 7.5, 4.0)
 var ui_blocking_input: bool = false
 var current_ship: Node = null # ShipController when piloting a boat
+var current_mount: EnemyBase = null # Tamed Lox when riding
 var build_system: Node = null
 var is_sneaking: bool = false
+var visual_adapter: VisualRigAdapter = null
 
 var _dodge_timer: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
@@ -79,7 +81,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed(&"interact"):
-		if current_ship != null and is_instance_valid(current_ship):
+		if current_mount != null and is_instance_valid(current_mount):
+			dismount_lox()
+		elif current_ship != null and is_instance_valid(current_ship):
 			dismount_ship()
 		else:
 			interaction_component.try_interact(self)
@@ -150,6 +154,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if health_component.is_dead:
+		return
+
+	if current_mount != null and is_instance_valid(current_mount):
+		_process_lox_mount(delta)
 		return
 
 	if current_ship != null and is_instance_valid(current_ship):
@@ -298,6 +306,41 @@ func dismount_ship() -> void:
 	EventBus.sailing_state_changed.emit(false, "", 0, 0.0, 0.0)
 
 
+func mount_lox(lox: EnemyBase) -> void:
+	if lox == null or lox.tameable == null:
+		return
+	current_mount = lox
+	lox.rider = self
+	EventBus.mount_state_changed.emit(true, lox.display_name, lox.tameable.mount_stamina, lox.tameable.mount_stamina_max)
+	EventBus.notification_posted.emit("Riding %s — [WASD] Move, [Shift] Sprint, [Space/LMB] Stomp, [E] Dismount" % lox.display_name, Color(0.95, 0.84, 0.45))
+
+
+func dismount_lox() -> void:
+	if current_mount != null and is_instance_valid(current_mount):
+		current_mount.rider = null
+		global_position = current_mount.global_position + Vector3(1.6, 0.8, 0.0)
+	current_mount = null
+	EventBus.mount_state_changed.emit(false, "", 0.0, 1.0)
+
+
+func _process_lox_mount(delta: float) -> void:
+	var input_vec: Vector2 = Vector2.ZERO
+	var wants_sprint: bool = false
+	var wants_stomp: bool = false
+	if not ui_blocking_input:
+		input_vec = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+		wants_sprint = Input.is_action_pressed(&"sprint")
+		wants_stomp = Input.is_action_just_pressed(&"jump") or Input.is_action_just_pressed(&"attack_primary")
+	var cam_basis: Basis = Basis(Vector3.UP, yaw)
+	var move_dir: Vector3 = (cam_basis * Vector3(input_vec.x, 0.0, input_vec.y)).normalized()
+	current_mount.apply_rider_control(move_dir, wants_sprint, wants_stomp, delta)
+	global_position = current_mount.get_saddle_world_position()
+	visual_root.rotation.y = current_mount.rotation.y
+	if current_mount.tameable != null:
+		EventBus.mount_state_changed.emit(true, current_mount.display_name, current_mount.tameable.mount_stamina, current_mount.tameable.mount_stamina_max)
+	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"idle", survival_stats.pvp_enabled)
+
+
 func receive_damage(data: DamageData, attacker: Node = null) -> float:
 	var dealt: float = combat_component.process_incoming_attack(data, attacker)
 	if dealt > 0.0:
@@ -405,6 +448,13 @@ func _on_equipment_changed() -> void:
 	health_component.armor = inventory_component.get_total_armor()
 	if _left_shield != null:
 		_left_shield.visible = inventory_component.get_equipped_shield_data() != null
+	if visual_adapter != null and visual_adapter.has_gltf_skeleton():
+		var w_path: String = "res://assets/models/weapons/weapon_axe.glb"
+		var s_path: String = "res://assets/models/weapons/shield_round.glb"
+		var h_path: String = "res://assets/models/weapons/helm_viking.glb"
+		visual_adapter.equip_socket_mesh(&"Socket_Hand_R", load(w_path) as PackedScene if (inventory_component.get_equipped_weapon_data() != null and ResourceLoader.exists(w_path)) else null)
+		visual_adapter.equip_socket_mesh(&"Socket_Hand_L", load(s_path) as PackedScene if (inventory_component.get_equipped_shield_data() != null and ResourceLoader.exists(s_path)) else null)
+		visual_adapter.equip_socket_mesh(&"Socket_Head", load(h_path) as PackedScene if (inventory_component.equipped_helm != &"" and ResourceLoader.exists(h_path)) else null)
 
 
 func _on_player_damaged(final_dmg: float, _data: DamageData, _tag: StringName) -> void:
@@ -416,9 +466,18 @@ func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> v
 	_swing_anim_timer = 0.28
 	if visual_root != null:
 		visual_root.rotation.y = yaw
+	if visual_adapter != null:
+		var clip: StringName = &"Attack_1" if _step <= 1 else (&"Attack_2" if _step == 2 else &"Attack_3")
+		var active_w: ItemData = inventory_component.get_equipped_weapon_data()
+		if active_w != null and active_w.category in [ItemData.Category.STAFF_ELEMENTAL, ItemData.Category.STAFF_BLOOD]:
+			clip = &"Cast_Magic"
+		elif active_w != null and active_w.category == ItemData.Category.BOW:
+			clip = &"Bow_Draw"
+		visual_adapter.play_upper_action(clip)
 
 
 func _on_player_died(_killer: DamageData) -> void:
+	dismount_lox()
 	dismount_ship()
 	var death_pos: Vector3 = global_position
 	var no_drain: bool = survival_stats.has_effect(&"no_skill_drain")
@@ -509,8 +568,26 @@ func _build_viking_mesh() -> void:
 	shield_mesh.material_override = PixelMaterialLibrary.get_material(&"wood_shield", Color(0.64, 0.44, 0.24))
 	_left_shield.add_child(shield_mesh)
 
+	if ResourceLoader.exists("res://assets/models/characters/viking.glb"):
+		var proc_group: Node3D = Node3D.new()
+		proc_group.name = "ProceduralViking"
+		var to_move: Array[Node] = []
+		for ch: Node in visual_root.get_children():
+			to_move.append(ch)
+		visual_root.add_child(proc_group)
+		for ch: Node in to_move:
+			visual_root.remove_child(ch)
+			proc_group.add_child(ch)
+		visual_adapter = VisualRigAdapter.new()
+		visual_adapter.name = "VisualRigAdapter"
+		visual_adapter.configure("res://assets/models/characters/viking.glb", proc_group, false, Color.WHITE, true)
+		visual_root.add_child(visual_adapter)
+
 
 func _animate_viking_rig(delta: float, moving: bool) -> void:
+	if visual_adapter != null:
+		var spd: float = clampf(Vector2(velocity.x, velocity.z).length() / SPRINT_SPEED, 0.0, 1.0)
+		visual_adapter.set_move_blend(spd)
 	if moving:
 		_walk_bob_time += delta * 10.0
 		visual_root.position.y = absf(sin(_walk_bob_time)) * 0.07

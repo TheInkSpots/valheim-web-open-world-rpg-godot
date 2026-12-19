@@ -196,6 +196,8 @@ func _despawn_far_enemies() -> void:
 		if node is BossController or not (node is EnemyBase):
 			continue
 		var enemy: EnemyBase = node as EnemyBase
+		if enemy.tameable != null and (enemy.tameable.is_tamed or enemy.tameable.prevent_dawn_despawn):
+			continue
 		var far_from_all: bool = true
 		for p: Node3D in players:
 			if enemy.global_position.distance_to(p.global_position) <= 95.0:

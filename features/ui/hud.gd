@@ -55,6 +55,9 @@ var _build_panel: PanelContainer
 var _build_banner: Label
 var _sailing_panel: PanelContainer
 var _sailing_banner: Label
+var _mount_panel: PanelContainer
+var _mount_label: Label
+var _mount_bar: ProgressBar
 var _bow_bar: ProgressBar
 var _reticle_ticks: Array[ColorRect] = []
 var _notif_box: VBoxContainer
@@ -135,6 +138,7 @@ func _connect_signals() -> void:
 	EventBus.boss_encounter_updated.connect(_on_boss_updated)
 	EventBus.build_mode_changed.connect(_on_build_mode_changed)
 	EventBus.sailing_state_changed.connect(_on_sailing_changed)
+	EventBus.mount_state_changed.connect(_on_mount_state_changed)
 	EventBus.forsaken_power_updated.connect(_on_forsaken_updated)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
@@ -488,6 +492,28 @@ func _build_hud_tree() -> void:
 	_sailing_banner.modulate = Color(0.60, 0.92, 1.0)
 	_sailing_panel.add_child(_sailing_banner)
 
+	_mount_panel = PanelContainer.new()
+	_mount_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_mount_panel.offset_left = -160
+	_mount_panel.offset_top = -132
+	_mount_panel.offset_right = 160
+	_mount_panel.offset_bottom = -96
+	_mount_panel.visible = false
+	_mount_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mount_panel.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.11, 0.08, 0.05, 0.88), Color(0.95, 0.72, 0.28, 0.90), 5, 5, 1))
+	root.add_child(_mount_panel)
+	var m_vb: VBoxContainer = VBoxContainer.new()
+	m_vb.add_theme_constant_override("separation", 2)
+	m_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mount_panel.add_child(m_vb)
+	_mount_label = Label.new()
+	_mount_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mount_label.add_theme_font_size_override("font_size", 11)
+	_mount_label.modulate = Color(0.98, 0.86, 0.48)
+	m_vb.add_child(_mount_label)
+	_mount_bar = _make_vital_bar(Color(0.95, 0.78, 0.24), 280.0, 10.0)
+	m_vb.add_child(_mount_bar)
+
 	# --- NOTIFICATIONS FEED (below Boss Bar) ---
 	_notif_box = VBoxContainer.new()
 	_notif_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -709,6 +735,16 @@ func _on_bow_charge_changed(charge_ratio: float, active: bool) -> void:
 	_bow_bar.visible = active
 	_bow_bar.max_value = 1.0
 	_bow_bar.value = charge_ratio
+
+
+func _on_mount_state_changed(active: bool, mount_name: String, stamina: float, max_stam: float) -> void:
+	if _mount_panel == null:
+		return
+	_mount_panel.visible = active
+	if active:
+		_mount_label.text = "%s Stamina (%d / %d)  [E] Dismount" % [mount_name, int(round(stamina)), int(round(max_stam))]
+		_mount_bar.max_value = maxf(1.0, max_stam)
+		_mount_bar.value = stamina
 
 
 func _on_active_hotbar_changed(_slot: int, _item: ItemData) -> void:

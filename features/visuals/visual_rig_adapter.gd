@@ -1,0 +1,277 @@
+class_name VisualRigAdapter
+extends Node3D
+## Drop-in glTF 2.0 (.glb) skeletal rig adapter with automatic BoneAttachment3D sockets,
+## Nearest-filtered low-res materials, AnimationTree (BlendSpace1D locomotion + masked UpperOneShot),
+## distance animation culling, spectral/star tinting, and procedural fallback toggle.
+
+signal anim_event(event_name: StringName)
+
+@export var use_gltf_mesh: bool = true
+@export var gltf_scene: PackedScene = null
+@export var procedural_fallback: Node3D = null
+@export var variant_tint: Color = Color.WHITE
+@export var is_quadruped: bool = false
+@export var cull_anim_distance: float = 55.0
+
+var _rig_instance: Node3D = null
+var _skeleton: Skeleton3D = null
+var _anim_player: AnimationPlayer = null
+var _anim_tree: AnimationTree = null
+var _active_sockets: Dictionary = {} # StringName -> BoneAttachment3D
+var _equipped_nodes: Dictionary = {} # StringName -> Node3D
+var _action_clips: Array[StringName] = []
+var _last_blend: float = 0.0
+var _cull_timer: float = 0.0
+
+
+func _ready() -> void:
+	_rebuild_active_visual()
+
+
+func configure(p_gltf_path: String, p_fallback: Node3D, p_quadruped: bool = false, p_tint: Color = Color.WHITE, p_use_gltf: bool = true) -> void:
+	procedural_fallback = p_fallback
+	is_quadruped = p_quadruped
+	variant_tint = p_tint
+	use_gltf_mesh = p_use_gltf
+	if not p_gltf_path.is_empty() and ResourceLoader.exists(p_gltf_path):
+		var res: Resource = load(p_gltf_path)
+		if res is PackedScene:
+			gltf_scene = res as PackedScene
+	if is_inside_tree():
+		_rebuild_active_visual()
+
+
+func set_use_gltf(enabled: bool) -> void:
+	use_gltf_mesh = enabled
+	_rebuild_active_visual()
+
+
+func has_gltf_skeleton() -> bool:
+	return _skeleton != null and is_instance_valid(_skeleton)
+
+
+func get_socket(socket_name: StringName) -> BoneAttachment3D:
+	var sock: BoneAttachment3D = _active_sockets.get(socket_name, null) as BoneAttachment3D
+	if sock != null and is_instance_valid(sock):
+		return sock
+	return null
+
+
+func set_move_blend(norm_speed: float) -> void:
+	_last_blend = clampf(norm_speed, 0.0, 1.0)
+	if _anim_tree != null and _anim_tree.active:
+		_anim_tree.set("parameters/Locomotion/blend_position", _last_blend)
+
+
+func play_upper_action(clip_name: StringName) -> void:
+	if _anim_tree == null or not _anim_tree.active:
+		return
+	if not _action_clips.has(clip_name):
+		return
+	_anim_tree.set("parameters/ActionState/transition_request", String(clip_name))
+	_anim_tree.set("parameters/UpperOneShot/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func equip_socket_mesh(socket_name: StringName, item_scene: PackedScene) -> void:
+	if _equipped_nodes.has(socket_name):
+		var old_node: Node = _equipped_nodes[socket_name] as Node
+		if old_node != null and is_instance_valid(old_node):
+			old_node.queue_free()
+		_equipped_nodes.erase(socket_name)
+	var sock: BoneAttachment3D = get_socket(socket_name)
+	if sock == null or item_scene == null:
+		return
+	var mesh_node: Node3D = item_scene.instantiate() as Node3D
+	if mesh_node == null:
+		return
+	_enforce_nearest_and_tint(mesh_node, Color.WHITE)
+	sock.add_child(mesh_node)
+	_equipped_nodes[socket_name] = mesh_node
+
+
+func emit_anim_event(event_name: StringName) -> void:
+	anim_event.emit(event_name)
+
+
+func _process(delta: float) -> void:
+	if _anim_tree == null:
+		return
+	_cull_timer += delta
+	if _cull_timer < 0.5:
+		return
+	_cull_timer = 0.0
+	var cam: Camera3D = get_viewport().get_camera_3d() if get_viewport() != null else null
+	if cam == null:
+		return
+	var dist: float = cam.global_position.distance_to(global_position)
+	_anim_tree.active = dist <= cull_anim_distance
+
+
+func _rebuild_active_visual() -> void:
+	if _rig_instance != null and is_instance_valid(_rig_instance):
+		_rig_instance.queue_free()
+		_rig_instance = null
+	_skeleton = null
+	_anim_player = null
+	_anim_tree = null
+	_active_sockets.clear()
+	_equipped_nodes.clear()
+	_action_clips.clear()
+
+	if use_gltf_mesh and gltf_scene != null:
+		if procedural_fallback != null:
+			procedural_fallback.visible = false
+		var inst: Node = gltf_scene.instantiate()
+		if inst is Node3D:
+			_rig_instance = inst as Node3D
+			add_child(_rig_instance)
+			_bind_rig(_rig_instance)
+	elif procedural_fallback != null:
+		procedural_fallback.visible = true
+
+
+func _bind_rig(rig_root: Node3D) -> void:
+	_enforce_nearest_and_tint(rig_root, variant_tint)
+
+	var found_skels: Array[Node] = rig_root.find_children("*", "Skeleton3D", true, false)
+	if not found_skels.is_empty():
+		_skeleton = found_skels[0] as Skeleton3D
+		_ensure_sockets(_skeleton)
+
+	for existing_sock: Node in rig_root.find_children("Socket_*", "BoneAttachment3D", true, false):
+		if existing_sock is BoneAttachment3D:
+			_active_sockets[StringName(existing_sock.name)] = existing_sock as BoneAttachment3D
+
+	var existing_tree: AnimationTree = rig_root.find_child("AnimationTree", true, false) as AnimationTree
+	var anim_players: Array[Node] = rig_root.find_children("*", "AnimationPlayer", true, false)
+	if not anim_players.is_empty():
+		_anim_player = anim_players[0] as AnimationPlayer
+		if existing_tree != null:
+			_anim_tree = existing_tree
+			_anim_tree.active = true
+		else:
+			_build_animation_tree(rig_root, _anim_player)
+
+
+func _ensure_sockets(skel: Skeleton3D) -> void:
+	var socket_map: Dictionary = {
+		&"Socket_FX_Chest": "Chest",
+		&"Socket_Head": "Head",
+		&"Socket_Back": "Chest",
+	}
+	if is_quadruped:
+		socket_map[&"Socket_Saddle"] = "Spine"
+	else:
+		socket_map[&"Socket_Hand_R"] = "Hand.R"
+		socket_map[&"Socket_Hand_L"] = "Hand.L"
+
+	for sock_var: Variant in socket_map.keys():
+		var sock_name: StringName = sock_var as StringName
+		var bone_name: String = String(socket_map[sock_var])
+		var existing: Node = skel.get_node_or_null(NodePath(String(sock_name)))
+		if existing is BoneAttachment3D:
+			_active_sockets[sock_name] = existing as BoneAttachment3D
+			continue
+		var bone_idx: int = skel.find_bone(bone_name)
+		if bone_idx < 0:
+			continue
+		var ba: BoneAttachment3D = BoneAttachment3D.new()
+		ba.name = String(sock_name)
+		ba.bone_name = bone_name
+		skel.add_child(ba)
+		_active_sockets[sock_name] = ba
+
+
+func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> void:
+	var avail: PackedStringArray = anim_player.get_animation_list()
+	if avail.is_empty():
+		return
+
+	# Ensure looping on locomotion clips
+	for loop_clip: String in ["Idle", "Walk", "Run", "Sprint", "Swim_Idle", "Swim_Move"]:
+		if anim_player.has_animation(loop_clip):
+			anim_player.get_animation(loop_clip).loop_mode = Animation.LOOP_LINEAR
+
+	var bt: AnimationNodeBlendTree = AnimationNodeBlendTree.new()
+
+	var loco: AnimationNodeBlendSpace1D = AnimationNodeBlendSpace1D.new()
+	loco.min_space = 0.0
+	loco.max_space = 1.0
+	var loco_points: Array[Array] = [["Idle", 0.0], ["Walk", 0.35], ["Run", 0.70], ["Sprint", 1.0]]
+	var added_loco: int = 0
+	for pair: Array in loco_points:
+		var cname: String = String(pair[0])
+		if anim_player.has_animation(cname):
+			var an: AnimationNodeAnimation = AnimationNodeAnimation.new()
+			an.animation = StringName(cname)
+			loco.add_blend_point(an, float(pair[1]), -1, StringName(cname))
+			added_loco += 1
+	if added_loco == 0:
+		var fallback_an: AnimationNodeAnimation = AnimationNodeAnimation.new()
+		fallback_an.animation = StringName(avail[0])
+		loco.add_blend_point(fallback_an, 0.0, -1, &"Idle")
+	bt.add_node(&"Locomotion", loco)
+
+	var candidate_actions: Array[StringName] = [
+		&"Attack_1", &"Attack_2", &"Attack_3", &"Attack_Heavy",
+		&"Bow_Draw", &"Cast_Magic", &"Block_Hold", &"Hit_Stagger", &"Death",
+	]
+	for cname: StringName in candidate_actions:
+		if anim_player.has_animation(String(cname)):
+			_action_clips.append(cname)
+
+	if _action_clips.is_empty():
+		bt.connect_node(&"output", 0, &"Locomotion")
+	else:
+		var trans: AnimationNodeTransition = AnimationNodeTransition.new()
+		trans.input_count = _action_clips.size()
+		bt.add_node(&"ActionState", trans)
+		for i: int in range(_action_clips.size()):
+			var cname: StringName = _action_clips[i]
+			trans.set_input_name(i, String(cname))
+			var an_node_name: StringName = StringName("Act_%s" % String(cname))
+			var act_anim: AnimationNodeAnimation = AnimationNodeAnimation.new()
+			act_anim.animation = cname
+			bt.add_node(an_node_name, act_anim)
+			bt.connect_node(&"ActionState", i, an_node_name)
+
+		var oneshot: AnimationNodeOneShot = AnimationNodeOneShot.new()
+		oneshot.fadein_time = 0.08
+		oneshot.fadeout_time = 0.14
+		if not is_quadruped and _skeleton != null:
+			var skel_path: String = String(rig_root.get_path_to(_skeleton))
+			oneshot.filter_enabled = true
+			for bone_n: String in ["Spine", "Chest", "Neck", "Head", "Shoulder.L", "UpperArm.L", "LowerArm.L", "Hand.L", "Shoulder.R", "UpperArm.R", "LowerArm.R", "Hand.R"]:
+				if _skeleton.find_bone(bone_n) >= 0:
+					oneshot.set_filter_path(NodePath("%s:%s" % [skel_path, bone_n]), true)
+		bt.add_node(&"UpperOneShot", oneshot)
+		bt.connect_node(&"UpperOneShot", 0, &"Locomotion")
+		bt.connect_node(&"UpperOneShot", 1, &"ActionState")
+		bt.connect_node(&"output", 0, &"UpperOneShot")
+
+	_anim_tree = AnimationTree.new()
+	_anim_tree.name = "AnimationTree"
+	rig_root.add_child(_anim_tree)
+	_anim_tree.root_node = _anim_tree.get_path_to(rig_root)
+	_anim_tree.anim_player = _anim_tree.get_path_to(anim_player)
+	_anim_tree.tree_root = bt
+	_anim_tree.active = true
+	set_move_blend(_last_blend)
+
+
+func _enforce_nearest_and_tint(root_node: Node, tint: Color) -> void:
+	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
+	if root_node is MeshInstance3D:
+		meshes.append(root_node)
+	for m_node: Node in meshes:
+		var mi: MeshInstance3D = m_node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s: int in range(mi.mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(s)
+			if mat is BaseMaterial3D:
+				var bm: BaseMaterial3D = (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+				bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				if tint != Color.WHITE:
+					bm.albedo_color = bm.albedo_color * tint
+				mi.set_surface_override_material(s, bm)

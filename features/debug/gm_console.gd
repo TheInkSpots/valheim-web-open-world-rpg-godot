@@ -104,7 +104,7 @@ func execute_command(raw_line: String) -> String:
 			else:
 				var sname: StringName = StringName(parts[1])
 				var lv: int = clampi(int(parts[2]), 0, 100)
-				_player.skill_component.skills[sname] = float(lv)
+				_player.skill_component.levels[sname] = lv
 				_player.skill_component.skills_changed.emit()
 				out = "Skill '%s' set to %d" % [String(sname), lv]
 		"godmode":
@@ -146,7 +146,17 @@ func execute_command(raw_line: String) -> String:
 					var ps: ProcessingStation = node as ProcessingStation
 					ps.simulate_to_time(WorldClock.get_total_world_seconds(), ps.get_effective_wind_efficiency())
 					count += 1
-			out = "Skipped +%.0fs across %d processing station(s)." % [sec, count]
+			var hive_count: int = 0
+			for node: Node in get_tree().get_nodes_in_group(&"beehives"):
+				if node is Beehive:
+					var bh: Beehive = node as Beehive
+					bh.simulate_to_time(WorldClock.get_total_world_seconds(), sec)
+					hive_count += 1
+			for node: Node in get_tree().get_nodes_in_group(&"tameable_creatures"):
+				var tc: TameableComponent = node.get_node_or_null("TameableComponent") as TameableComponent
+				if tc != null:
+					tc.tick_simulation(sec, WorldClock.get_total_world_seconds(), false, false)
+			out = "Skipped +%.0fs across %d processor(s) and %d beehive(s)." % [sec, count, hive_count]
 		"task_reset":
 			if _task_tracker != null:
 				_task_tracker.reset_tasks()
@@ -221,6 +231,46 @@ static func run_smoke_tests() -> Array[String]:
 					errors.append("Processor '%s' missing input item '%s'" % [String(bp.id), String(in_id)])
 				if ItemDatabase.get_item(out_id) == null:
 					errors.append("Processor '%s' missing output item '%s'" % [String(bp.id), String(out_id)])
+
+	# 5. TameableConfig .tres resources & v3 core items/models/animation libraries
+	for sp: String in ["boar", "wolf", "lox"]:
+		var tpath: String = "res://data/creatures/%s.tres" % sp
+		if not ResourceLoader.exists(tpath):
+			errors.append("Missing TameableConfig '%s'" % tpath)
+			continue
+		var tres: Resource = load(tpath)
+		if not (tres is TameableConfig):
+			errors.append("'%s' is not TameableConfig" % tpath)
+			continue
+		for fid: StringName in (tres as TameableConfig).accepted_foods:
+			if ItemDatabase.get_item(fid) == null:
+				errors.append("Tameable '%s' references missing food '%s'" % [sp, String(fid)])
+	if ItemDatabase.get_build_piece(&"beehive") == null:
+		errors.append("Missing build piece 'beehive'")
+	for req_item: StringName in [&"queen_bee", &"butcher_knife", &"lox_saddle", &"dead_raiser"]:
+		if ItemDatabase.get_item(req_item) == null:
+			errors.append("Missing v3 item '%s'" % String(req_item))
+	for model_p: String in [
+		"res://assets/models/characters/viking.glb",
+		"res://assets/models/creatures/skeleton_minion.glb",
+		"res://assets/models/creatures/boar.glb",
+		"res://assets/models/creatures/wolf.glb",
+		"res://assets/models/creatures/lox.glb",
+		"res://assets/models/weapons/weapon_axe.glb",
+		"res://assets/models/weapons/shield_round.glb",
+		"res://assets/models/weapons/helm_viking.glb",
+	]:
+		if not ResourceLoader.exists(model_p):
+			errors.append("Missing glTF model '%s'" % model_p)
+	for lib_p: String in [
+		"res://assets/animations/humanoid_locomotion.res",
+		"res://assets/animations/humanoid_combat.res",
+		"res://assets/animations/quadruped_boar.res",
+		"res://assets/animations/quadruped_wolf.res",
+		"res://assets/animations/quadruped_lox.res",
+	]:
+		if not ResourceLoader.exists(lib_p):
+			errors.append("Missing AnimationLibrary '%s'" % lib_p)
 
 	return errors
 

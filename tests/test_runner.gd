@@ -32,6 +32,7 @@ func _run_all_tests() -> void:
 	_test_webrtc_url_and_query_params()
 	await _test_scene_instantiation()
 	await _test_v2_features_and_gm_map()
+	await _test_v3_ranch_blood_magic_and_rigs()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -732,4 +733,192 @@ func _test_v2_features_and_gm_map() -> void:
 	_assert(chat_rect.size.y <= 130.0, "Passive lower-right chatbox stays compact (height %.0fpx)" % chat_rect.size.y)
 	gm_inst.inventory_screen.close_screen()
 	gm_inst.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v3_ranch_blood_magic_and_rigs() -> void:
+	# 1. TameableConfig .tres load & duplicate independence
+	var boar_cfg: TameableConfig = load("res://data/creatures/boar.tres") as TameableConfig
+	var boar_copy: TameableConfig = boar_cfg.duplicate(true) as TameableConfig
+	boar_copy.tame_seconds = 10.0
+	_assert(boar_cfg != null and not is_equal_approx(boar_cfg.tame_seconds, boar_copy.tame_seconds), "TameableConfig .tres loads and duplicate(true) is independent")
+
+	# 2. Wild Boar: food consumption, fire-fear stall, calm taming -> friendly-fire guard vs Butcher Knife
+	var boar: EnemyBase = EnemyBase.new()
+	boar.configure_archetype(&"boar", 2)
+	add_child(boar)
+	boar.global_position = Vector3(10.0, 0.0, 10.0)
+	boar.tameable.config.tame_seconds = 4.0
+	var berry_drop: LootPickup = LootPickup.new()
+	berry_drop.item_id = &"raspberry"
+	berry_drop.amount = 2
+	add_child(berry_drop)
+	berry_drop.global_position = Vector3(11.0, 0.0, 10.0)
+	boar.tameable.tick_simulation(1.2, 100.0, false, false)
+	_assert(boar.tameable.fed_until_time > 100.0 and berry_drop.amount == 1 and boar.tameable.prevent_dawn_despawn, "Boar consumes ground food drop and sets prevent_dawn_despawn")
+	boar.tameable.tick_simulation(2.0, 102.0, false, true)
+	_assert(is_equal_approx(boar.tameable.taming_progress, 0.0), "Wild Boar taming stalls when near lit fire")
+	boar.tameable.tick_simulation(5.0, 108.0, false, false)
+	_assert(boar.tameable.is_tamed and boar.is_in_group(&"tamed_creatures") and not boar.is_in_group(&"enemies"), "Wild Boar tames cleanly and switches to tamed_creatures group")
+
+	var fake_player: CharacterBody3D = CharacterBody3D.new()
+	fake_player.add_to_group(&"players")
+	add_child(fake_player)
+	var hp_before: float = boar.health.hp
+	var sword_dmg: DamageData = DamageData.create(15.0, DamageData.DamageType.SLASH)
+	sword_dmg.source_name = &"bronze_sword"
+	_assert(is_zero_approx(boar.receive_damage(sword_dmg, fake_player)), "Tamed Boar ignores non-Butcher-Knife friendly fire")
+	var bk_dmg: DamageData = DamageData.create(15.0, DamageData.DamageType.SLASH)
+	bk_dmg.source_name = &"butcher_knife"
+	_assert(boar.receive_damage(bk_dmg, fake_player) > 0.0 and boar.health.hp < hp_before, "Butcher Knife bypasses friendly-fire guard on tamed Boar")
+
+	# 3. Breeding, local density cap & offspring maturation catch-up
+	var boar2: EnemyBase = EnemyBase.new()
+	boar2.configure_archetype(&"boar", 1)
+	add_child(boar2)
+	boar2.global_position = Vector3(12.0, 0.0, 10.0)
+	boar2.tameable.is_tamed = true
+	boar2._apply_tamed_groups()
+	boar2.tameable.fed_until_time = 900.0
+	boar.tameable.fed_until_time = 900.0
+	boar.tameable.config.breed_check_interval = 1.0
+	boar.tameable.config.love_points_needed = 2
+	var spawned_kids: Array[int] = []
+	boar.tameable.offspring_spawned.connect(func(_sp: StringName, st: int, _p: Vector3) -> void: spawned_kids.append(st))
+	boar.tameable.tick_simulation(1.2, 200.0, false, false)
+	boar.tameable.tick_simulation(1.2, 202.0, false, false)
+	_assert(spawned_kids.size() == 1 and (spawned_kids[0] == 2 or spawned_kids[0] == 1), "Fed tame pair breeds offspring inheriting parent star level")
+	var piglet: EnemyBase = EnemyBase.new()
+	piglet.configure_as_offspring(&"boar", 2, 500.0)
+	add_child(piglet)
+	piglet.tameable.tick_simulation(1.0, 505.0, false, false)
+	_assert(not piglet.tameable.is_offspring, "Offspring matures into adult when world_time >= mature_world_time")
+	piglet.queue_free()
+	boar2.queue_free()
+	boar.queue_free()
+	berry_drop.queue_free()
+
+	# 4. Wolf Follow/Stay toggle & Lox Saddle equip / mount
+	var wolf: EnemyBase = EnemyBase.new()
+	wolf.configure_archetype(&"wolf", 0)
+	add_child(wolf)
+	wolf.tameable.is_tamed = true
+	wolf._apply_tamed_groups()
+	wolf.interact(fake_player)
+	_assert(wolf.tameable.command_state == 1, "Wolf [E] toggles Follow command on")
+	wolf.interact(fake_player)
+	_assert(wolf.tameable.command_state == 0, "Wolf [E] toggles Stay command back off")
+	wolf.queue_free()
+
+	var p_ps: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var player_v3: PlayerController = p_ps.instantiate() as PlayerController
+	add_child(player_v3)
+	await get_tree().process_frame
+	var lox: EnemyBase = EnemyBase.new()
+	lox.configure_archetype(&"lox", 0)
+	add_child(lox)
+	lox.tameable.is_tamed = true
+	lox._apply_tamed_groups()
+	player_v3.give_item(&"lox_saddle", 1)
+	lox.interact(player_v3)
+	_assert(lox.tameable.has_saddle, "Lox [E] equips Lox Saddle from player bag")
+	lox.interact(player_v3)
+	_assert(player_v3.current_mount == lox, "Saddled Lox [E] mounts player")
+	var stam_start: float = lox.tameable.mount_stamina
+	lox.apply_rider_control(Vector3.FORWARD, true, false, 0.5)
+	_assert(lox.tameable.mount_stamina < stam_start, "Sprinting Lox mount drains mount stamina")
+	player_v3.dismount_lox()
+	_assert(player_v3.current_mount == null, "Dismounting Lox clears current_mount cleanly")
+	lox.queue_free()
+	fake_player.queue_free()
+
+	# 5. Beehive open-sky HAPPY -> FULL, roofed NEED_OPEN_SPACE, nighttime SLEEPING, collect
+	var hive_data: BuildPieceData = ItemDatabase.get_build_piece(&"beehive")
+	var hive: Beehive = Beehive.new()
+	hive.setup("test_hive", hive_data)
+	hive.seconds_per_honey = 5.0
+	add_child(hive)
+	hive.global_position = Vector3(80.0, 0.0, 80.0)
+	await get_tree().physics_frame
+	hive.last_world_time = 0.0
+	WorldClock.time_of_day = 0.25
+	hive.simulate_to_time(25.0, 25.0)
+	_assert(hive.honey_count == 4 and hive.state == Beehive.HiveState.FULL, "Open-sky Beehive fills to 4/4 honey via catch-up")
+	var honey_before: int = player_v3.inventory_component.get_item_count(&"honey")
+	hive.interact(player_v3)
+	_assert(player_v3.inventory_component.get_item_count(&"honey") == honey_before + 4 and hive.honey_count == 0, "Beehive [E] collects all buffered honey")
+	WorldClock.time_of_day = 0.85
+	hive.simulate_to_time(30.0, 0.0)
+	_assert(hive.state == Beehive.HiveState.SLEEPING, "Beehive sleeps at night")
+	WorldClock.time_of_day = 0.25
+	var hive_roof: StaticBody3D = StaticBody3D.new()
+	hive_roof.collision_layer = 2
+	var hr_cs: CollisionShape3D = CollisionShape3D.new()
+	var hr_b: BoxShape3D = BoxShape3D.new()
+	hr_b.size = Vector3(6.0, 0.4, 6.0)
+	hr_cs.shape = hr_b
+	hive_roof.add_child(hr_cs)
+	add_child(hive_roof)
+	hive_roof.global_position = hive.global_position + Vector3(0.0, 2.8, 0.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	hive.simulate_to_time(35.0, 5.0)
+	_assert(hive.state == Beehive.HiveState.NEED_OPEN_SPACE, "Roofed Beehive enters NEED_OPEN_SPACE state")
+	hive_roof.queue_free()
+	hive.queue_free()
+
+	# 6. Blood Magic Dead Raiser + Staff of Protection group bubble + Minion AI target scan
+	_assert(DeadRaiserStaff.get_summon_cap(0) == 1 and DeadRaiserStaff.get_summon_cap(25) == 2 and DeadRaiserStaff.get_summon_cap(50) == 3 and DeadRaiserStaff.get_summon_cap(75) == 4, "DeadRaiserStaff summon cap scales 1/2/3/4 with Blood Magic skill")
+	player_v3.skill_component.levels[&"blood_magic"] = 30 # Cap = 2
+	player_v3.survival_stats.max_eitr = 300.0
+	player_v3.survival_stats.eitr = 300.0
+	player_v3.health_component.max_hp = 100.0
+	player_v3.health_component.hp = 100.0
+	var s1: SummonedSkeleton = DeadRaiserStaff.cast_summon(player_v3, player_v3.survival_stats, player_v3.skill_component, player_v3.health_component)
+	_assert(s1 != null and player_v3.health_component.hp >= 1.0 and player_v3.health_component.hp < 100.0, "Dead Raiser summons skeleton with non-lethal HP sacrifice")
+	var s2: SummonedSkeleton = DeadRaiserStaff.cast_summon(player_v3, player_v3.survival_stats, player_v3.skill_component, player_v3.health_component)
+	var s3: SummonedSkeleton = DeadRaiserStaff.cast_summon(player_v3, player_v3.survival_stats, player_v3.skill_component, player_v3.health_component)
+	await get_tree().process_frame
+	_assert(s2 != null and s3 != null and DeadRaiserStaff.get_active_skeletons(player_v3).size() == 2 and not is_instance_valid(s1), "FIFO cap evicts oldest skeleton when cap (2) is exceeded")
+	_assert(s3.is_in_group(&"shieldable_allies"), "SummonedSkeleton joins shieldable_allies group")
+	# Staff of Protection wraps active skeletons
+	player_v3.survival_stats.eitr = 200.0
+	player_v3.inventory_component.add_item(&"staff_of_protection", 1)
+	s3.global_position = player_v3.global_position + Vector3(2.0, 0.0, 0.0)
+	player_v3.combat_component.call(&"_cast_staff", ItemDatabase.get_item(&"staff_of_protection"), Vector3.ZERO, Vector3.FORWARD)
+	_assert(s3.bubble_hp > 100.0, "Staff of Protection sweeps shieldable_allies and bubbles summoned skeletons")
+	var bm_xp_before: float = player_v3.skill_component.get_level(&"blood_magic")
+	var bubble_xp: Array[float] = []
+	s3.minion_hit_enemy.connect(func(_pid: int, xp: float) -> void: bubble_xp.append(xp))
+	s3.take_damage(s3.bubble_hp + 5.0, null)
+	_assert(s3.bubble_hp == 0.0 and not bubble_xp.is_empty() and bm_xp_before >= 0.0, "Bubble absorbs damage and emits Blood Magic XP on break")
+	var foe: EnemyBase = EnemyBase.new()
+	foe.configure_archetype(&"greydwarf", 0)
+	add_child(foe)
+	foe.global_position = s3.global_position + Vector3(5.0, 0.0, 0.0)
+	foe.target_player = player_v3
+	_assert(MinionAIController.pick_target(s3, player_v3, 16.0) == foe, "MinionAIController prioritizes hostile attacking owner")
+	foe.queue_free()
+	s2.crumble()
+	s3.crumble()
+	player_v3.queue_free()
+
+	# 7. glTF rigs, sockets, AnimationTree, events & fallback toggle
+	var lox_fb: Node3D = Node3D.new()
+	var lox_rig: VisualRigAdapter = VisualRigAdapter.new()
+	add_child(lox_fb)
+	add_child(lox_rig)
+	lox_rig.configure("res://assets/models/creatures/lox.glb", lox_fb, true, Color.WHITE, true)
+	await get_tree().process_frame
+	_assert(lox_rig.has_gltf_skeleton() and lox_rig.get_socket(&"Socket_Saddle") != null and lox_rig.get_socket(&"Socket_FX_Chest") != null, "Lox VisualRigAdapter binds Skeleton3D, Socket_Saddle & Socket_FX_Chest")
+	lox_rig.set_move_blend(0.7)
+	lox_rig.play_upper_action(&"Attack_1")
+	var seen_ev: Array[StringName] = []
+	lox_rig.anim_event.connect(func(ev: StringName) -> void: seen_ev.append(ev))
+	lox_rig.emit_anim_event(&"hit_start")
+	_assert(seen_ev.size() == 1 and seen_ev[0] == &"hit_start", "VisualRigAdapter emits animation events")
+	lox_rig.set_use_gltf(false)
+	_assert(lox_fb.visible and not lox_rig.has_gltf_skeleton(), "VisualRigAdapter toggles cleanly to procedural fallback")
+	lox_rig.queue_free()
+	lox_fb.queue_free()
 	await get_tree().process_frame

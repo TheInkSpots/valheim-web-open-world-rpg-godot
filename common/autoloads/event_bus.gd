@@ -20,3 +20,5 @@ signal crafting_station_interacted(station_id: StringName, station_name: String,
 signal chest_interacted(chest_piece: Node)
 signal task_event_triggered(event_kind: StringName, target_id: StringName, amount: int)
 signal gm_teleport_requested(target_pos: Vector3)
+signal mount_state_changed(active: bool, mount_name: String, stamina: float, max_stamina: float)
+signal blood_magic_xp_earned(owner_peer_id: int, xp_amount: float)

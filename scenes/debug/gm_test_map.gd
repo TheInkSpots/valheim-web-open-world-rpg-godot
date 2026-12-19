@@ -39,6 +39,9 @@ var _prev_bots_enabled: bool = true
 var _dps_label: Label3D = null
 var _dummy_hp_comp: HealthComponent = null
 var _water_ships: Array[ShipController] = []
+var _zone_g_rigs: Array[VisualRigAdapter] = []
+var _zone_g_anim_idx: int = 0
+var _zone_g_use_gltf: bool = true
 
 
 func _ready() -> void:
@@ -58,6 +61,7 @@ func _ready() -> void:
 	_build_zone_d_structure_smoke_lab()
 	_build_zone_e_combat_arena()
 	_build_zone_f_water_and_biomes()
+	_build_zone_g_ranch_blood_and_rigs()
 
 	EventBus.crafting_station_interacted.connect(func(sid: StringName, sname: String, snode: Node, slv: int) -> void:
 		inventory_screen.open_for_station(sid, sname, snode as BuildPiece, slv)
@@ -239,6 +243,7 @@ func _build_zone_a_supply_hub() -> void:
 		{"lbl": "Zone D (Structure/Smoke)", "pos": Vector3(25.0, 1.2, 16.0)},
 		{"lbl": "Zone E (Combat/Dummy)", "pos": Vector3(-25.0, 1.2, 16.0)},
 		{"lbl": "Zone F (Water/Biomes)", "pos": Vector3(0.0, 1.2, 38.0)},
+		{"lbl": "Zone G (Ranch/Blood/Rigs)", "pos": Vector3(0.0, 1.2, -38.0)},
 	]
 	for i: int in range(tps.size()):
 		var tp: Dictionary = tps[i]
@@ -464,6 +469,144 @@ func _build_zone_f_water_and_biomes() -> void:
 			player.survival_stats.add_status_effect(fx_id, 60.0)
 			EventBus.notification_posted.emit("Applied '%s' for 60s!" % String(fx_id), Color(0.95, 0.85, 0.45))
 		)
+
+
+func _build_zone_g_ranch_blood_and_rigs() -> void:
+	var base: Vector3 = Vector3(0.0, 0.0, -45.0)
+	_make_sign(base + Vector3(0.0, 5.2, -6.0), "ZONE G — RANCH, BEEHIVES, BLOOD MAGIC & GLTF RIGS")
+
+	# 1. Ranch & Food/Gear Supply Chest
+	var ranch_items: Array[StringName] = [&"red_mushroom", &"raspberry", &"blueberry", &"carrot", &"raw_meat", &"neck_tail", &"cloudberry", &"flax", &"barley", &"butcher_knife", &"lox_saddle", &"queen_bee", &"dead_raiser", &"staff_of_protection", &"seeker_aspic"]
+	_make_prop(base + Vector3(-11.0, 0.5, 4.0), Vector3(1.4, 0.9, 1.0), Color(0.76, 0.54, 0.24), "[E] Supply: Ranch & Blood Magic", func() -> void:
+		inventory_screen.open_infinite_supply_chest("Ranch, Beehives & Blood Magic", ranch_items)
+		_set_ui_mode(true)
+	)
+
+	# 2. Wild Boar, Tamed Wolf & Tamed Lox showcase pens
+	var boar: EnemyBase = EnemyBase.new()
+	boar.configure_archetype(&"boar", 1)
+	boar.set_physics_process(true)
+	add_child(boar)
+	boar.global_position = base + Vector3(-14.0, 0.5, -1.0)
+	if boar.tameable != null and boar.tameable.config != null:
+		boar.tameable.config.tame_seconds = 10.0
+
+	var wolf: EnemyBase = EnemyBase.new()
+	wolf.configure_archetype(&"wolf", 1)
+	add_child(wolf)
+	wolf.global_position = base + Vector3(-10.0, 0.5, -1.0)
+	if wolf.tameable != null:
+		wolf.tameable.is_tamed = true
+		wolf._apply_tamed_groups()
+
+	var lox: EnemyBase = EnemyBase.new()
+	lox.configure_archetype(&"lox", 0)
+	add_child(lox)
+	lox.global_position = base + Vector3(-5.5, 0.5, -1.0)
+	if lox.tameable != null:
+		lox.tameable.is_tamed = true
+		lox.tameable.has_saddle = true
+		lox._apply_tamed_groups()
+
+	# 3. Beehives: 1 open-sky (HAPPY) + 1 roofed (NEED_OPEN_SPACE)
+	var hive_data: BuildPieceData = ItemDatabase.get_build_piece(&"beehive")
+	if hive_data != null:
+		var open_hive: Beehive = build_system.spawn_piece("gm_hive_open", hive_data, base + Vector3(0.0, 0.0, 3.0), 0.0) as Beehive
+		if open_hive != null:
+			open_hive.seconds_per_honey = 5.0
+		var roof_hive: Beehive = build_system.spawn_piece("gm_hive_roofed", hive_data, base + Vector3(3.0, 0.0, 3.0), 0.0) as Beehive
+		if roof_hive != null:
+			roof_hive.seconds_per_honey = 5.0
+		var rb: StaticBody3D = StaticBody3D.new()
+		rb.collision_layer = 2
+		rb.position = base + Vector3(3.0, 3.0, 3.0)
+		var rcs: CollisionShape3D = CollisionShape3D.new()
+		var rbox: BoxShape3D = BoxShape3D.new()
+		rbox.size = Vector3(5.0, 0.35, 5.0)
+		rcs.shape = rbox
+		rb.add_child(rcs)
+		var rmi: MeshInstance3D = MeshInstance3D.new()
+		var rbm: BoxMesh = BoxMesh.new()
+		rbm.size = rbox.size
+		rmi.mesh = rbm
+		rmi.material_override = PixelMaterialLibrary.get_material(&"gm_hive_roof", Color(0.48, 0.34, 0.22))
+		rb.add_child(rmi)
+		add_child(rb)
+
+	_make_prop(base + Vector3(1.5, 0.6, 6.0), Vector3(1.0, 1.2, 1.0), Color(0.95, 0.78, 0.22), "[E] Fast-Forward Hives (+20m)", func() -> void:
+		gm_console.execute_command("skip_queues 1200")
+	)
+
+	# 4. Blood Magic Test Pad
+	_make_prop(base + Vector3(8.0, 0.6, 4.0), Vector3(1.2, 1.2, 1.2), Color(0.76, 0.24, 0.56), "[E] Blood Magic Kit + Max Eitr", func() -> void:
+		player.give_item(&"dead_raiser", 1)
+		player.give_item(&"staff_of_protection", 1)
+		player.give_item(&"seeker_aspic", 5)
+		player.survival_stats.max_eitr = maxf(player.survival_stats.max_eitr, 250.0)
+		player.survival_stats.eitr = player.survival_stats.max_eitr
+		EventBus.notification_posted.emit("Granted Dead Raiser, Staff of Protection & 250 Eitr!", Color(0.92, 0.45, 0.98))
+	)
+	for i: int in range(5):
+		var lv: int = i * 25
+		_make_prop(base + Vector3(5.5 + float(i) * 2.0, 0.4, 7.0), Vector3(0.9, 0.8, 0.9), Color(0.54, 0.28, 0.74), "[E] Blood Magic = %d" % lv, func() -> void:
+			gm_console.execute_command("set_skill blood_magic %d" % lv)
+		)
+	_make_prop(base + Vector3(11.0, 0.6, 4.0), Vector3(1.1, 1.2, 1.1), Color(0.86, 0.30, 0.26), "[E] Spawn Enemy Target Wave", func() -> void:
+		for k: int in range(2):
+			var dummy: EnemyBase = EnemyBase.new()
+			dummy.configure_archetype(&"greydwarf", 0)
+			add_child(dummy)
+			dummy.global_position = base + Vector3(7.0 + float(k) * 3.0, 0.5, -2.0)
+	)
+
+	# 5. Animation / glTF Rig Showcase Podiums
+	var rig_defs: Array[Array] = [
+		["Viking", "res://assets/models/characters/viking.glb", false, Color.WHITE],
+		["Skeleton", "res://assets/models/creatures/skeleton_minion.glb", false, Color(0.55, 0.92, 1.0)],
+		["Boar", "res://assets/models/creatures/boar.glb", true, Color.WHITE],
+		["Wolf", "res://assets/models/creatures/wolf.glb", true, Color.WHITE],
+		["Lox", "res://assets/models/creatures/lox.glb", true, Color.WHITE],
+	]
+	_zone_g_rigs.clear()
+	for i: int in range(rig_defs.size()):
+		var rd: Array = rig_defs[i]
+		var px: float = -6.0 + float(i) * 3.0
+		var fallback: Node3D = Node3D.new()
+		var fm: MeshInstance3D = MeshInstance3D.new()
+		var fbox: BoxMesh = BoxMesh.new()
+		fbox.size = Vector3(0.7, 1.2, 0.7)
+		fm.mesh = fbox
+		fm.position.y = 0.6
+		fm.material_override = PixelMaterialLibrary.get_material(&"prim_fb", Color(0.7, 0.6, 0.5))
+		fallback.add_child(fm)
+		var holder: Node3D = Node3D.new()
+		holder.position = base + Vector3(px, 0.0, -9.0)
+		holder.add_child(fallback)
+		var rig: VisualRigAdapter = VisualRigAdapter.new()
+		rig.configure(String(rd[1]), fallback, bool(rd[2]), rd[3] as Color, true)
+		holder.add_child(rig)
+		add_child(holder)
+		_zone_g_rigs.append(rig)
+
+	_make_prop(base + Vector3(-2.0, 0.6, -12.5), Vector3(1.1, 1.2, 1.1), Color(0.32, 0.78, 0.92), "[E] Cycle Rig Anim (Idle/Run/Attack/Hit/Death)", func() -> void:
+		var states: Array[StringName] = [&"Idle", &"Run", &"Attack_1", &"Hit_Stagger", &"Death"]
+		_zone_g_anim_idx = (_zone_g_anim_idx + 1) % states.size()
+		var st: StringName = states[_zone_g_anim_idx]
+		for r: VisualRigAdapter in _zone_g_rigs:
+			if st == &"Idle":
+				r.set_move_blend(0.0)
+			elif st == &"Run":
+				r.set_move_blend(0.75)
+			else:
+				r.play_upper_action(st)
+		EventBus.notification_posted.emit("Rig Gallery Animation -> %s" % String(st), Color(0.58, 0.92, 1.0))
+	)
+	_make_prop(base + Vector3(2.0, 0.6, -12.5), Vector3(1.1, 1.2, 1.1), Color(0.88, 0.62, 0.28), "[E] Toggle glTF vs Primitive Fallback", func() -> void:
+		_zone_g_use_gltf = not _zone_g_use_gltf
+		for r: VisualRigAdapter in _zone_g_rigs:
+			r.set_use_gltf(_zone_g_use_gltf)
+		EventBus.notification_posted.emit("Rig Display Mode -> %s" % ("glTF 2.0" if _zone_g_use_gltf else "Primitive Fallback"), Color(0.98, 0.84, 0.44))
+	)
 
 
 func _make_sign(pos: Vector3, text_str: String) -> void:

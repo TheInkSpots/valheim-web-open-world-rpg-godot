@@ -20,6 +20,8 @@ var inventory: InventoryComponent
 var health: HealthComponent
 
 var is_blocking: bool = false
+var last_attacked_enemy: Node3D = null
+var last_attacked_time: float = -100.0
 var _block_started_at: float = -10.0
 var _combo_step: int = 0
 var _combo_timer: float = 0.0
@@ -175,6 +177,13 @@ func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> 
 
 
 func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> void:
+	if weapon.id == &"dead_raiser":
+		var summoned: SummonedSkeleton = DeadRaiserStaff.cast_summon(owner_body, stats, skills, health)
+		if summoned != null:
+			_attack_cooldown = 1.25
+			attack_performed.emit(1, false, weapon.id)
+		return
+
 	var skill_id: StringName = weapon.skill_id
 	var eitr_cost: float = weapon.eitr_cost * skills.get_stamina_cost_multiplier(skill_id)
 	if not stats.consume_eitr(eitr_cost):
@@ -182,12 +191,19 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 		return
 
 	if weapon.category == ItemData.Category.STAFF_BLOOD:
-		# Blood Magic Protective Bubble
+		# Blood Magic Protective Bubble — wraps caster AND all "shieldable_allies" within 12m!
 		var shield_amt: float = 200.0 * skills.get_damage_multiplier(&"blood_magic")
 		health.blood_shield_hp = shield_amt
+		var shielded_allies: int = 0
+		for ally: Node in owner_body.get_tree().get_nodes_in_group(&"shieldable_allies"):
+			if ally is Node3D and is_instance_valid(ally) and (ally as Node3D).global_position.distance_to(owner_body.global_position) <= 12.0:
+				if ally.has_method(&"apply_protection_bubble"):
+					ally.call(&"apply_protection_bubble", shield_amt, 120.0)
+					shielded_allies += 1
 		skills.gain_xp(&"blood_magic", 2.0, stats.is_rested())
 		ProceduralAudio.play_sfx(&"magic_cast", -5.0)
-		EventBus.notification_posted.emit("Blood Bubble active (+%d Shield HP)!" % int(shield_amt), Color(0.92, 0.25, 0.45))
+		var extra_txt: String = " (+%d allies)" % shielded_allies if shielded_allies > 0 else ""
+		EventBus.notification_posted.emit("Blood Bubble active (+%d Shield HP)%s!" % [int(shield_amt), extra_txt], Color(0.92, 0.25, 0.45))
 		_attack_cooldown = 1.1
 		attack_performed.emit(1, false, weapon.id)
 		return
@@ -312,6 +328,9 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 				applied_dmg.is_crit = true
 				applied_dmg.source_name = dmg_data.source_name
 			col.call(&"receive_damage", applied_dmg, owner_body)
+			if col is EnemyBase:
+				last_attacked_enemy = col as Node3D
+				last_attacked_time = Time.get_ticks_msec() * 0.001
 			hit_any_enemy = true
 		elif col.has_method(&"take_damage"):
 			var res_dmg: DamageData = dmg_data

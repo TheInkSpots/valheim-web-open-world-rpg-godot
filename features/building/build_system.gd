@@ -73,6 +73,13 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 				if is_instance_valid(existing) and existing.uid == uid and existing is ProcessingStation:
 					(existing as ProcessingStation).apply_processor_state(st)
 					break
+		&"update_beehive":
+			var uid: String = String(payload.get("uid", ""))
+			var st: Dictionary = payload.get("state", {})
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid and existing is Beehive:
+					(existing as Beehive).apply_beehive_state(st)
+					break
 		&"remove_building":
 			var uid: String = String(payload.get("uid", ""))
 			SaveManager.remove_building_by_uid(uid)
@@ -234,7 +241,13 @@ func try_place_piece(player: PlayerController) -> bool:
 
 
 func spawn_piece(uid: String, data: BuildPieceData, world_pos: Vector3, rot_y: float) -> BuildPiece:
-	var piece: BuildPiece = ProcessingStation.new() if data.is_processor else BuildPiece.new()
+	var piece: BuildPiece
+	if data.is_processor:
+		piece = ProcessingStation.new()
+	elif data.is_beehive:
+		piece = Beehive.new()
+	else:
+		piece = BuildPiece.new()
 	piece.setup(uid, data)
 	add_child(piece)
 	piece.global_position = world_pos
@@ -403,4 +416,6 @@ func _restore_saved_buildings() -> void:
 				sp.apply_chest_items(entry["chest_items"])
 			if entry.has("processor_state") and sp is ProcessingStation:
 				(sp as ProcessingStation).apply_processor_state(entry["processor_state"])
+			if entry.has("beehive_state") and sp is Beehive:
+				(sp as Beehive).apply_beehive_state(entry["beehive_state"])
 	recalculate_structural_integrity()

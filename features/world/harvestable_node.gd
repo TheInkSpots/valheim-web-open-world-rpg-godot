@@ -198,6 +198,8 @@ func interact(player: Node) -> void:
 	if kind in [NodeKind.BERRY_BUSH, NodeKind.BEEHIVE] or (kind == NodeKind.ROCK and required_tool_tier == 0):
 		if player.has_method(&"give_item"):
 			if player.call(&"give_item", drop_item_id, drop_amount):
+				if kind == NodeKind.BEEHIVE:
+					player.call(&"give_item", &"queen_bee", 1)
 				ProceduralAudio.play_sfx(&"pickup", -8.0)
 				SaveManager.record_harvestable_removed(chunk_key, uid)
 				NetworkManager.broadcast_world_delta(&"remove_harvestable", {"chunk": chunk_key, "uid": uid})
@@ -279,6 +281,8 @@ func _spawn_drops_and_free() -> void:
 	var tree: SceneTree = get_tree()
 	if tree != null:
 		_spawn_loot(tree, drop_item_id, drop_amount, Vector3(0.0, 0.6, 0.0), "%s_d0" % uid)
+		if kind == NodeKind.BEEHIVE:
+			_spawn_loot(tree, &"queen_bee", 1, Vector3(0.4, 0.6, 0.2), "%s_qb" % uid)
 		if secondary_drop_id != &"" and secondary_drop_amount > 0 and kind == NodeKind.TREE:
 			_spawn_loot(tree, secondary_drop_id, secondary_drop_amount, Vector3(0.6, 0.6, 0.3), "%s_d1" % uid)
 	queue_free()

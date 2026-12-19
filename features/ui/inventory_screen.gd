@@ -31,6 +31,7 @@ var _preview_cape: MeshInstance3D
 var _preview_chest: MeshInstance3D
 var _preview_weapon: MeshInstance3D
 var _preview_shield: MeshInstance3D
+var _preview_rig_adapter: VisualRigAdapter = null
 var _equip_slots: Dictionary = {} # StringName -> ItemSlot
 var _stats_footer: Label
 
@@ -408,6 +409,20 @@ func _populate_preview_viking() -> void:
 	_preview_shield.visible = false
 	_preview_pivot.add_child(_preview_shield)
 
+	if ResourceLoader.exists("res://assets/models/characters/viking.glb"):
+		var proc_wrap: Node3D = Node3D.new()
+		var children: Array[Node] = []
+		for ch: Node in _preview_pivot.get_children():
+			children.append(ch)
+		_preview_pivot.add_child(proc_wrap)
+		for ch: Node in children:
+			_preview_pivot.remove_child(ch)
+			proc_wrap.add_child(ch)
+		_preview_rig_adapter = VisualRigAdapter.new()
+		_preview_rig_adapter.name = "PreviewRigAdapter"
+		_preview_rig_adapter.configure("res://assets/models/characters/viking.glb", proc_wrap, false, Color.WHITE, true)
+		_preview_pivot.add_child(_preview_rig_adapter)
+
 
 func _build_bag_column() -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
@@ -657,6 +672,13 @@ func _refresh_equip_panel() -> void:
 	var cape_it: ItemData = ItemDatabase.get_item(inv.equipped_cape)
 	if cape_it != null:
 		_preview_cape.material_override = _flat_mat(cape_it.icon_color)
+	if _preview_rig_adapter != null and _preview_rig_adapter.has_gltf_skeleton():
+		var w_p: String = "res://assets/models/weapons/weapon_axe.glb"
+		var s_p: String = "res://assets/models/weapons/shield_round.glb"
+		var h_p: String = "res://assets/models/weapons/helm_viking.glb"
+		_preview_rig_adapter.equip_socket_mesh(&"Socket_Hand_R", load(w_p) as PackedScene if (inv.equipped_weapon != &"" and ResourceLoader.exists(w_p)) else null)
+		_preview_rig_adapter.equip_socket_mesh(&"Socket_Hand_L", load(s_p) as PackedScene if (inv.equipped_shield != &"" and ResourceLoader.exists(s_p)) else null)
+		_preview_rig_adapter.equip_socket_mesh(&"Socket_Head", load(h_p) as PackedScene if (inv.equipped_helm != &"" and ResourceLoader.exists(h_p)) else null)
 
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
 	var res_list: PackedStringArray = PackedStringArray()

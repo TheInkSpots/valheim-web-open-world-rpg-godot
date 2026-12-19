@@ -39,6 +39,7 @@ static func spawn_synced(
 
 
 func _ready() -> void:
+	add_to_group(&"loot_pickups")
 	collision_layer = 16 # Layer 5: Interactable
 	collision_mask = 4 # Layer 3: Player (walk-over auto-pickup)
 	_bob_phase = randf() * TAU
@@ -87,6 +88,21 @@ func get_interact_prompt() -> String:
 	var data: ItemData = ItemDatabase.get_item(item_id)
 	var dname: String = data.display_name if data != null else String(item_id)
 	return "[E] Pick up %s x%d" % [dname, amount]
+
+
+func consume_one() -> bool:
+	if _picked_up or amount <= 0:
+		return false
+	amount -= 1
+	if amount <= 0:
+		_picked_up = true
+		if not loot_uid.is_empty():
+			NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": loot_uid})
+			var mgr: Node = get_tree().get_first_node_in_group(&"loot_manager") if get_tree() != null else null
+			if mgr != null and mgr.has_method(&"untrack_world_loot"):
+				mgr.call(&"untrack_world_loot", loot_uid)
+		queue_free()
+	return true
 
 
 func interact(player: Node) -> void:

@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="TameableConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/tameable_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+species_id = &"boar"
+display_name = "Boar"
+offspring_name = "Piglet"
+accepted_foods = Array[StringName]([&"red_mushroom", &"raspberry", &"blueberry", &"carrot", &"turnip", &"onion"])
+tame_seconds = 1800.0
+fed_duration_seconds = 600.0
+breed_check_interval = 30.0
+breed_radius = 10.0
+max_nearby_count = 5
+love_points_needed = 3
+grow_seconds = 1800.0
+fears_fire_while_wild = true
+fears_fire_after_tame = false
+can_follow_command = false
+can_be_ridden = false
+saddle_item_id = &""
+mount_stamina_max = 0.0

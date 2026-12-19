@@ -35,6 +35,7 @@ enum PieceCategory {
 @export var is_bed: bool = false
 @export var is_portal: bool = false
 @export var is_chest: bool = false
+@export var is_beehive: bool = false
 @export var is_ship: bool = false
 @export var ship_type: StringName = &""
 @export var requires_roof: bool = false

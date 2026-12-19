@@ -43,6 +43,9 @@ func _assign_item_metadata() -> void:
 		&"hard_antler": "🦌", &"swamp_key": "🗝️", &"wishbone": "🦴", &"dragon_tear": "💧",
 		&"torn_spirit": "👻", &"queen_drop": "👑", &"ashlands_relic": "🏺", &"crown_of_valheim": "👑",
 		&"wisplight": "✨",
+		&"queen_bee": "🐝", &"red_mushroom": "🍄", &"blueberry": "🫐", &"carrot": "🥕",
+		&"turnip": "🥔", &"onion": "🧅", &"neck_tail": "🦎",
+		&"butcher_knife": "🔪", &"lox_saddle": "🐴", &"dead_raiser": "💀",
 	}
 	for id_var: Variant in items.keys():
 		var id: StringName = id_var as StringName
@@ -262,7 +265,16 @@ func _populate_items() -> void:
 	_mat(&"linen_thread", "Linen Thread", "Woven thread spun on a Spinning Wheel.", Color(0.92, 0.90, 0.78), 0.2, 5)
 	_mat(&"barley", "Barley", "Plains grain (grind in Windmill).", Color(0.88, 0.74, 0.30), 0.2, 5)
 	_mat(&"barley_flour", "Barley Flour", "Milled flour for late-game feasts.", Color(0.96, 0.92, 0.76), 0.2, 5)
+	_mat(&"queen_bee", "Queen Bee", "Used to craft a Beehive (Workbench).", Color(0.96, 0.78, 0.16), 0.5, 1)
+	_mat(&"lox_saddle", "Lox Saddle", "Equips a tamed Lox for riding.", Color(0.58, 0.36, 0.20), 8.0, 5)
+	items[&"lox_saddle"].max_stack = 1
 	_food(&"poison_resist_mead", "Poison Resist Mead", "Grants 5m resistance to Swamp poison.", 10.0, 10.0, 0.0, 1.0, 300.0, Color(0.42, 0.92, 0.46), 3)
+	_food(&"red_mushroom", "Red Mushroom", "Forest cap (+HP/Stam; Boar food).", 15.0, 15.0, 0.0, 1.0, 900.0, Color(0.86, 0.22, 0.18), 1)
+	_food(&"blueberry", "Blueberries", "Black Forest berries (+Stamina; Boar food).", 8.0, 25.0, 0.0, 1.0, 600.0, Color(0.24, 0.42, 0.88), 2)
+	_food(&"carrot", "Carrot", "Crisp garden root (+Stamina; Boar food).", 10.0, 32.0, 0.0, 1.0, 900.0, Color(0.95, 0.52, 0.16), 2)
+	_food(&"turnip", "Turnip", "Swamp root crop (+HP/Stam; Boar food).", 18.0, 18.0, 0.0, 1.0, 900.0, Color(0.86, 0.76, 0.58), 3)
+	_food(&"onion", "Onion", "Mountain bulb (+Stamina; Boar food).", 13.0, 40.0, 0.0, 1.0, 900.0, Color(0.92, 0.84, 0.66), 4)
+	_food(&"neck_tail", "Neck Tail", "Raw amphibian tail (Wolf food).", 20.0, 10.0, 0.0, 1.0, 600.0, Color(0.32, 0.62, 0.34), 1)
 
 	# --- 3-SLOT FOODS (Health, Stamina, Eitr Archetypes) ---
 	_food(&"raspberry", "Raspberries", "Sweet Meadows berries (+Stamina).", 7.0, 20.0, 0.0, 1.0, 600.0, Color(0.88, 0.18, 0.28), 1)
@@ -295,6 +307,8 @@ func _populate_items() -> void:
 	_weapon(&"staff_of_embers", "Staff of Embers", ItemData.Category.STAFF_ELEMENTAL, 115.0, DamageData.DamageType.FIRE, &"elemental_magic", 4.0, 0.9, 38.0, Color(0.95, 0.35, 0.14), 6, 35.0)
 	_weapon(&"staff_of_frost", "Staff of Frost", ItemData.Category.STAFF_ELEMENTAL, 38.0, DamageData.DamageType.FROST, &"elemental_magic", 2.0, 2.2, 34.0, Color(0.45, 0.85, 1.0), 6, 12.0)
 	_weapon(&"staff_of_protection", "Staff of Protection", ItemData.Category.STAFF_BLOOD, 0.0, DamageData.DamageType.SPIRIT, &"blood_magic", 4.0, 0.8, 12.0, Color(0.85, 0.16, 0.34), 6, 55.0)
+	_weapon(&"butcher_knife", "Butcher Knife", ItemData.Category.WEAPON_1H, 10.0, DamageData.DamageType.SLASH, &"knives", 5.0, 1.4, 2.1, Color(0.76, 0.78, 0.82), 2)
+	_weapon(&"dead_raiser", "Dead Raiser", ItemData.Category.STAFF_BLOOD, 0.0, DamageData.DamageType.SPIRIT, &"blood_magic", 6.0, 0.7, 12.0, Color(0.48, 0.18, 0.64), 6, 100.0)
 
 	# --- SHIELDS ---
 	_shield(&"wood_shield", "Wood Shield", 22.0, 1.5, Color(0.62, 0.45, 0.28), 1)
@@ -377,6 +391,9 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_stuffed_mushroom", &"stuffed_mushroom", 2, &"cauldron", {&"refined_eitr": 2, &"raspberry": 4}, &"refined_eitr")
 	_add_recipe(&"rec_poison_mead", &"poison_resist_mead", 2, &"cauldron", {&"honey": 2, &"coal": 2, &"raspberry": 4}, &"withered_bone")
 	_add_recipe(&"rec_wisplight", &"wisplight", 1, &"artisan_table", {&"torn_spirit": 1, &"silver": 1}, &"torn_spirit")
+	_add_recipe(&"rec_butcher_knife", &"butcher_knife", 1, &"forge", {&"tin": 4, &"wood": 2}, &"tin")
+	_add_recipe(&"rec_lox_saddle", &"lox_saddle", 1, &"workbench", {&"leather_scraps": 10, &"linen_thread": 20, &"black_metal": 15}, &"linen_thread")
+	_add_recipe(&"rec_dead_raiser", &"dead_raiser", 1, &"black_forge", {&"yggdrasil_wood": 10, &"withered_bone": 10, &"refined_eitr": 16}, &"refined_eitr")
 
 
 func _add_piece(p: BuildPieceData) -> void:
@@ -653,6 +670,18 @@ func _populate_build_pieces() -> void:
 		p.processor_config_path = String(proc_def["cfg"])
 		p.color = proc_def["col"]
 		_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"beehive"
+	p.display_name = "Beehive"
+	p.category = BuildPieceData.PieceCategory.CRAFTING
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(0.95, 1.15, 0.95)
+	p.cost = {&"wood": 10, &"queen_bee": 1}
+	p.required_station = &"workbench"
+	p.is_beehive = true
+	p.color = Color(0.92, 0.74, 0.24)
+	_add_piece(p)
 
 	p = BuildPieceData.new()
 	p.id = &"portal"

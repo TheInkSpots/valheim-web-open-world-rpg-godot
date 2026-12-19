@@ -1,6 +1,6 @@
 # Valheim: Web Edition — Feature Status (`todo-list.md`)
 
-Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md) and [`doc/todo/v2.md`](todo/v2.md).
+Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v2.md`](todo/v2.md), and [`doc/todo/v3.md`](todo/v3.md).
 
 ## Done (`[x]`)
 
@@ -51,9 +51,25 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md) and [`doc/tod
 - [x] Sailing vessels (Raft, Karve, Longship, Drakkar) with wind physics & network sync
 - [x] Delta-only world saves (`user://`, Web `localStorage`, `.vweb` JSON export/import)
 
-### Game Master (GM) Testing Arena & Debug Console (v2 §6)
-- [x] `GMConsole` (`~` / `F5`, gated by `OS.is_debug_build() or GameConfig.gm_console_enabled`) with `give`, `repair_all`, `spawn`, `set_skill`, `godmode`, `nocost`, `bots`, `set_wind`, `weather`, `time`, `skip_queues`, `task_reset`, `task_done`, `run_smoke_tests`, `help` (`features/debug/gm_console.gd`)
-- [x] 120m × 120m `gm_test_map.tscn` arena with Zones A–F (supply chests & teleporters, 6 stations + Roof/Fire/Upgrade levers, 5 processing machines + Wind & Time-Skip levers, Structural & Smoke lab, 5000 HP DPS Dummy + Damage/Durability pad + Enemy/Boss spawners, Water boat pool + 5 climate pads) + Main Menu `"GM Test Map (Debug)"` button
+### Game Master (GM) Testing Arena & Debug Console (v2 §6, v3 §4)
+- [x] `GMConsole` (`~` / `F5`, gated by `OS.is_debug_build() or GameConfig.gm_console_enabled`) with `give`, `repair_all`, `spawn`, `set_skill`, `godmode`, `nocost`, `bots`, `set_wind`, `weather`, `time`, `skip_queues` (processors, beehives & offspring maturation), `task_reset`, `task_done`, `run_smoke_tests` (recipes, repair stations, tasks, processors, tameables, v3 items, `.glb` models & `.res` animation libraries), `help` (`features/debug/gm_console.gd`)
+- [x] 120m × 120m `gm_test_map.tscn` arena with Zones A–G (supply chests & teleporters, 6 stations + Roof/Fire/Upgrade levers, 5 processing machines + Wind & Time-Skip levers, Structural & Smoke lab, 5000 HP DPS Dummy + Damage/Durability pad + Enemy/Boss spawners, Water boat pool + 5 climate pads, Ranch/Beehives/Blood Magic/glTF Rig Gallery) + Main Menu `"GM Test Map (Debug)"` button
+
+### Creature Taming, Breeding & Beehives (v3 §1)
+- [x] `TameableConfig` `.tres` resources (`data/creatures/boar.tres`, `wolf.tres`, `lox.tres`) & items (`queen_bee`, `red_mushroom`, `blueberry`, `carrot`, `turnip`, `onion`, `neck_tail`, `butcher_knife`, `lox_saddle`)
+- [x] Reusable `TameableComponent` (`features/creatures/tameable_component.gd`): ground food consumption, calm/fire-fear taming, `prevent_dawn_despawn`, friendly-fire guard (`butcher_knife` bypass), breeding caps, 50/50 star inheritance, maturation catch-up
+- [x] Wolf `[E]` Follow/Stay command & Lox Saddle mount with HUD Mount Stamina bar & AoE stomp (`features/enemies/enemy_base.gd`, `features/player/player_controller.gd`, `features/ui/hud.gd`)
+- [x] `Beehive` extending `BuildPiece` (`features/building/beehive.gd`): open-sky/clearance ray checks, daytime/weather sleep, `max_honey = 4`, `simulate_to_time()` catch-up, `[E]` collect, buzz/swarm VFX
+
+### Blood Magic: Skeleton Summoning Minion AI (v3 §2)
+- [x] `DeadRaiserStaff` (`features/combat/weapons/dead_raiser_staff.gd`) + `dead_raiser` item/recipe: skill-reduced Eitr + non-lethal 40% HP cost, summon cap `1/2/3/4`, FIFO eviction, melee/archer roll
+- [x] `SummonedSkeleton` + `MinionAIController` (`features/creatures/summoned_skeleton.gd`, `minion_ai_controller.gd`): ring formation, priority target scan, melee approach / archer kite, attack windup, warp failsafe, crumble cleanup
+- [x] `"shieldable_allies"` group hook on `Staff of Protection` wrapping active skeletons & tamed pets with bubbles and awarding Blood Magic XP on hits and bubble breaks
+
+### Custom Animated glTF 3D Meshes & Skeletal Rigs (v3 §3)
+- [x] Blender → Godot `.glb` export guide ([GLTF_RIG_GUIDE.md](GLTF_RIG_GUIDE.md))
+- [x] 8 binary glTF 2.0 `.glb` rigs/meshes (`viking`, `skeleton_minion`, `boar`, `wolf`, `lox`, `weapon_axe`, `shield_round`, `helm_viking`) + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`) with Call Method events
+- [x] `VisualRigAdapter` (`features/visuals/visual_rig_adapter.gd`) with auto-bound `BoneAttachment3D` sockets (`Socket_Hand_R/L`, `Socket_Back`, `Socket_Head`, `Socket_FX_Chest`, `Socket_Saddle`), `AnimationTree` (`BlendSpace1D` + masked `UpperOneShot`), Nearest filtering, distance culling, and `set_use_gltf()` procedural fallback wired into Player, Enemies, Summoned Skeletons, and Inventory `SubViewport` preview
 
 ### Multiplayer (WebRTC P2P) & UI
 - [x] Node.js WSS signaling server (`server/signaling-server.js`) with Cloudflare Quick Tunnel isolation (`server/cloudflared-quick.yml`, `pnpm run tunnel`), 30s heartbeat, `/health` Test button, `code 1006` probe diagnostics
@@ -63,11 +79,8 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md) and [`doc/tod
 ## Not Done / Future Work (`[ ]`)
 - [ ] Procedural dungeon interiors (Burial Chambers, Sunken Crypts locked by Swamp Key, Infested Mines, Frost Caves)
 - [ ] Terrain heightmap sculpting with a Hoe (flatten/raise ground) & farming/crop planting (barley, flax, carrots, turnips)
-- [ ] Creature taming & breeding (Boars, Wolves, Lox) + Beehive passive honey production over time
-- [ ] Skeleton summoning minion AI for Blood Magic (`Staff of Protection` bubble is done; summoned skeletons are not)
-- [ ] Custom animated glTF 3D meshes & skeletal rigs (currently procedural low-poly primitive meshes)
 - [ ] Ogg Vorbis adaptive biome music tracks & full 3D positional SFX pack (currently synthesized `ProceduralAudio`)
 - [ ] Lazy per-biome `.pck` streaming packs & dedicated server SQLite/PostgreSQL world persistence
 - [ ] Remaining late-biome enemies/NPCs (Wraith, Stone Golem, Fenring, Gjall, Tick, Dvergr, Morgen, Asksvin, Valkyrie, Ice Wraith)
 - [ ] Full ship cargo inventory UI (vessels track `cargo_slots` count, no UI chest binding on ships yet)
-- [ ] Live 2-tab browser playtest for combat, chopping, Workbench, chest sync, processing queues, drag-and-drop UI, and PvP (only headless Godot tests run here)
+- [ ] Replace generated blocky starter `.glb` rigs with sculpted Blender art (pipeline & sockets are ready to drop-in swap)
