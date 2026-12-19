@@ -233,13 +233,25 @@ func _build_ship_visuals() -> void:
 	col.position.y = 0.4
 	add_child(col)
 
-	var hull: MeshInstance3D = MeshInstance3D.new()
-	var hm: BoxMesh = BoxMesh.new()
-	hm.size = Vector3(hull_w, 0.8, hull_len)
-	hull.mesh = hm
-	hull.position.y = 0.35
-	hull.material_override = PixelMaterialLibrary.get_material(&"ship_hull", hull_col)
-	add_child(hull)
+	var hull_glb_path: String = "res://assets/models/world/ships/ship_%s.glb" % String(vessel_type)
+	var loaded_hull: bool = false
+	if ResourceLoader.exists(hull_glb_path):
+		var ps: PackedScene = load(hull_glb_path) as PackedScene
+		if ps != null:
+			var hull_inst: Node3D = ps.instantiate() as Node3D
+			if hull_inst != null:
+				VisualRigAdapter.apply_nearest_filter(hull_inst)
+				add_child(hull_inst)
+				loaded_hull = true
+
+	if not loaded_hull:
+		var hull: MeshInstance3D = MeshInstance3D.new()
+		var hm: BoxMesh = BoxMesh.new()
+		hm.size = Vector3(hull_w, 0.8, hull_len)
+		hull.mesh = hm
+		hull.position.y = 0.35
+		hull.material_override = PixelMaterialLibrary.get_material(&"ship_hull", hull_col)
+		add_child(hull)
 
 	var mast: MeshInstance3D = MeshInstance3D.new()
 	var mm: CylinderMesh = CylinderMesh.new()

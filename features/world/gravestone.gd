@@ -17,6 +17,15 @@ func _ready() -> void:
 	col.position.y = 0.75
 	add_child(col)
 
+	var gs_glb: String = "res://assets/models/world/altars/gravestone.glb"
+	if ResourceLoader.exists(gs_glb):
+		var gp: PackedScene = load(gs_glb) as PackedScene
+		if gp != null:
+			var g_inst: Node3D = gp.instantiate() as Node3D
+			VisualRigAdapter.apply_nearest_filter(g_inst)
+			add_child(g_inst)
+			return
+
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var bm: BoxMesh = BoxMesh.new()
 	bm.size = Vector3(0.85, 1.45, 0.42)

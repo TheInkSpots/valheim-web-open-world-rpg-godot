@@ -390,7 +390,7 @@ func _test_scene_instantiation() -> void:
 
 	# Sacrificial Stones trophy hang delta
 	NetworkManager.remote_world_delta_received.emit(&"hang_trophy", {"boss_id": "eikthyr"})
-	var trophy_vis: MeshInstance3D = game_inst.sacrificial_stones._hook_visuals.get(&"eikthyr", null)
+	var trophy_vis: Node3D = game_inst.sacrificial_stones._hook_visuals.get(&"eikthyr", null) as Node3D
 	_assert(SaveManager.is_trophy_hung(&"eikthyr") and trophy_vis != null and trophy_vis.visible, "hang_trophy delta reveals boss trophy on Sacrificial Stones")
 
 	# Ground loot spawn & remove deltas (no duplication)

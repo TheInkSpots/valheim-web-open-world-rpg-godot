@@ -146,11 +146,54 @@ func _bind_rig(rig_root: Node3D) -> void:
 	var anim_players: Array[Node] = rig_root.find_children("*", "AnimationPlayer", true, false)
 	if not anim_players.is_empty():
 		_anim_player = anim_players[0] as AnimationPlayer
+	elif _skeleton != null:
+		_anim_player = _attach_shared_anim_libraries(rig_root, _skeleton)
+	if _anim_player != null:
 		if existing_tree != null:
 			_anim_tree = existing_tree
 			_anim_tree.active = true
 		else:
 			_build_animation_tree(rig_root, _anim_player)
+
+
+func _attach_shared_anim_libraries(rig_root: Node3D, skel: Skeleton3D) -> AnimationPlayer:
+	var libs: Array[String] = []
+	if not is_quadruped and skel.find_bone("Hips") >= 0 and skel.find_bone("UpperArm.L") >= 0:
+		libs = ["res://assets/animations/humanoid_locomotion.res", "res://assets/animations/humanoid_combat.res"]
+	elif is_quadruped and skel.find_bone("Pelvis") >= 0 and skel.find_bone("Hip.FL") >= 0:
+		libs = ["res://assets/animations/quadruped_wolf.res"]
+	if libs.is_empty():
+		return null
+	var ap: AnimationPlayer = AnimationPlayer.new()
+	ap.name = "SharedAnimPlayer"
+	rig_root.add_child(ap)
+	var target_skel_path: String = String(rig_root.get_path_to(skel))
+	var default_lib: AnimationLibrary = AnimationLibrary.new()
+	for lib_path: String in libs:
+		if not ResourceLoader.exists(lib_path):
+			continue
+		var res: Resource = load(lib_path)
+		if res is AnimationLibrary:
+			var src_lib: AnimationLibrary = res as AnimationLibrary
+			for anim_name: StringName in src_lib.get_animation_list():
+				if default_lib.has_animation(anim_name):
+					continue
+				var dup: Animation = src_lib.get_animation(anim_name).duplicate(true) as Animation
+				# Retarget bone track prefixes to this rig's Skeleton3D path and drop method tracks
+				for t: int in range(dup.get_track_count() - 1, -1, -1):
+					if dup.track_get_type(t) == Animation.TYPE_METHOD:
+						dup.remove_track(t)
+						continue
+					var tp: String = String(dup.track_get_path(t))
+					var colon_idx: int = tp.find(":")
+					if colon_idx >= 0:
+						dup.track_set_path(t, NodePath("%s%s" % [target_skel_path, tp.substr(colon_idx)]))
+				default_lib.add_animation(anim_name, dup)
+	if default_lib.get_animation_list().is_empty():
+		ap.queue_free()
+		return null
+	ap.add_animation_library(&"", default_lib)
+	return ap
 
 
 func _ensure_sockets(skel: Skeleton3D) -> void:
@@ -260,6 +303,10 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 
 
 func _enforce_nearest_and_tint(root_node: Node, tint: Color) -> void:
+	apply_nearest_filter(root_node, tint)
+
+
+static func apply_nearest_filter(root_node: Node, tint: Color = Color.WHITE, emission_color: Color = Color.BLACK) -> void:
 	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
 	if root_node is MeshInstance3D:
 		meshes.append(root_node)
@@ -274,4 +321,7 @@ func _enforce_nearest_and_tint(root_node: Node, tint: Color) -> void:
 				bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				if tint != Color.WHITE:
 					bm.albedo_color = bm.albedo_color * tint
+				if emission_color != Color.BLACK:
+					bm.emission_enabled = true
+					bm.emission = emission_color
 				mi.set_surface_override_material(s, bm)

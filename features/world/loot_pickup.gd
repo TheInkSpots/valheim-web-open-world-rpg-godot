@@ -57,6 +57,15 @@ func _ready() -> void:
 	var item_data: ItemData = ItemDatabase.get_item(item_id)
 	var color: Color = item_data.icon_color if item_data != null else Color(0.9, 0.8, 0.5)
 
+	var bag_glb: String = "res://assets/models/items/materials/loot_bag.glb"
+	if ResourceLoader.exists(bag_glb):
+		var bp: PackedScene = load(bag_glb) as PackedScene
+		if bp != null:
+			var b_inst: Node3D = bp.instantiate() as Node3D
+			VisualRigAdapter.apply_nearest_filter(b_inst, color.lerp(Color.WHITE, 0.45))
+			_mesh_pivot.add_child(b_inst)
+			return
+
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
 	box.size = Vector3(0.36, 0.36, 0.36)

@@ -3,7 +3,7 @@ extends Node3D
 ## Central World Origin monument at (0, 0) featuring 8 Boss Trophy Hooks.
 ## Hang defeated Boss Trophies to unlock their Forsaken Power; interact again to equip it.
 
-var _hook_visuals: Dictionary = {} # StringName -> MeshInstance3D
+var _hook_visuals: Dictionary = {} # StringName -> Node3D
 
 
 func _ready() -> void:
@@ -59,29 +59,46 @@ func _build_stone_circle() -> void:
 		col.position.y = 2.2
 		hook_body.add_child(col)
 
-		var monolith: MeshInstance3D = MeshInstance3D.new()
-		var mm: BoxMesh = BoxMesh.new()
-		mm.size = Vector3(1.5, 4.3, 0.75)
-		monolith.mesh = mm
-		monolith.position.y = 2.15
-		monolith.material_override = PixelMaterialLibrary.get_material(&"monolith", Color(0.36, 0.38, 0.42), 0.9, boss.accent_color * 0.15)
-		hook_body.add_child(monolith)
+		var stone_glb: String = "res://assets/models/world/altars/sacrificial_stone.glb"
+		if ResourceLoader.exists(stone_glb):
+			var sp: PackedScene = load(stone_glb) as PackedScene
+			if sp != null:
+				var s_inst: Node3D = sp.instantiate() as Node3D
+				VisualRigAdapter.apply_nearest_filter(s_inst)
+				hook_body.add_child(s_inst)
+		else:
+			var monolith: MeshInstance3D = MeshInstance3D.new()
+			var mm: BoxMesh = BoxMesh.new()
+			mm.size = Vector3(1.5, 4.3, 0.75)
+			monolith.mesh = mm
+			monolith.position.y = 2.15
+			monolith.material_override = PixelMaterialLibrary.get_material(&"monolith", Color(0.36, 0.38, 0.42), 0.9, boss.accent_color * 0.15)
+			hook_body.add_child(monolith)
 
-		var trophy_mesh: MeshInstance3D = MeshInstance3D.new()
-		var tm: SphereMesh = SphereMesh.new()
-		tm.radius = 0.48
-		tm.height = 0.96
-		trophy_mesh.mesh = tm
-		trophy_mesh.position = Vector3(0.0, 2.3, -0.52)
-		trophy_mesh.material_override = PixelMaterialLibrary.get_material(boss.trophy_item_id, boss.accent_color, 0.4, boss.accent_color * 0.85)
-		trophy_mesh.visible = false
-		hook_body.add_child(trophy_mesh)
-		_hook_visuals[boss_id] = trophy_mesh
+		var trophy_node: Node3D = null
+		var t_glb: String = "res://assets/models/items/trophies/%s.glb" % String(boss.trophy_item_id)
+		if ResourceLoader.exists(t_glb):
+			var tp: PackedScene = load(t_glb) as PackedScene
+			if tp != null:
+				trophy_node = tp.instantiate() as Node3D
+				VisualRigAdapter.apply_nearest_filter(trophy_node)
+		if trophy_node == null:
+			var trophy_mesh: MeshInstance3D = MeshInstance3D.new()
+			var tm: SphereMesh = SphereMesh.new()
+			tm.radius = 0.48
+			tm.height = 0.96
+			trophy_mesh.mesh = tm
+			trophy_mesh.material_override = PixelMaterialLibrary.get_material(boss.trophy_item_id, boss.accent_color, 0.4, boss.accent_color * 0.85)
+			trophy_node = trophy_mesh
+		trophy_node.position = Vector3(0.0, 2.3, -0.52)
+		trophy_node.visible = false
+		hook_body.add_child(trophy_node)
+		_hook_visuals[boss_id] = trophy_node
 
 
 func refresh_hung_trophies() -> void:
 	for boss_id: StringName in _hook_visuals.keys():
-		var mesh: MeshInstance3D = _hook_visuals[boss_id]
+		var mesh: Node3D = _hook_visuals[boss_id] as Node3D
 		if is_instance_valid(mesh):
 			mesh.visible = SaveManager.is_trophy_hung(boss_id)
 

@@ -615,10 +615,33 @@ func _build_body_and_mesh() -> void:
 	_visual_root.add_child(eye)
 
 	var glb_map: Dictionary = {
+		&"greyling": ["res://assets/models/creatures/greyling.glb", false],
 		&"boar": ["res://assets/models/creatures/boar.glb", true],
-		&"wolf": ["res://assets/models/creatures/wolf.glb", true],
-		&"lox": ["res://assets/models/creatures/lox.glb", true],
+		&"neck": ["res://assets/models/creatures/neck.glb", true],
+		&"deer": ["res://assets/models/creatures/deer.glb", true],
+		&"greydwarf": ["res://assets/models/creatures/greydwarf.glb", false],
 		&"skeleton": ["res://assets/models/creatures/skeleton_minion.glb", false],
+		&"troll": ["res://assets/models/creatures/troll.glb", false],
+		&"draugr": ["res://assets/models/creatures/draugr.glb", false],
+		&"blob": ["res://assets/models/creatures/blob.glb", false],
+		&"abomination": ["res://assets/models/creatures/abomination.glb", false],
+		&"wolf": ["res://assets/models/creatures/wolf.glb", true],
+		&"drake": ["res://assets/models/creatures/drake.glb", false],
+		&"fuling": ["res://assets/models/creatures/fuling.glb", false],
+		&"deathsquito": ["res://assets/models/creatures/deathsquito.glb", false],
+		&"lox": ["res://assets/models/creatures/lox.glb", true],
+		&"seeker": ["res://assets/models/creatures/seeker.glb", false],
+		&"charred": ["res://assets/models/creatures/charred.glb", false],
+		&"frost_giant": ["res://assets/models/creatures/frost_giant.glb", false],
+		&"sea_serpent": ["res://assets/models/creatures/sea_serpent.glb", false],
+		&"eikthyr": ["res://assets/models/bosses/eikthyr.glb", true],
+		&"the_elder": ["res://assets/models/bosses/the_elder.glb", false],
+		&"bonemass": ["res://assets/models/bosses/bonemass.glb", false],
+		&"moder": ["res://assets/models/bosses/moder.glb", false],
+		&"yagluth": ["res://assets/models/bosses/yagluth.glb", false],
+		&"the_queen": ["res://assets/models/bosses/the_queen.glb", false],
+		&"fader": ["res://assets/models/bosses/fader.glb", false],
+		&"frost_sovereign": ["res://assets/models/bosses/frost_sovereign.glb", false],
 	}
 	if glb_map.has(archetype_id):
 		var ginfo: Array = glb_map[archetype_id]

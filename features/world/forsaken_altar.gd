@@ -33,16 +33,25 @@ func _build_altar_mesh() -> void:
 	col.position.y = 0.7
 	add_child(col)
 
-	var base: MeshInstance3D = MeshInstance3D.new()
-	var bm: CylinderMesh = CylinderMesh.new()
-	bm.top_radius = 2.4
-	bm.bottom_radius = 2.9
-	bm.height = 1.2
-	bm.radial_segments = 8
-	base.mesh = bm
-	base.position.y = 0.6
-	base.material_override = PixelMaterialLibrary.get_material(&"altar_stone", Color(0.32, 0.34, 0.38))
-	add_child(base)
+	var altar_glb: String = "res://assets/models/world/altars/forsaken_altar.glb"
+	if ResourceLoader.exists(altar_glb):
+		var ap: PackedScene = load(altar_glb) as PackedScene
+		if ap != null:
+			var a_inst: Node3D = ap.instantiate() as Node3D
+			a_inst.scale = Vector3(1.6, 1.6, 1.6)
+			VisualRigAdapter.apply_nearest_filter(a_inst, Color.WHITE, accent * 0.4)
+			add_child(a_inst)
+	else:
+		var base: MeshInstance3D = MeshInstance3D.new()
+		var bm: CylinderMesh = CylinderMesh.new()
+		bm.top_radius = 2.4
+		bm.bottom_radius = 2.9
+		bm.height = 1.2
+		bm.radial_segments = 8
+		base.mesh = bm
+		base.position.y = 0.6
+		base.material_override = PixelMaterialLibrary.get_material(&"altar_stone", Color(0.32, 0.34, 0.38))
+		add_child(base)
 
 	# Four rune pillars surrounding the offering bowl
 	for i: int in range(4):

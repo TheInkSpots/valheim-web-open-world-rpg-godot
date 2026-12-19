@@ -405,6 +405,21 @@ func _update_flame_visual() -> void:
 		_flame_mesh.visible = fire_lit
 
 
+func _find_piece_glb_path(id: StringName) -> String:
+	var s_id: String = String(id)
+	for dir_path: String in [
+		"res://assets/models/buildings/stations/",
+		"res://assets/models/buildings/processors/",
+		"res://assets/models/buildings/furniture/",
+		"res://assets/models/buildings/structures/",
+		"res://assets/models/buildings/upgrades/",
+	]:
+		var candidate: String = "%s%s.glb" % [dir_path, s_id]
+		if ResourceLoader.exists(candidate):
+			return candidate
+	return ""
+
+
 func _build_geometry() -> void:
 	var sz: Vector3 = piece_data.size if piece_data != null else Vector3(2.0, 2.0, 0.25)
 	var col: CollisionShape3D = CollisionShape3D.new()
@@ -414,16 +429,32 @@ func _build_geometry() -> void:
 	col.position.y = sz.y * 0.5
 	add_child(col)
 
-	_mesh_inst = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = sz
-	_mesh_inst.mesh = bm
-	_mesh_inst.position.y = sz.y * 0.5
-	var tex_key: StringName = piece_data.texture_key if piece_data != null else &"wood"
-	var base_col: Color = piece_data.color if piece_data != null else Color(0.55, 0.38, 0.22)
-	var em: Color = base_col * 0.35 if (piece_data != null and piece_data.is_portal) else Color.BLACK
-	_mesh_inst.material_override = PixelMaterialLibrary.get_material(tex_key, base_col, 0.85, em)
-	add_child(_mesh_inst)
+	var glb_path: String = _find_piece_glb_path(piece_id)
+	var loaded_glb: bool = false
+	if not glb_path.is_empty():
+		var ps: PackedScene = load(glb_path) as PackedScene
+		if ps != null:
+			var inst: Node3D = ps.instantiate() as Node3D
+			if inst != null:
+				var em_glb: Color = piece_data.color * 0.25 if (piece_data != null and piece_data.is_portal) else Color.BLACK
+				VisualRigAdapter.apply_nearest_filter(inst, Color.WHITE, em_glb)
+				add_child(inst)
+				var first_mesh: Array[Node] = inst.find_children("*", "MeshInstance3D", true, false)
+				if not first_mesh.is_empty():
+					_mesh_inst = first_mesh[0] as MeshInstance3D
+				loaded_glb = true
+
+	if not loaded_glb:
+		_mesh_inst = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = sz
+		_mesh_inst.mesh = bm
+		_mesh_inst.position.y = sz.y * 0.5
+		var tex_key: StringName = piece_data.texture_key if piece_data != null else &"wood"
+		var base_col: Color = piece_data.color if piece_data != null else Color(0.55, 0.38, 0.22)
+		var em: Color = base_col * 0.35 if (piece_data != null and piece_data.is_portal) else Color.BLACK
+		_mesh_inst.material_override = PixelMaterialLibrary.get_material(tex_key, base_col, 0.85, em)
+		add_child(_mesh_inst)
 
 	if piece_data != null and piece_data.emits_heat:
 		_flame_mesh = MeshInstance3D.new()

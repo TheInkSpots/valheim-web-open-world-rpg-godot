@@ -61,6 +61,21 @@ func _ready() -> void:
 	collision_mask = 0
 
 
+func _try_attach_glb(glb_path: String, tint: Color = Color.WHITE, emission_color: Color = Color.BLACK, p_scale: Vector3 = Vector3.ONE) -> bool:
+	if not ResourceLoader.exists(glb_path):
+		return false
+	var ps: PackedScene = load(glb_path) as PackedScene
+	if ps == null:
+		return false
+	var inst: Node3D = ps.instantiate() as Node3D
+	if inst == null:
+		return false
+	inst.scale = p_scale
+	VisualRigAdapter.apply_nearest_filter(inst, tint, emission_color)
+	_visual_root.add_child(inst)
+	return true
+
+
 func _build_visual(accent: Color) -> void:
 	_visual_root = Node3D.new()
 	_visual_root.name = "Visual"
@@ -75,27 +90,39 @@ func _build_visual(accent: Color) -> void:
 			col_shape.shape = cyl_shape
 			col_shape.position.y = 2.75
 
-			var trunk: MeshInstance3D = MeshInstance3D.new()
-			var t_mesh: CylinderMesh = CylinderMesh.new()
-			t_mesh.top_radius = 0.24
-			t_mesh.bottom_radius = 0.42
-			t_mesh.height = 5.6
-			t_mesh.radial_segments = 7
-			trunk.mesh = t_mesh
-			trunk.position.y = 2.8
-			trunk.material_override = PixelMaterialLibrary.get_material(&"bark", Color(0.40, 0.27, 0.16))
-			_visual_root.add_child(trunk)
+			var tree_glb: String = "res://assets/models/world/trees/beech_tree.glb"
+			if display_name.contains("Pine") or display_name.contains("Fir"):
+				tree_glb = "res://assets/models/world/trees/pine_tree.glb"
+			elif display_name.contains("Ancient"):
+				tree_glb = "res://assets/models/world/trees/ancient_tree.glb"
+			elif display_name.contains("Birch"):
+				tree_glb = "res://assets/models/world/trees/birch_tree.glb"
+			elif display_name.contains("Yggdrasil"):
+				tree_glb = "res://assets/models/world/trees/yggdrasil_shoot.glb"
+			elif display_name.contains("Ashwood"):
+				tree_glb = "res://assets/models/world/trees/ashwood_tree.glb"
+			if not _try_attach_glb(tree_glb):
+				var trunk: MeshInstance3D = MeshInstance3D.new()
+				var t_mesh: CylinderMesh = CylinderMesh.new()
+				t_mesh.top_radius = 0.24
+				t_mesh.bottom_radius = 0.42
+				t_mesh.height = 5.6
+				t_mesh.radial_segments = 7
+				trunk.mesh = t_mesh
+				trunk.position.y = 2.8
+				trunk.material_override = PixelMaterialLibrary.get_material(&"bark", Color(0.40, 0.27, 0.16))
+				_visual_root.add_child(trunk)
 
-			var canopy: MeshInstance3D = MeshInstance3D.new()
-			var c_mesh: CylinderMesh = CylinderMesh.new()
-			c_mesh.top_radius = 0.1
-			c_mesh.bottom_radius = 2.3
-			c_mesh.height = 4.6
-			c_mesh.radial_segments = 7
-			canopy.mesh = c_mesh
-			canopy.position.y = 6.2
-			canopy.material_override = PixelMaterialLibrary.get_material(&"foliage", accent, 0.9)
-			_visual_root.add_child(canopy)
+				var canopy: MeshInstance3D = MeshInstance3D.new()
+				var c_mesh: CylinderMesh = CylinderMesh.new()
+				c_mesh.top_radius = 0.1
+				c_mesh.bottom_radius = 2.3
+				c_mesh.height = 4.6
+				c_mesh.radial_segments = 7
+				canopy.mesh = c_mesh
+				canopy.position.y = 6.2
+				canopy.material_override = PixelMaterialLibrary.get_material(&"foliage", accent, 0.9)
+				_visual_root.add_child(canopy)
 
 		NodeKind.ROCK, NodeKind.ORE:
 			var sphere_shape: SphereShape3D = SphereShape3D.new()
@@ -103,17 +130,30 @@ func _build_visual(accent: Color) -> void:
 			col_shape.shape = sphere_shape
 			col_shape.position.y = 0.65
 
-			var rock: MeshInstance3D = MeshInstance3D.new()
-			var r_mesh: SphereMesh = SphereMesh.new()
-			r_mesh.radius = 1.2
-			r_mesh.height = 1.5
-			r_mesh.radial_segments = 7
-			r_mesh.rings = 4
-			rock.mesh = r_mesh
-			rock.position.y = 0.55
-			var em: Color = accent * 0.25 if kind == NodeKind.ORE else Color.BLACK
-			rock.material_override = PixelMaterialLibrary.get_material(&"stone_ore", accent, 0.85, em)
-			_visual_root.add_child(rock)
+			var rock_glb: String = "res://assets/models/world/ores/ore_boulder.glb"
+			var use_tint: Color = accent
+			var em: Color = accent * 0.22 if kind == NodeKind.ORE else Color.BLACK
+			if display_name.contains("Bone Pile"):
+				rock_glb = "res://assets/models/world/rocks/bone_pile.glb"; use_tint = Color.WHITE; em = Color.BLACK
+			elif display_name.contains("Dragon Nest"):
+				rock_glb = "res://assets/models/world/rocks/dragon_nest.glb"; use_tint = Color.WHITE; em = Color.BLACK
+			elif display_name.contains("Jotunn Shrine"):
+				rock_glb = "res://assets/models/world/rocks/jotunn_shrine.glb"; use_tint = Color.WHITE; em = Color.BLACK
+			elif display_name.contains("Flametal"):
+				rock_glb = "res://assets/models/world/ores/flametal_spire.glb"; use_tint = Color.WHITE; em = Color.BLACK
+			elif display_name.contains("Frost Alloy"):
+				rock_glb = "res://assets/models/world/ores/frost_glacier.glb"; use_tint = Color.WHITE; em = Color.BLACK
+			if not _try_attach_glb(rock_glb, use_tint, em):
+				var rock: MeshInstance3D = MeshInstance3D.new()
+				var r_mesh: SphereMesh = SphereMesh.new()
+				r_mesh.radius = 1.2
+				r_mesh.height = 1.5
+				r_mesh.radial_segments = 7
+				r_mesh.rings = 4
+				rock.mesh = r_mesh
+				rock.position.y = 0.55
+				rock.material_override = PixelMaterialLibrary.get_material(&"stone_ore", accent, 0.85, em)
+				_visual_root.add_child(rock)
 
 		NodeKind.BERRY_BUSH:
 			var bush_shape: SphereShape3D = SphereShape3D.new()
@@ -121,54 +161,64 @@ func _build_visual(accent: Color) -> void:
 			col_shape.shape = bush_shape
 			col_shape.position.y = 0.55
 
-			var bush: MeshInstance3D = MeshInstance3D.new()
-			var b_mesh: SphereMesh = SphereMesh.new()
-			b_mesh.radius = 0.72
-			b_mesh.height = 1.0
-			b_mesh.radial_segments = 7
-			b_mesh.rings = 4
-			bush.mesh = b_mesh
-			bush.position.y = 0.5
-			bush.material_override = PixelMaterialLibrary.get_material(&"bush", Color(0.20, 0.44, 0.18))
-			_visual_root.add_child(bush)
+			var bush_glb: String = "res://assets/models/world/bushes/berry_bush.glb"
+			if display_name.contains("Sapling"):
+				bush_glb = "res://assets/models/world/bushes/ancient_sapling.glb"
+			elif display_name.contains("Flax"):
+				bush_glb = "res://assets/models/world/bushes/flax_patch.glb"
+			elif display_name.contains("Barley"):
+				bush_glb = "res://assets/models/world/bushes/barley_patch.glb"
+			if not _try_attach_glb(bush_glb):
+				var bush: MeshInstance3D = MeshInstance3D.new()
+				var b_mesh: SphereMesh = SphereMesh.new()
+				b_mesh.radius = 0.72
+				b_mesh.height = 1.0
+				b_mesh.radial_segments = 7
+				b_mesh.rings = 4
+				bush.mesh = b_mesh
+				bush.position.y = 0.5
+				bush.material_override = PixelMaterialLibrary.get_material(&"bush", Color(0.20, 0.44, 0.18))
+				_visual_root.add_child(bush)
 
-			for i: int in range(4):
-				var berry: MeshInstance3D = MeshInstance3D.new()
-				var bm: SphereMesh = SphereMesh.new()
-				bm.radius = 0.12
-				bm.height = 0.24
-				berry.mesh = bm
-				var a: float = float(i) * PI * 0.5
-				berry.position = Vector3(cos(a) * 0.55, 0.65, sin(a) * 0.55)
-				berry.material_override = PixelMaterialLibrary.get_material(&"berry", accent, 0.5)
-				_visual_root.add_child(berry)
+				for i: int in range(4):
+					var berry: MeshInstance3D = MeshInstance3D.new()
+					var bm: SphereMesh = SphereMesh.new()
+					bm.radius = 0.12
+					bm.height = 0.24
+					berry.mesh = bm
+					var a: float = float(i) * PI * 0.5
+					berry.position = Vector3(cos(a) * 0.55, 0.65, sin(a) * 0.55)
+					berry.material_override = PixelMaterialLibrary.get_material(&"berry", accent, 0.5)
+					_visual_root.add_child(berry)
 
 		NodeKind.BEEHIVE:
 			var h_shape: SphereShape3D = SphereShape3D.new()
 			h_shape.radius = 0.55
 			col_shape.shape = h_shape
 			col_shape.position.y = 0.55
-			var hive: MeshInstance3D = MeshInstance3D.new()
-			var hm: SphereMesh = SphereMesh.new()
-			hm.radius = 0.5
-			hm.height = 0.85
-			hive.mesh = hm
-			hive.position.y = 0.55
-			hive.material_override = PixelMaterialLibrary.get_material(&"honey", Color(0.92, 0.72, 0.18), 0.7)
-			_visual_root.add_child(hive)
+			if not _try_attach_glb("res://assets/models/buildings/processors/beehive.glb", Color.WHITE, Color.BLACK, Vector3(0.85, 0.85, 0.85)):
+				var hive: MeshInstance3D = MeshInstance3D.new()
+				var hm: SphereMesh = SphereMesh.new()
+				hm.radius = 0.5
+				hm.height = 0.85
+				hive.mesh = hm
+				hive.position.y = 0.55
+				hive.material_override = PixelMaterialLibrary.get_material(&"honey", Color(0.92, 0.72, 0.18), 0.7)
+				_visual_root.add_child(hive)
 
 		NodeKind.VEGVISIR:
 			var v_shape: BoxShape3D = BoxShape3D.new()
 			v_shape.size = Vector3(0.9, 2.4, 0.5)
 			col_shape.shape = v_shape
 			col_shape.position.y = 1.2
-			var stone: MeshInstance3D = MeshInstance3D.new()
-			var vm: BoxMesh = BoxMesh.new()
-			vm.size = Vector3(0.85, 2.3, 0.42)
-			stone.mesh = vm
-			stone.position.y = 1.15
-			stone.material_override = PixelMaterialLibrary.get_material(&"runestone", Color(0.38, 0.40, 0.44), 0.85, Color(0.95, 0.25, 0.15) * 0.45)
-			_visual_root.add_child(stone)
+			if not _try_attach_glb("res://assets/models/world/altars/vegvisir.glb"):
+				var stone: MeshInstance3D = MeshInstance3D.new()
+				var vm: BoxMesh = BoxMesh.new()
+				vm.size = Vector3(0.85, 2.3, 0.42)
+				stone.mesh = vm
+				stone.position.y = 1.15
+				stone.material_override = PixelMaterialLibrary.get_material(&"runestone", Color(0.38, 0.40, 0.44), 0.85, Color(0.95, 0.25, 0.15) * 0.45)
+				_visual_root.add_child(stone)
 
 	add_child(col_shape)
 
