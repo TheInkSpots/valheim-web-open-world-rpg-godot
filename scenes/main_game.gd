@@ -23,7 +23,7 @@ var build_menu: BuildMenu
 var social_panel: MultiplayerSocialPanel
 var task_tracker: TaskTracker
 var gm_console: GMConsole
-var _pause_layer: CanvasLayer
+var _pause_layer: PauseMenuOverlay
 var _remote_avatars: Dictionary = {} # peer_id (int) -> RemoteVikingAvatar
 var _active_loot: Dictionary = {} # loot_uid (String) -> LootPickup
 var _active_ships: Dictionary = {} # ship_uid (String) -> ShipController
@@ -111,6 +111,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	var is_esc: bool = event.is_action_pressed(&"pause_menu") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and ((event as InputEventKey).keycode == KEY_ESCAPE or (event as InputEventKey).physical_keycode == KEY_ESCAPE))
+	if is_esc:
+		_handle_escape()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed(&"toggle_inventory"):
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
@@ -132,9 +138,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif raw_kc == KEY_ENTER or raw_kc == KEY_KP_ENTER or kc == KEY_ENTER or kc == KEY_KP_ENTER:
 			_toggle_social_panel(true)
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"pause_menu"):
-		_handle_escape()
-		get_viewport().set_input_as_handled()
 
 
 func _setup_lighting_and_atmosphere() -> void:
@@ -262,74 +265,40 @@ func _setup_ui() -> void:
 
 
 func _build_pause_overlay() -> void:
-	_pause_layer = CanvasLayer.new()
+	_pause_layer = PauseMenuOverlay.new()
 	_pause_layer.name = "PauseOverlay"
-	_pause_layer.layer = 20
-	_pause_layer.visible = false
 	add_child(_pause_layer)
-
-	var bg: ColorRect = ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.04, 0.05, 0.08, 0.62)
-	_pause_layer.add_child(bg)
-
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
-
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(360, 250)
-	center.add_child(panel)
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	panel.add_child(vbox)
-
-	var lbl: Label = Label.new()
-	lbl.text = "PAUSED / POINTER UNLOCKED"
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(lbl)
-
-	var resume_btn: Button = Button.new()
-	resume_btn.text = "Click to Resume & Lock Pointer"
-	resume_btn.custom_minimum_size = Vector2(0, 40)
-	resume_btn.pressed.connect(_resume_gameplay)
-	vbox.add_child(resume_btn)
-
-	var social_btn: Button = Button.new()
-	social_btn.text = "Online Players & Chat [O]"
-	social_btn.pressed.connect(func() -> void:
+	_pause_layer.resume_requested.connect(_resume_gameplay)
+	_pause_layer.social_requested.connect(func() -> void:
 		_close_all_modals()
 		social_panel.open_panel(false)
 		_set_ui_mode(true)
 	)
-	vbox.add_child(social_btn)
-
-	var tasks_btn: Button = Button.new()
-	tasks_btn.text = "Toggle Guided Tasks [J]"
-	tasks_btn.pressed.connect(func() -> void:
+	_pause_layer.tasks_toggled.connect(func() -> void:
 		if task_tracker != null:
 			task_tracker.toggle_tracker()
 	)
-	vbox.add_child(tasks_btn)
-
-	var save_btn: Button = Button.new()
-	save_btn.text = "Save World Now"
-	save_btn.pressed.connect(func() -> void:
+	_pause_layer.save_requested.connect(func() -> void:
 		if SaveManager.save_world(player.serialize_player()):
 			EventBus.notification_posted.emit("World saved!", Color(0.6, 0.95, 0.65))
 	)
-	vbox.add_child(save_btn)
-
-	var menu_btn: Button = Button.new()
-	menu_btn.text = "Save & Return to Main Menu"
-	menu_btn.pressed.connect(func() -> void:
+	_pause_layer.exit_to_menu_requested.connect(func() -> void:
 		SaveManager.save_world(player.serialize_player())
+		var hung: int = (SaveManager.world_deltas.get("hung_trophies", []) as Array).size()
+		ProfileStore.save_world_meta(SaveManager.active_world_name, str(SaveManager.active_world_seed), ProfileStore.active_world_modifiers, WorldClock.day_number, hung)
+		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
 		NetworkManager.disconnect_session()
 		get_tree().change_scene_to_file("res://features/ui/main_menu.tscn")
 	)
-	vbox.add_child(menu_btn)
+	_pause_layer.quit_requested.connect(func() -> void:
+		SaveManager.save_world(player.serialize_player())
+		get_tree().quit()
+	)
+	_pause_layer.settings_changed.connect(func(cfg: Dictionary) -> void:
+		var gmp: Dictionary = cfg.get("gameplay", {})
+		if task_tracker != null and gmp.has("show_tasks"):
+			task_tracker.visible = bool(gmp["show_tasks"])
+	)
 
 
 func _toggle_inventory() -> void:
@@ -371,13 +340,15 @@ func _toggle_social_panel(focus_chat: bool) -> void:
 
 
 func _handle_escape() -> void:
-	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()) or (task_tracker != null and task_tracker.is_journal_open()):
+	if _pause_layer != null and _pause_layer.is_open():
+		if not _pause_layer.handle_escape():
+			_resume_gameplay()
+	elif inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()) or (task_tracker != null and task_tracker.is_journal_open()):
 		_close_all_modals()
 		_resume_gameplay()
-	elif _pause_layer.visible:
-		_resume_gameplay()
 	else:
-		_pause_layer.visible = true
+		if _pause_layer != null:
+			_pause_layer.open_menu()
 		_set_ui_mode(true)
 
 
@@ -391,7 +362,8 @@ func _close_all_modals(close_journal: bool = true) -> void:
 		gm_console.visible = false
 	if social_panel != null and social_panel.is_open():
 		social_panel.close_panel()
-	_pause_layer.visible = false
+	if _pause_layer != null:
+		_pause_layer.close_menu()
 
 
 func _set_ui_mode(open: bool) -> void:
@@ -415,7 +387,8 @@ func _resume_gameplay() -> void:
 		social_panel.visible = true
 		social_panel.close_panel()
 		return
-	_pause_layer.visible = false
+	if _pause_layer != null:
+		_pause_layer.close_menu()
 	_set_ui_mode(false)
 
 
@@ -424,7 +397,8 @@ func _on_pointer_lock_changed(locked: bool) -> void:
 	var gm_open: bool = gm_console != null and gm_console.is_open()
 	var journal_open: bool = task_tracker != null and task_tracker.is_journal_open()
 	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open and not gm_open and not journal_open:
-		_pause_layer.visible = true
+		if _pause_layer != null and not _pause_layer.is_open():
+			_pause_layer.open_menu()
 		player.ui_blocking_input = true
 
 

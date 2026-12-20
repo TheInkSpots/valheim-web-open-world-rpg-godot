@@ -14,12 +14,12 @@ const JUMP_VELOCITY: float = 6.8
 const GRAVITY: float = 18.0
 const MOUSE_SENSITIVITY: float = 0.0028
 const CAM_DEFAULT_SPRING: float = 4.6
-const CAM_AIM_SPRING: float = 2.45
+const CAM_AIM_SPRING: float = 1.55
 const CAM_DEFAULT_FOV: float = 75.0
-const CAM_AIM_FOV: float = 50.0
+const CAM_AIM_FOV: float = 36.0
 const CAM_DEFAULT_PIVOT_Y: float = 1.55
-const CAM_AIM_PIVOT_Y: float = 1.64
-const CAM_AIM_SHOULDER_X: float = 0.58
+const CAM_AIM_PIVOT_Y: float = 1.68
+const CAM_AIM_SHOULDER_X: float = 0.62
 
 @onready var camera_pivot: Node3D = %CameraPivot
 @onready var spring_arm: SpringArm3D = %SpringArm3D
@@ -96,8 +96,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		yaw -= mm.relative.x * MOUSE_SENSITIVITY
-		pitch = clampf(pitch - mm.relative.y * MOUSE_SENSITIVITY, -1.15, 0.75)
+		var aim_damp: float = 0.55 if (combat_component != null and combat_component.is_bow_charging()) else 1.0
+		var sens: float = MOUSE_SENSITIVITY * ProfileStore.mouse_sensitivity * aim_damp
+		var y_sign: float = -1.0 if ProfileStore.invert_y else 1.0
+		yaw -= mm.relative.x * sens
+		pitch = clampf(pitch - mm.relative.y * sens * y_sign, -1.15, 0.75)
 		camera_pivot.rotation = Vector3(pitch, yaw, 0.0)
 		return
 
@@ -524,8 +527,8 @@ func _update_aim_camera(delta: float) -> void:
 	if spring_arm == null or camera == null or camera_pivot == null:
 		return
 	var aiming: bool = combat_component != null and combat_component.is_bow_charging()
-	var charge_t: float = clampf(0.4 + combat_component.get_bow_charge() * 0.6, 0.0, 1.0) if aiming else 0.0
-	var rate: float = 10.0 if aiming else 9.0
+	var charge_t: float = clampf(0.45 + combat_component.get_bow_charge() * 0.55, 0.0, 1.0) if aiming else 0.0
+	var rate: float = 11.0 if aiming else 9.0
 	var k: float = 1.0 - exp(-rate * delta)
 	var target_spring: float = lerpf(CAM_DEFAULT_SPRING, CAM_AIM_SPRING, charge_t) if aiming else CAM_DEFAULT_SPRING
 	var target_fov: float = lerpf(CAM_DEFAULT_FOV, CAM_AIM_FOV, charge_t) if aiming else CAM_DEFAULT_FOV

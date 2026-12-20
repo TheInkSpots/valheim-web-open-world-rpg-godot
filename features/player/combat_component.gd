@@ -97,8 +97,8 @@ func begin_primary_action(aim_origin: Vector3, aim_dir: Vector3) -> void:
 		return
 
 	if weapon != null and weapon.category == ItemData.Category.BOW:
-		if not inventory.has_item(&"wood_arrow", 1):
-			EventBus.notification_posted.emit("Out of Wood Arrows!", Color(0.95, 0.45, 0.25))
+		if _find_available_arrow_id() == &"":
+			EventBus.notification_posted.emit("Out of Arrows!", Color(0.95, 0.45, 0.25))
 			return
 		_bow_charging = true
 		_bow_charge = 0.05
@@ -125,10 +125,13 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	var weapon: ItemData = inventory.get_equipped_weapon_data()
 	if weapon == null or weapon.category != ItemData.Category.BOW:
 		return
-	if not inventory.remove_item(&"wood_arrow", 1):
+	var arrow_id: StringName = _find_available_arrow_id()
+	if arrow_id == &"" or not inventory.remove_item(arrow_id, 1):
 		return
 
-	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir)
+	var bow_speed: float = lerpf(30.0, 76.0, _bow_charge)
+	var bow_grav: float = 0.35
+	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, 180.0, bow_speed, bow_grav, clampf(_bow_charge, 0.4, 1.0))
 	var launch_dir: Vector3 = launch["dir"]
 	var spawn_pos: Vector3 = launch["pos"]
 	var charge_factor: float = clampf(0.35 + _bow_charge * 0.95, 0.35, 1.3)
@@ -137,8 +140,10 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, launch_dir, true)
 	dmg.tool_tier = weapon.tier
 
+	var arrow_color: Color = Color(0.56, 0.86, 1.0) if arrow_id == &"frost_arrow" else (Color(0.84, 0.84, 0.82) if arrow_id == &"flint_arrow" else Color(0.86, 0.72, 0.42))
 	var proj: Projectile = Projectile.new()
-	proj.setup(launch_dir * lerpf(18.0, 44.0, _bow_charge), 1.0, dmg, owner_body, Color(0.86, 0.72, 0.42))
+	proj.max_lifetime = 7.0
+	proj.setup(launch_dir * bow_speed, bow_grav, dmg, owner_body, arrow_color)
 	get_tree().current_scene.add_child(proj)
 	proj.global_position = spawn_pos
 
@@ -146,6 +151,17 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	ProceduralAudio.play_sfx(&"bow_shoot", -6.0)
 	_attack_cooldown = 0.45
 	attack_performed.emit(1, false, weapon.id)
+
+
+func _find_available_arrow_id() -> StringName:
+	if inventory == null:
+		return &""
+	if inventory.equipped_ammo != &"" and inventory.has_item(inventory.equipped_ammo, 1):
+		return inventory.equipped_ammo
+	for aid: StringName in [&"frost_arrow", &"flint_arrow", &"wood_arrow"]:
+		if inventory.has_item(aid, 1):
+			return aid
+	return &""
 
 
 func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:
@@ -249,16 +265,22 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 	attack_performed.emit(1, false, weapon.id)
 
 
-func _resolve_projectile_launch(aim_origin: Vector3, aim_dir: Vector3) -> Dictionary:
+func _resolve_projectile_launch(aim_origin: Vector3, aim_dir: Vector3, max_range: float = 180.0, proj_speed: float = 0.0, grav_scale: float = 0.0, comp_weight: float = 0.0) -> Dictionary:
 	var dir_n: Vector3 = aim_dir.normalized()
-	var spawn_origin: Vector3 = owner_body.global_position + Vector3(0.0, 1.5, 0.0)
-	var target_pos: Vector3 = spawn_origin + dir_n * 40.0
+	var spawn_origin: Vector3 = owner_body.global_position + Vector3(0.0, 1.55, 0.0)
+	var target_pos: Vector3 = spawn_origin + dir_n * max_range
 	if aim_origin != Vector3.ZERO:
 		var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state
-		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + dir_n * 100.0, 1 | 2 | 4 | 8)
+		var cam_to_player: float = maxf(0.0, (spawn_origin - aim_origin).dot(dir_n))
+		var ray_start: Vector3 = aim_origin + dir_n * (cam_to_player + 0.45)
+		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ray_start, aim_origin + dir_n * max_range, 1 | 2 | 4 | 8)
 		ray.exclude = [owner_body.get_rid()]
 		var hit: Dictionary = space.intersect_ray(ray)
-		target_pos = hit["position"] if not hit.is_empty() else (aim_origin + dir_n * 100.0)
+		target_pos = hit["position"] if not hit.is_empty() else (aim_origin + dir_n * max_range)
+	if proj_speed > 0.1 and grav_scale > 0.0 and comp_weight > 0.0:
+		var dist: float = clampf(spawn_origin.distance_to(target_pos), 4.0, 140.0)
+		var t_flight: float = dist / proj_speed
+		target_pos.y += minf(0.5 * 16.0 * grav_scale * t_flight * t_flight * comp_weight, dist * 0.18)
 	var launch_dir: Vector3 = (target_pos - spawn_origin).normalized()
 	if launch_dir.length_squared() < 0.01:
 		launch_dir = dir_n

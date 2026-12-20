@@ -120,10 +120,11 @@ func is_night() -> bool:
 
 
 func advance_to_morning() -> void:
-	var rem_day: float = (1.0 - time_of_day) + 0.05
+	var morning_t: float = 0.22
+	var rem_day: float = (1.0 - time_of_day) + morning_t
 	total_world_seconds += rem_day * DAY_DURATION_SECONDS
 	day_number += 1
-	time_of_day = 0.05
+	time_of_day = morning_t
 	time_updated.emit(day_number, time_of_day, false)
 	NetworkManager.broadcast_clock_now()
 

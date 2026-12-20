@@ -30,6 +30,7 @@ var build_menu: BuildMenu
 var social_panel: MultiplayerSocialPanel
 var task_tracker: TaskTracker
 var gm_console: GMConsole
+var _pause_layer: PauseMenuOverlay
 
 var _zone_b_roof: Node3D = null
 var _zone_b_upgrades: Node3D = null
@@ -85,6 +86,23 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	var is_esc: bool = event.is_action_pressed(&"pause_menu") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and ((event as InputEventKey).keycode == KEY_ESCAPE or (event as InputEventKey).physical_keycode == KEY_ESCAPE))
+	if is_esc:
+		if _pause_layer != null and _pause_layer.is_open():
+			if not _pause_layer.handle_escape():
+				_set_ui_mode(false)
+		elif inventory_screen.visible or build_menu.visible or gm_console.is_open() or (task_tracker != null and task_tracker.is_journal_open()):
+			inventory_screen.visible = false
+			build_menu.visible = false
+			gm_console.visible = false
+			if task_tracker != null:
+				task_tracker.close_journal()
+			_set_ui_mode(false)
+		elif _pause_layer != null:
+			_pause_layer.open_menu()
+			_set_ui_mode(true)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var kc: Key = (event as InputEventKey).physical_keycode
 		if kc == KEY_QUOTELEFT or kc == KEY_F5:
@@ -93,10 +111,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if gm_console.is_open():
-			if event.is_action_pressed(&"pause_menu"):
-				gm_console.close_console()
-				_set_ui_mode(false)
-				get_viewport().set_input_as_handled()
 			return
 		if kc == KEY_J:
 			task_tracker.toggle_tracker()
@@ -116,18 +130,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			inventory_screen.open_screen()
 			_set_ui_mode(true)
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"pause_menu"):
-		if inventory_screen.visible or build_menu.visible or gm_console.is_open() or (task_tracker != null and task_tracker.is_journal_open()):
-			inventory_screen.visible = false
-			build_menu.visible = false
-			gm_console.visible = false
-			if task_tracker != null:
-				task_tracker.close_journal()
-			_set_ui_mode(false)
-		else:
-			SaveManager.save_world(player.serialize_player())
-			get_tree().change_scene_to_file("res://features/ui/main_menu.tscn")
 		get_viewport().set_input_as_handled()
 
 
@@ -215,6 +217,33 @@ func _setup_ui() -> void:
 	add_child(gm_console)
 	gm_console.bind_context(player, enemy_spawner, task_tracker)
 	gm_console.closed.connect(func() -> void: _set_ui_mode(false))
+
+	_pause_layer = PauseMenuOverlay.new()
+	add_child(_pause_layer)
+	_pause_layer.resume_requested.connect(func() -> void:
+		_pause_layer.close_menu()
+		_set_ui_mode(false)
+	)
+	_pause_layer.tasks_toggled.connect(func() -> void:
+		if task_tracker != null:
+			task_tracker.toggle_tracker()
+	)
+	_pause_layer.save_requested.connect(func() -> void:
+		if SaveManager.save_world(player.serialize_player()):
+			EventBus.notification_posted.emit("World saved!", Color(0.6, 0.95, 0.65))
+	)
+	_pause_layer.exit_to_menu_requested.connect(func() -> void:
+		SaveManager.save_world(player.serialize_player())
+		get_tree().change_scene_to_file("res://features/ui/main_menu.tscn")
+	)
+	_pause_layer.quit_requested.connect(func() -> void:
+		get_tree().quit()
+	)
+	_pause_layer.settings_changed.connect(func(cfg: Dictionary) -> void:
+		var gmp: Dictionary = cfg.get("gameplay", {})
+		if task_tracker != null and gmp.has("show_tasks"):
+			task_tracker.visible = bool(gmp["show_tasks"])
+	)
 
 
 func _set_ui_mode(open: bool) -> void:

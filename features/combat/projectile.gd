@@ -7,11 +7,12 @@ var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 1.0
 var damage_data: DamageData
 var aoe_radius: float = 0.0
-var max_lifetime: float = 5.0
+var max_lifetime: float = 7.0
 var shooter: Node = null
 var color: Color = Color(0.95, 0.85, 0.5)
 var ignore_enemies: bool = false
 var _age: float = 0.0
+var _hit_processed: bool = false
 
 
 func setup(
@@ -58,21 +59,35 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _hit_processed:
+		return
 	_age += delta
 	if _age >= max_lifetime:
 		queue_free()
 		return
 
+	var prev_pos: Vector3 = global_position
 	velocity.y -= 16.0 * gravity_scale * delta
-	var step: Vector3 = velocity * delta
-	global_position += step
+	var next_pos: Vector3 = prev_pos + velocity * delta
+	if get_world_3d() != null and prev_pos.distance_squared_to(next_pos) > 0.0001:
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(prev_pos, next_pos, collision_mask)
+		if is_instance_valid(shooter) and shooter is CollisionObject3D:
+			rq.exclude = [(shooter as CollisionObject3D).get_rid()]
+		var hit: Dictionary = space.intersect_ray(rq)
+		if not hit.is_empty():
+			global_position = hit["position"] as Vector3
+			_on_body_entered(hit.get("collider") as Node3D)
+			return
+	global_position = next_pos
 	if velocity.length_squared() > 0.1:
 		look_at(global_position + velocity.normalized(), Vector3.UP)
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if body == shooter:
+	if _hit_processed or body == null or (is_instance_valid(shooter) and body == shooter):
 		return
+	_hit_processed = true
 
 	if aoe_radius > 0.0:
 		_trigger_aoe()
@@ -96,7 +111,7 @@ func _trigger_aoe() -> void:
 	var hits: Array[Dictionary] = space.intersect_shape(query, 24)
 	for hit: Dictionary in hits:
 		var collider: Object = hit.get("collider")
-		if collider == shooter:
+		if is_instance_valid(shooter) and collider == shooter:
 			continue
 		if collider != null and collider.has_method(&"receive_damage"):
 			collider.call(&"receive_damage", damage_data, shooter)

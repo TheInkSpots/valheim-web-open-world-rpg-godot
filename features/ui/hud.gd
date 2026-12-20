@@ -118,7 +118,9 @@ func _process(delta: float) -> void:
 			_coords_label.text = "(%d, %d)" % [int(_player.global_position.x), int(_player.global_position.z)]
 
 		var ret_col: Color = Color(1.0, 1.0, 1.0, 0.85)
-		if _player.combat_component.is_blocking:
+		if _player.combat_component.is_bow_charging() and _player.combat_component.get_bow_charge() >= 0.95:
+			ret_col = Color(1.0, 0.86, 0.34, 0.98)
+		elif _player.combat_component.is_blocking:
 			ret_col = Color(0.45, 0.88, 1.0, 0.95)
 		elif _player.build_system != null and bool(_player.build_system.get(&"is_active")):
 			ret_col = Color(0.98, 0.82, 0.36, 0.95)
@@ -815,7 +817,7 @@ func _on_bow_charge_changed(charge_ratio: float, active: bool) -> void:
 	_bow_bar.max_value = 1.0
 	_bow_bar.value = charge_ratio
 	# Tighten crosshair ticks toward center while drawing bow like Valheim
-	var gap: float = lerpf(9.0, 2.5, charge_ratio) if active else 4.0
+	var gap: float = lerpf(11.0, 1.5, charge_ratio) if active else 4.0
 	if _reticle_ticks.size() == 4:
 		_reticle_ticks[0].offset_left = -(gap + 7.0)
 		_reticle_ticks[0].offset_right = -gap

@@ -217,12 +217,17 @@ func collapse_and_drop() -> void:
 	queue_free()
 
 
+var bed_claimed: bool = false
+
+
 func get_interact_prompt() -> String:
 	if piece_data == null:
 		return ""
 	if piece_data.is_bed:
+		if bed_claimed:
+			return "[E] Sleep Until Next Morning"
 		if WorldClock.is_night():
-			return "[E] Sleep Until Dawn (Set Spawn)"
+			return "[E] Sleep Until Next Morning (Set Spawn)"
 		return "[E] Claim Bed (Set Spawn Point)"
 	if piece_data.is_chest:
 		return "[E] Open %s (%d/%d)" % [piece_data.display_name, chest_items.size(), MAX_CHEST_SLOTS]
@@ -242,8 +247,12 @@ func interact(player: Node) -> void:
 	if piece_data == null:
 		return
 	if piece_data.is_bed and player.has_method(&"set_respawn_point"):
-		player.call(&"set_respawn_point", global_position + Vector3(0.0, 1.0, 0.0))
-		if WorldClock.is_night():
+		var spawn_pos: Vector3 = global_position + Vector3(0.0, 1.0, 0.0)
+		var already_claimed: bool = bed_claimed or (player.get(&"respawn_position") is Vector3 and (player.get(&"respawn_position") as Vector3).distance_to(spawn_pos) <= 1.5)
+		if not already_claimed:
+			player.call(&"set_respawn_point", spawn_pos)
+		bed_claimed = true
+		if already_claimed or WorldClock.is_night():
 			WorldClock.advance_to_morning()
 			NetworkManager.broadcast_world_delta(&"sleep_advance", {"day": WorldClock.day_number, "time": WorldClock.time_of_day})
 			var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
@@ -254,7 +263,9 @@ func interact(player: Node) -> void:
 				hp_comp.call(&"heal", 999.0)
 			if player.has_method(&"serialize_player"):
 				SaveManager.save_world(player.call(&"serialize_player"))
-			EventBus.notification_posted.emit("Day %d — Dawn breaks! You feel rested." % WorldClock.day_number, Color(1.0, 0.90, 0.50))
+			EventBus.notification_posted.emit("Day %d — Morning breaks! You slept until dawn and feel rested." % WorldClock.day_number, Color(1.0, 0.90, 0.50))
+		else:
+			EventBus.notification_posted.emit("Spawn point set to Bed! Press [E] again to sleep until next morning.", Color(0.95, 0.88, 0.56))
 		return
 	if piece_data.is_chest:
 		ProceduralAudio.play_sfx(&"ui_click", -10.0)

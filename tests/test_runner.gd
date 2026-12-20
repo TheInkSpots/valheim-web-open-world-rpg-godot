@@ -1503,3 +1503,92 @@ func _test_v7_features() -> void:
 	_assert(mm_ok and bounds_ok and quit_ok, "V7 MainMenu builds backdrop/drawers inside 1280x720 bounds")
 	mm.queue_free()
 	await get_tree().process_frame
+
+	# 11. Regression fixes: Cape/Spine stability, Bed daytime claim+sleep, Bow zoom/45m hit, ESC Exit/Settings menu
+	var cape_rig: VisualRigAdapter = VisualRigAdapter.new()
+	cape_rig.configure("res://assets/models/characters/viking.glb", null, false, Color.WHITE, true)
+	add_child(cape_rig)
+	await get_tree().process_frame
+	var skel: Skeleton3D = cape_rig._skeleton
+	var pm: ProceduralMotion = cape_rig._proc_motion
+	var c_idx: int = skel.find_bone("Cape")
+	var sp_idx: int = skel.find_bone("Spine")
+	var c_rest: Quaternion = skel.get_bone_rest(c_idx).basis.get_rotation_quaternion()
+	var sp_rest: Quaternion = skel.get_bone_rest(sp_idx).basis.get_rotation_quaternion()
+	var prev_ws: float = WorldClock.wind_strength
+	WorldClock.wind_strength = 1.0
+	pm.current_world_vel = Vector3.ZERO
+	var max_c_ang: float = 0.0
+	var max_sp_ang: float = 0.0
+	for _i: int in range(120):
+		pm._process(0.016)
+		max_c_ang = maxf(max_c_ang, c_rest.angle_to(skel.get_bone_pose_rotation(c_idx)))
+		max_sp_ang = maxf(max_sp_ang, sp_rest.angle_to(skel.get_bone_pose_rotation(sp_idx)))
+	WorldClock.wind_strength = prev_ws
+	_assert(max_c_ang < 0.35 and max_sp_ang < 0.35, "ProceduralMotion keeps Cape & Spine bounded without spinning (cape=%.3f, spine=%.3f)" % [max_c_ang, max_sp_ang])
+	cape_rig.queue_free()
+
+	# Bed daytime claim + sleep skip to bright morning (0.22)
+	var mg_ps: PackedScene = load("res://scenes/main_game.tscn") as PackedScene
+	var mg: Node = mg_ps.instantiate()
+	add_child(mg)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var mp: PlayerController = mg.player
+	var bed_d: BuildPieceData = ItemDatabase.get_build_piece(&"bed")
+	var day_bed: BuildPiece = mg.build_system.spawn_piece("v7_day_bed", bed_d, mp.global_position + Vector3(3.0, 0.0, 0.0), 0.0)
+	WorldClock.reset_clock(555, 2, 0.35)
+	day_bed.interact(mp)
+	var claimed_only: bool = WorldClock.day_number == 2 and mp.respawn_position.distance_to(day_bed.global_position + Vector3(0.0, 1.0, 0.0)) < 0.2
+	day_bed.interact(mp)
+	var slept_morning: bool = WorldClock.day_number == 3 and is_equal_approx(WorldClock.time_of_day, 0.22) and not WorldClock.is_night()
+	_assert(claimed_only and slept_morning, "Viking Bed claims spawn on 1st [E] and skips to morning 0.22 on 2nd [E]")
+
+	# Bow zoom constants + 45m accurate swept hit (clear sky firing lane)
+	_assert(PlayerController.CAM_AIM_FOV <= 40.0 and PlayerController.CAM_AIM_SPRING <= 1.8, "Bow aim uses deeper FOV/spring zoom")
+	mp.set_physics_process(false)
+	mp.global_position = Vector3(0.0, 250.0, 0.0)
+	mp.yaw = 0.0
+	mp.pitch = 0.0
+	mp.camera_pivot.rotation = Vector3.ZERO
+	mp.inventory_component.slots[2] = {"id": &"crude_bow", "amount": 1, "durability": 100.0, "quality": 1}
+	mp.inventory_component.add_item(&"wood_arrow", 5)
+	mp.inventory_component.select_hotbar_slot(2)
+	var far_bot: EnemyBase = EnemyBase.new()
+	far_bot.configure_archetype(&"greydwarf", 0)
+	far_bot.set_physics_process(false)
+	mg.add_child(far_bot)
+	var aim_orig: Vector3 = mp.camera.global_position
+	far_bot.global_position = Vector3(0.0, 250.0, -45.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var f_hp0: float = far_bot.health.hp
+	var aim_dir: Vector3 = (far_bot.global_position + Vector3(0.0, 1.0, 0.0) - aim_orig).normalized()
+	mp.combat_component.begin_primary_action(aim_orig, aim_dir)
+	mp.combat_component._bow_charge = 1.0
+	mp.combat_component.release_bow_shot(aim_dir, aim_orig)
+	for _t: int in range(60):
+		await get_tree().physics_frame
+		if far_bot.health.hp < f_hp0:
+			break
+	_assert(far_bot.health.hp < f_hp0, "Full-draw bow swept projectile hits enemy accurately at 45m (%.1f -> %.1f)" % [f_hp0, far_bot.health.hp])
+	far_bot.queue_free()
+	mp.set_physics_process(true)
+
+	# ESC key opens PauseMenuOverlay -> SettingsPanel -> ESC back -> ESC close
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.echo = false
+	esc_ev.keycode = KEY_ESCAPE
+	esc_ev.physical_keycode = KEY_ESCAPE
+	mg._unhandled_input(esc_ev)
+	var p_open1: bool = mg._pause_layer.is_open() and not mg._pause_layer.is_settings_open()
+	mg._pause_layer.open_settings()
+	var s_open: bool = mg._pause_layer.is_settings_open()
+	mg._unhandled_input(esc_ev)
+	var back_ok: bool = mg._pause_layer.is_open() and not mg._pause_layer.is_settings_open()
+	mg._unhandled_input(esc_ev)
+	var close_ok: bool = not mg._pause_layer.is_open()
+	_assert(p_open1 and s_open and back_ok and close_ok, "ESC opens PauseMenuOverlay, opens/backs SettingsPanel, and closes cleanly")
+	mg.queue_free()
+	await get_tree().process_frame
