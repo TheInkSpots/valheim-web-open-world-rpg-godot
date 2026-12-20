@@ -1,17 +1,29 @@
 class_name TaskTracker
 extends CanvasLayer
-## Collapsible Hugin-inspired Viking Objectives tracker anchored below the minimap.
-## Shows at most 1 Primary Path task + 2 Context Hints; toggle anytime with [J].
-## Strictly event-driven (no per-frame inventory polling).
+## Collapsible Hugin-inspired Viking Objectives tracker anchored below the minimap,
+## plus an expandable Full Saga Quest Journal ([All]) grouping all 45 tasks across 9 Phases.
+## Keeps HUD tracker capped at <= 3 cards (1 Primary + max 2 Hints) and strictly event-driven.
+
+signal journal_toggled(is_open: bool)
 
 var _player: PlayerController = null
 var _root: Control = null
 var _panel: PanelContainer = null
 var _cards_vbox: VBoxContainer = null
 var _toggle_btn: Button = null
+var _journal_btn: Button = null
 var _collapsed: bool = false
 var _completed: Dictionary = {} # task_id (String) -> true
 var _tasks: Array[Dictionary] = []
+
+# Full Saga Quest Journal modal
+var _journal_bg: ColorRect = null
+var _journal_panel: PanelContainer = null
+var _journal_progress_bar: ProgressBar = null
+var _journal_progress_lbl: Label = null
+var _journal_list_vbox: VBoxContainer = null
+var _journal_filter: StringName = &"all" # &"all", &"active", &"done"
+var _journal_filter_btns: Dictionary = {}
 
 
 func _ready() -> void:
@@ -22,6 +34,7 @@ func _ready() -> void:
 	for tid_var: Variant in saved_done:
 		_completed[String(tid_var)] = true
 	_build_ui()
+	_build_journal_ui()
 	EventBus.task_event_triggered.connect(_on_task_event)
 	EventBus.player_foods_changed.connect(_on_foods_changed)
 	refresh_ui()
@@ -39,6 +52,25 @@ func toggle_tracker() -> void:
 	_collapsed = not _collapsed
 	GameConfig.show_guided_tasks = not _collapsed
 	refresh_ui()
+
+
+func open_journal() -> void:
+	if _journal_bg == null:
+		return
+	_journal_bg.visible = true
+	_refresh_journal()
+	journal_toggled.emit(true)
+
+
+func close_journal() -> void:
+	if _journal_bg == null or not _journal_bg.visible:
+		return
+	_journal_bg.visible = false
+	journal_toggled.emit(false)
+
+
+func is_journal_open() -> bool:
+	return _journal_bg != null and _journal_bg.visible
 
 
 func reset_tasks() -> void:
@@ -61,19 +93,19 @@ func complete_task(task_id: String) -> void:
 	refresh_ui()
 
 
+func _prereqs_met(task: Dictionary) -> bool:
+	for pr_var: Variant in task.get("prereqs", []):
+		if not _completed.has(String(pr_var)):
+			return false
+	return true
+
+
 func get_active_tasks() -> Array[Dictionary]:
 	var primaries: Array[Dictionary] = []
 	var hints: Array[Dictionary] = []
 	for t: Dictionary in _tasks:
 		var tid: String = String(t["id"])
-		if _completed.has(tid):
-			continue
-		var prereqs_ok: bool = true
-		for pr_var: Variant in t.get("prereqs", []):
-			if not _completed.has(String(pr_var)):
-				prereqs_ok = false
-				break
-		if not prereqs_ok:
+		if _completed.has(tid) or not _prereqs_met(t):
 			continue
 		if String(t.get("priority", "hint")) == "primary":
 			primaries.append(t)
@@ -87,34 +119,54 @@ func get_active_tasks() -> Array[Dictionary]:
 	return out
 
 
+func _get_item_progress_suffix(task: Dictionary) -> String:
+	if _player == null or _player.inventory_component == null:
+		return ""
+	if String(task.get("condition", "")) != "own_items":
+		return ""
+	var inv: InventoryComponent = _player.inventory_component
+	var parts: PackedStringArray = PackedStringArray()
+	for req_part: String in String(task["target"]).split(","):
+		var pair: PackedStringArray = req_part.split(":")
+		if pair.size() == 2:
+			var iid: StringName = StringName(pair[0])
+			var need: int = int(pair[1])
+			var have: int = mini(need, inv.get_item_count(iid))
+			parts.append("%s %d/%d" % [pair[0].replace("_", " "), have, need])
+	return " [%s]" % ", ".join(parts) if not parts.is_empty() else ""
+
+
 func refresh_ui() -> void:
 	if _cards_vbox == null:
 		return
 	for ch: Node in _cards_vbox.get_children():
 		ch.queue_free()
 	var active: Array[Dictionary] = get_active_tasks()
+	var done_cnt: int = _completed.size()
+	var total_cnt: int = _tasks.size()
 	_cards_vbox.visible = not _collapsed
-	_toggle_btn.text = "Tasks [J] [v]" if not _collapsed else "Tasks [J] [>] (%d)" % active.size()
-	if _collapsed:
-		return
-	if active.is_empty():
-		var done_lbl: Label = Label.new()
-		done_lbl.text = "All guided tasks complete!"
-		done_lbl.add_theme_font_size_override("font_size", 10)
-		done_lbl.modulate = Color(0.62, 0.96, 0.68)
-		_cards_vbox.add_child(done_lbl)
-		return
-	for t: Dictionary in active:
-		var card: Button = Button.new()
-		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_theme_font_size_override("font_size", 10)
-		var is_prim: bool = String(t.get("priority", "hint")) == "primary"
-		var icon: String = "[!]" if is_prim else "[-]"
-		card.text = "%s %s\n%s" % [icon, String(t["title"]), String(t["hint"])]
-		card.modulate = Color(1.0, 0.90, 0.56) if is_prim else Color(0.84, 0.92, 0.98)
-		card.pressed.connect(_on_task_card_clicked.bind(t))
-		_cards_vbox.add_child(card)
+	_toggle_btn.text = "Tasks [J] (%d/%d) %s" % [done_cnt, total_cnt, "[v]" if not _collapsed else "[>]"]
+	if not _collapsed:
+		if active.is_empty():
+			var done_lbl: Label = Label.new()
+			done_lbl.text = "All %d saga tasks complete!" % total_cnt
+			done_lbl.add_theme_font_size_override("font_size", 10)
+			done_lbl.modulate = Color(0.62, 0.96, 0.68)
+			_cards_vbox.add_child(done_lbl)
+		else:
+			for t: Dictionary in active:
+				var card: Button = Button.new()
+				card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				card.add_theme_font_size_override("font_size", 10)
+				var is_prim: bool = String(t.get("priority", "hint")) == "primary"
+				var icon: String = "[!]" if is_prim else "[-]"
+				card.text = "%s %s%s\n%s" % [icon, String(t["title"]), _get_item_progress_suffix(t), String(t["hint"])]
+				card.modulate = Color(1.0, 0.90, 0.56) if is_prim else Color(0.84, 0.92, 0.98)
+				card.pressed.connect(_on_task_card_clicked.bind(t))
+				_cards_vbox.add_child(card)
+	if is_journal_open():
+		_refresh_journal()
 
 
 func _on_task_card_clicked(task: Dictionary) -> void:
@@ -124,6 +176,7 @@ func _on_task_card_clicked(task: Dictionary) -> void:
 
 func _on_inventory_changed() -> void:
 	_evaluate_inventory_tasks()
+	refresh_ui()
 
 
 func _on_foods_changed(food_slots: Array) -> void:
@@ -138,25 +191,32 @@ func _on_task_event(event_kind: StringName, target_id: StringName, _amount: int)
 		var tid: String = String(t["id"])
 		if _completed.has(tid):
 			continue
-		if String(t["condition"]) == ev_s and String(t["target"]) == tgt_s:
+		var t_tgt: String = String(t["target"])
+		if String(t["condition"]) == ev_s and (t_tgt == tgt_s or t_tgt == "*"):
 			complete_task(tid)
-	if ev_s == "boss_defeated" or ev_s == "ore_smelted" or ev_s == "item_crafted":
+	if ev_s in ["boss_defeated", "ore_smelted", "item_crafted", "trophy_hung", "piece_placed"]:
 		_evaluate_inventory_tasks()
 
 
 func _evaluate_inventory_tasks() -> void:
-	if _player == null or _player.inventory_component == null:
-		return
-	var inv: InventoryComponent = _player.inventory_component
+	var inv: InventoryComponent = _player.inventory_component if _player != null else null
 	var defeated: Array = SaveManager.world_deltas.get("defeated_bosses", [])
+	var hung: Array = SaveManager.world_deltas.get("hung_trophies", [])
+	var placed: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	var placed_ids: Dictionary = {}
+	for entry_var: Variant in placed:
+		if entry_var is Dictionary:
+			placed_ids[String((entry_var as Dictionary).get("piece_id", ""))] = true
+
 	for t: Dictionary in _tasks:
 		var tid: String = String(t["id"])
 		if _completed.has(tid):
 			continue
 		var cond: String = String(t["condition"])
-		if cond == "own_items":
+		var tgt: String = String(t["target"])
+		if cond == "own_items" and inv != null:
 			var all_met: bool = true
-			for req_part: String in String(t["target"]).split(","):
+			for req_part: String in tgt.split(","):
 				var pair: PackedStringArray = req_part.split(":")
 				if pair.size() == 2 and not inv.has_item(StringName(pair[0]), int(pair[1])):
 					all_met = false
@@ -164,7 +224,13 @@ func _evaluate_inventory_tasks() -> void:
 			if all_met:
 				complete_task(tid)
 		elif cond == "boss_defeated":
-			if defeated.has(String(t["target"])):
+			if defeated.has(tgt):
+				complete_task(tid)
+		elif cond == "trophy_hung":
+			if hung.has(tgt):
+				complete_task(tid)
+		elif cond == "piece_placed":
+			if placed_ids.has(tgt):
 				complete_task(tid)
 
 
@@ -181,12 +247,7 @@ func _build_ui() -> void:
 	_panel.offset_right = -16
 	_panel.offset_bottom = 524
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.07, 0.05, 0.78)
-	sb.border_color = Color(0.68, 0.52, 0.28, 0.80)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(6)
+	var sb: StyleBoxFlat = _make_style(Color(0.09, 0.07, 0.05, 0.78), Color(0.68, 0.52, 0.28, 0.80), 6, 6, 1)
 	_panel.add_theme_stylebox_override("panel", sb)
 	_root.add_child(_panel)
 
@@ -195,12 +256,162 @@ func _build_ui() -> void:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(vb)
 
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 4)
+	vb.add_child(hdr)
+
 	_toggle_btn = Button.new()
-	_toggle_btn.text = "Tasks [J] [v]"
-	_toggle_btn.add_theme_font_size_override("font_size", 11)
+	_toggle_btn.text = "Tasks [J] (0/%d) [v]" % _tasks.size()
+	_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toggle_btn.add_theme_font_size_override("font_size", 10)
 	_toggle_btn.pressed.connect(toggle_tracker)
-	vb.add_child(_toggle_btn)
+	hdr.add_child(_toggle_btn)
+
+	_journal_btn = Button.new()
+	_journal_btn.text = "All"
+	_journal_btn.custom_minimum_size = Vector2(34, 0)
+	_journal_btn.add_theme_font_size_override("font_size", 10)
+	_journal_btn.pressed.connect(open_journal)
+	hdr.add_child(_journal_btn)
 
 	_cards_vbox = VBoxContainer.new()
 	_cards_vbox.add_theme_constant_override("separation", 4)
 	vb.add_child(_cards_vbox)
+
+
+func _build_journal_ui() -> void:
+	_journal_bg = ColorRect.new()
+	_journal_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_journal_bg.color = Color(0.03, 0.04, 0.06, 0.76)
+	_journal_bg.visible = false
+	add_child(_journal_bg)
+
+	_journal_panel = PanelContainer.new()
+	_journal_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_journal_panel.offset_left = -380
+	_journal_panel.offset_top = -270
+	_journal_panel.offset_right = 380
+	_journal_panel.offset_bottom = 270
+	_journal_panel.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.07, 0.05, 0.96), Color(0.68, 0.52, 0.28, 0.92), 8, 12, 2))
+	_journal_bg.add_child(_journal_panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_journal_panel.add_child(vb)
+
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	vb.add_child(hdr)
+
+	var title: Label = Label.new()
+	title.text = "VIKING SAGA — QUEST JOURNAL"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 16)
+	title.modulate = Color(0.96, 0.84, 0.54)
+	hdr.add_child(title)
+
+	_journal_progress_lbl = Label.new()
+	_journal_progress_lbl.add_theme_font_size_override("font_size", 12)
+	_journal_progress_lbl.modulate = Color(0.84, 0.92, 0.78)
+	hdr.add_child(_journal_progress_lbl)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Close [Esc]"
+	close_btn.pressed.connect(close_journal)
+	hdr.add_child(close_btn)
+
+	_journal_progress_bar = ProgressBar.new()
+	_journal_progress_bar.custom_minimum_size = Vector2(0, 8)
+	_journal_progress_bar.max_value = maxf(1.0, float(_tasks.size()))
+	_journal_progress_bar.show_percentage = false
+	vb.add_child(_journal_progress_bar)
+
+	var f_row: HBoxContainer = HBoxContainer.new()
+	f_row.add_theme_constant_override("separation", 6)
+	vb.add_child(f_row)
+	for pair: Array in [[&"all", "All"], [&"active", "Active"], [&"done", "Done"]]:
+		var fid: StringName = pair[0] as StringName
+		var btn: Button = Button.new()
+		btn.text = String(pair[1])
+		btn.custom_minimum_size = Vector2(72, 26)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.pressed.connect(func() -> void:
+			_journal_filter = fid
+			_refresh_journal()
+		)
+		f_row.add_child(btn)
+		_journal_filter_btns[fid] = btn
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+
+	_journal_list_vbox = VBoxContainer.new()
+	_journal_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_list_vbox.add_theme_constant_override("separation", 4)
+	scroll.add_child(_journal_list_vbox)
+
+
+func _refresh_journal() -> void:
+	if _journal_list_vbox == null:
+		return
+	for ch: Node in _journal_list_vbox.get_children():
+		_journal_list_vbox.remove_child(ch)
+		ch.queue_free()
+
+	var done_cnt: int = _completed.size()
+	var total_cnt: int = _tasks.size()
+	_journal_progress_bar.max_value = maxf(1.0, float(total_cnt))
+	_journal_progress_bar.value = float(done_cnt)
+	_journal_progress_lbl.text = "%d / %d" % [done_cnt, total_cnt]
+
+	for fid_var: Variant in _journal_filter_btns.keys():
+		var fid: StringName = fid_var as StringName
+		var fb: Button = _journal_filter_btns[fid] as Button
+		fb.modulate = Color(1.0, 0.88, 0.50) if fid == _journal_filter else Color(0.82, 0.80, 0.74)
+
+	var last_phase: int = -1
+	for t: Dictionary in _tasks:
+		var tid: String = String(t["id"])
+		var is_done: bool = _completed.has(tid)
+		var is_unlocked: bool = _prereqs_met(t)
+		var is_active: bool = (not is_done) and is_unlocked
+
+		if _journal_filter == &"active" and not is_active:
+			continue
+		if _journal_filter == &"done" and not is_done:
+			continue
+
+		var ph: int = int(t.get("phase", 0))
+		if ph != last_phase:
+			last_phase = ph
+			var ph_lbl: Label = Label.new()
+			ph_lbl.text = ProgressionTasks.get_phase_name(ph)
+			ph_lbl.add_theme_font_size_override("font_size", 13)
+			ph_lbl.modulate = Color(0.96, 0.80, 0.42)
+			_journal_list_vbox.add_child(ph_lbl)
+
+		var row: PanelContainer = PanelContainer.new()
+		var is_prim: bool = String(t.get("priority", "hint")) == "primary"
+		var border_col: Color = Color(0.36, 0.78, 0.42, 0.75) if is_done else (Color(0.96, 0.78, 0.30, 0.85) if (is_active and is_prim) else (Color(0.45, 0.72, 0.92, 0.72) if is_active else Color(0.30, 0.28, 0.26, 0.50)))
+		row.add_theme_stylebox_override("panel", _make_style(Color(0.12, 0.10, 0.08, 0.88), border_col, 4, 5, 1))
+		var lbl: Label = Label.new()
+		var badge: String = "[DONE]" if is_done else ("[ACTIVE]" if is_active else "[LOCKED]")
+		var suffix: String = _get_item_progress_suffix(t) if is_active else ""
+		lbl.text = "%s %s%s — %s" % [badge, String(t["title"]), suffix, String(t["hint"])]
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.modulate = Color(0.62, 0.94, 0.66) if is_done else (Color(1.0, 0.90, 0.58) if (is_active and is_prim) else (Color(0.84, 0.92, 0.98) if is_active else Color(0.56, 0.54, 0.50)))
+		row.add_child(lbl)
+		_journal_list_vbox.add_child(row)
+
+
+func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+	return sb

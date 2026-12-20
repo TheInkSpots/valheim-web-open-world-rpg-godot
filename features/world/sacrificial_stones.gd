@@ -121,6 +121,7 @@ func interact_stone(boss_id: StringName, player: Node) -> void:
 		inv.call(&"remove_item", boss.trophy_item_id, 1)
 		SaveManager.mark_trophy_hung(boss_id)
 		NetworkManager.broadcast_world_delta(&"hang_trophy", {"boss_id": String(boss_id)})
+		EventBus.task_event_triggered.emit(&"trophy_hung", boss_id, 1)
 		refresh_hung_trophies()
 		var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
 		if stats != null and stats.has_method(&"equip_forsaken_power"):

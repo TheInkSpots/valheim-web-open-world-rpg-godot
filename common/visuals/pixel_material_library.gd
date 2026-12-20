@@ -3,13 +3,38 @@ extends RefCounted
 ## Generates and caches Valheim's signature 128x128 low-res stylized pixel-art textures
 ## using TEXTURE_FILTER_NEAREST for crisp PS1-meets-modern-lighting visuals under WebGL 2.0.
 
-static var _material_cache: Dictionary = {} # StringName -> StandardMaterial3D
+static var _material_cache: Dictionary = {} # StringName -> Material
 static var _texture_cache: Dictionary = {} # StringName -> ImageTexture
+static var _wind_materials: Array[ShaderMaterial] = []
+static var _foliage_shader: Shader = null
+static var _terrain_shader: Shader = null
 
 
-static func get_terrain_material() -> StandardMaterial3D:
+static func _get_foliage_shader() -> Shader:
+	if _foliage_shader == null:
+		_foliage_shader = load("res://assets/shaders/foliage_wind.gdshader") as Shader
+	return _foliage_shader
+
+
+static func _get_terrain_shader() -> Shader:
+	if _terrain_shader == null:
+		_terrain_shader = load("res://assets/shaders/terrain_stylized.gdshader") as Shader
+	return _terrain_shader
+
+
+static func get_terrain_material() -> Material:
 	if _material_cache.has(&"terrain"):
-		return _material_cache[&"terrain"]
+		return _material_cache[&"terrain"] as Material
+	var sh: Shader = _get_terrain_shader()
+	if sh != null:
+		var sm: ShaderMaterial = ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter(&"detail_tex", _get_or_make_pixel_texture(&"terrain_detail", Color(0.95, 0.95, 0.95), Color(0.80, 0.80, 0.80), 42))
+		sm.set_shader_parameter(&"detail_scale", 0.25)
+		sm.set_shader_parameter(&"sea_level", WorldSeedGenerator.SEA_LEVEL)
+		sm.set_shader_parameter(&"rain_wetness", 0.0)
+		_material_cache[&"terrain"] = sm
+		return sm
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_texture = _get_or_make_pixel_texture(&"terrain_detail", Color(0.95, 0.95, 0.95), Color(0.80, 0.80, 0.80), 42)
@@ -18,6 +43,96 @@ static func get_terrain_material() -> StandardMaterial3D:
 	mat.roughness = 0.92
 	_material_cache[&"terrain"] = mat
 	return mat
+
+
+static func get_grass_shader_material() -> ShaderMaterial:
+	if _material_cache.has(&"grass_wind"):
+		return _material_cache[&"grass_wind"] as ShaderMaterial
+	var sm: ShaderMaterial = ShaderMaterial.new()
+	sm.shader = _get_foliage_shader()
+	sm.set_shader_parameter(&"has_albedo_tex", false)
+	sm.set_shader_parameter(&"use_vertex_color", true)
+	sm.set_shader_parameter(&"albedo_tint", Color.WHITE)
+	sm.set_shader_parameter(&"roughness_val", 0.88)
+	sm.set_shader_parameter(&"sway_start_y", 0.04)
+	sm.set_shader_parameter(&"sway_height", 0.62)
+	sm.set_shader_parameter(&"sway_amp", 0.14)
+	sm.set_shader_parameter(&"flutter_amp", 0.05)
+	sm.set_shader_parameter(&"backlight_strength", 0.35)
+	_material_cache[&"grass_wind"] = sm
+	_wind_materials.append(sm)
+	return sm
+
+
+static func apply_foliage_shader(root_node: Node, is_tree: bool, tint: Color = Color.WHITE) -> void:
+	var sh: Shader = _get_foliage_shader()
+	if sh == null:
+		VisualRigAdapter.apply_nearest_filter(root_node, tint)
+		return
+	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
+	if root_node is MeshInstance3D:
+		meshes.append(root_node)
+	for m_node: Node in meshes:
+		var mi: MeshInstance3D = m_node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s: int in range(mi.mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(s)
+			if not (mat is BaseMaterial3D):
+				continue
+			var src: BaseMaterial3D = mat as BaseMaterial3D
+			var mat_name: String = src.resource_name.to_lower()
+			var is_bark: bool = is_tree and (s == 0 or mat_name.contains("bark") or mat_name.ends_with("_0"))
+			var cache_key: StringName = StringName("fw_%d_%d_%s_%s" % [src.get_instance_id(), tint.to_rgba32(), str(is_tree), str(is_bark)])
+			var sm: ShaderMaterial = _material_cache.get(cache_key, null) as ShaderMaterial
+			if sm == null:
+				sm = ShaderMaterial.new()
+				sm.shader = sh
+				var has_tex: bool = src.albedo_texture != null
+				sm.set_shader_parameter(&"has_albedo_tex", has_tex)
+				if has_tex:
+					sm.set_shader_parameter(&"albedo_tex", src.albedo_texture)
+				sm.set_shader_parameter(&"use_vertex_color", false)
+				var final_col: Color = src.albedo_color * tint
+				sm.set_shader_parameter(&"albedo_tint", Vector3(final_col.r, final_col.g, final_col.b))
+				sm.set_shader_parameter(&"roughness_val", src.roughness)
+				if src.emission_enabled:
+					var ec: Color = src.emission
+					sm.set_shader_parameter(&"emission_color", Vector3(ec.r, ec.g, ec.b))
+					sm.set_shader_parameter(&"emission_energy", src.emission_energy_multiplier)
+				else:
+					sm.set_shader_parameter(&"emission_energy", 0.0)
+				if is_bark:
+					sm.set_shader_parameter(&"sway_start_y", 0.5)
+					sm.set_shader_parameter(&"sway_height", 6.0)
+					sm.set_shader_parameter(&"sway_amp", 0.05)
+					sm.set_shader_parameter(&"flutter_amp", 0.0)
+					sm.set_shader_parameter(&"backlight_strength", 0.0)
+				elif is_tree:
+					sm.set_shader_parameter(&"sway_start_y", 1.6)
+					sm.set_shader_parameter(&"sway_height", 6.5)
+					sm.set_shader_parameter(&"sway_amp", 0.15)
+					sm.set_shader_parameter(&"flutter_amp", 0.05)
+					sm.set_shader_parameter(&"backlight_strength", 0.35)
+				else:
+					sm.set_shader_parameter(&"sway_start_y", 0.05)
+					sm.set_shader_parameter(&"sway_height", 1.1)
+					sm.set_shader_parameter(&"sway_amp", 0.10)
+					sm.set_shader_parameter(&"flutter_amp", 0.04)
+					sm.set_shader_parameter(&"backlight_strength", 0.30)
+				_material_cache[cache_key] = sm
+				_wind_materials.append(sm)
+			mi.set_surface_override_material(s, sm)
+
+
+static func sync_environment_shaders(wind_dir: Vector2, wind_strength: float, rain_wetness: float) -> void:
+	var tm: Material = _material_cache.get(&"terrain", null) as Material
+	if tm is ShaderMaterial:
+		(tm as ShaderMaterial).set_shader_parameter(&"rain_wetness", clampf(rain_wetness, 0.0, 1.0))
+	for sm: ShaderMaterial in _wind_materials:
+		if sm != null and is_instance_valid(sm):
+			sm.set_shader_parameter(&"wind_dir", wind_dir)
+			sm.set_shader_parameter(&"wind_strength", wind_strength)
 
 
 static func get_material(key: StringName, base_color: Color, roughness: float = 0.85, emission: Color = Color.BLACK, alpha_scissor: bool = false) -> StandardMaterial3D:

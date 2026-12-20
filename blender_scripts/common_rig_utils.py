@@ -87,6 +87,21 @@ def make_pixel_texture(name, base_rgb, dark_rgb=None, size=64, pattern="noise", 
         elif pattern == "thatch":
             strand = ((x * 3 + y) % 6) / 6.0
             t = strand * 0.55 + n * 0.45
+        elif pattern == "leaf":
+            c1 = math.sin(x * 0.42 + y * 0.28) * 0.5 + 0.5
+            c2 = math.cos(x * 0.23 - y * 0.51 + seed * 0.3) * 0.5 + 0.5
+            c3 = math.sin((x + y) * 0.65) * 0.5 + 0.5
+            t = c1 * 0.42 + c2 * 0.33 + c3 * 0.13 + n * 0.12
+        elif pattern == "birch":
+            # Pale birch bark with dark horizontal lenticel dashes & occasional knots
+            band = math.sin(y * 0.48 + math.sin(x * 0.09) * 1.4)
+            knot = math.sin(x * 0.19 + (y // 6) * 2.7 + seed)
+            if band > 0.72 and knot > 0.22:
+                t = 0.05 + n * 0.12
+            elif y % 11 == 0 and knot > 0.48:
+                t = 0.20 + n * 0.15
+            else:
+                t = 0.78 + n * 0.22
         # Quantize to 5 bands for crisp stylized Valheim look and high PNG compression
         t = round(max(0.0, min(1.0, t)) * 4.0) / 4.0
         r = dark_rgb[0] + (base_rgb[0] - dark_rgb[0]) * t

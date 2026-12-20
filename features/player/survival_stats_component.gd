@@ -159,6 +159,8 @@ func consume_eitr(cost: float) -> bool:
 
 func add_status_effect(effect_id: StringName, duration: float) -> void:
 	active_effects[effect_id] = maxf(float(active_effects.get(effect_id, 0.0)), duration)
+	if effect_id == &"rested":
+		EventBus.task_event_triggered.emit(&"status_gained", &"rested", 1)
 	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
 
 
@@ -202,6 +204,7 @@ func activate_forsaken_power() -> bool:
 			"pos": [parent_3d.global_position.x, parent_3d.global_position.y, parent_3d.global_position.z],
 		})
 	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+	EventBus.task_event_triggered.emit(&"forsaken_activated", equipped_forsaken_power, 1)
 	return true
 
 

@@ -311,6 +311,7 @@ func _process_sailing_mount(delta: float) -> void:
 
 func mount_ship(ship: Node) -> void:
 	current_ship = ship
+	EventBus.task_event_triggered.emit(&"ship_sailed", StringName(String(ship.get(&"vessel_type"))), 1)
 	EventBus.notification_posted.emit("Piloting %s — [W/S] Sail Throttle, [A/D] Rudder, [E] Leave Helm" % String(ship.get(&"display_name")), Color(0.55, 0.88, 1.0))
 
 
@@ -328,6 +329,7 @@ func mount_lox(lox: EnemyBase) -> void:
 	current_mount = lox
 	lox.rider = self
 	EventBus.mount_state_changed.emit(true, lox.display_name, lox.tameable.mount_stamina, lox.tameable.mount_stamina_max)
+	EventBus.task_event_triggered.emit(&"mount_ridden", &"lox", 1)
 	EventBus.notification_posted.emit("Riding %s — [WASD] Move, [Shift] Sprint, [Space/LMB] Stomp, [E] Dismount" % lox.display_name, Color(0.95, 0.84, 0.45))
 
 

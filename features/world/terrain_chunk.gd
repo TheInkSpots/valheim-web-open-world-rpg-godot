@@ -8,6 +8,7 @@ const CHUNK_SIZE: float = 64.0
 const SUBDIVISIONS: int = 20 # 3.2m grid resolution -> crisp rivers/cliffs, 800 tris/chunk
 
 static var _prop_scene_cache: Dictionary = {} # String -> PackedScene or null
+static var _grass_tuft_mesh: ArrayMesh = null
 
 var chunk_coords: Vector2i = Vector2i.ZERO
 var chunk_key: String = "0,0"
@@ -239,8 +240,43 @@ func _build_chunk_landmark() -> void:
 				_spawn_landmark_prop(root, &"ore_boulder", Vector3(cos(ang) * 2.6, -0.25, sin(ang) * 2.6), ang * 1.3, Vector3(1.25, 1.15, 1.25), Vector3(1.6, 1.5, 1.6), Color(0.52, 0.54, 0.56))
 
 
+static func _get_grass_tuft_mesh() -> ArrayMesh:
+	if _grass_tuft_mesh != null:
+		return _grass_tuft_mesh
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# 3-blade curved tapered grass tuft (9 tris total, base rooted at y = 0.0)
+	for i: int in range(3):
+		var yaw: float = float(i) * (TAU / 3.0) + 0.25
+		var fwd: Vector3 = Vector3(cos(yaw), 0.0, sin(yaw))
+		var side: Vector3 = Vector3(-fwd.z, 0.0, fwd.x)
+		var h: float = 0.56 if i == 0 else (0.48 if i == 1 else 0.42)
+		var lean: float = 0.14 if i == 0 else 0.19
+		var b0: Vector3 = fwd * 0.05
+		var b_l: Vector3 = b0 - side * 0.075
+		var b_r: Vector3 = b0 + side * 0.075
+		var m_l: Vector3 = b0 + fwd * (lean * 0.45) + Vector3(0.0, h * 0.55, 0.0) - side * 0.048
+		var m_r: Vector3 = b0 + fwd * (lean * 0.45) + Vector3(0.0, h * 0.55, 0.0) + side * 0.048
+		var tip: Vector3 = b0 + fwd * lean + Vector3(0.0, h, 0.0)
+		var col_base: Color = Color(0.72, 0.78, 0.70)
+		var col_mid: Color = Color(0.92, 0.96, 0.88)
+		var col_tip: Color = Color(1.0, 1.0, 0.94)
+		st.set_color(col_base); st.add_vertex(b_l)
+		st.set_color(col_base); st.add_vertex(b_r)
+		st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_color(col_base); st.add_vertex(b_l)
+		st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_color(col_mid); st.add_vertex(m_l)
+		st.set_color(col_mid); st.add_vertex(m_l)
+		st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_color(col_tip); st.add_vertex(tip)
+	st.generate_normals()
+	_grass_tuft_mesh = st.commit()
+	return _grass_tuft_mesh
+
+
 func _populate_multimesh_grass() -> void:
-	# Batch grass tufts into a single MultiMeshInstance3D draw call per chunk
+	# Batch curved 3-blade grass tufts into a single MultiMeshInstance3D draw call per chunk
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash("%d_%d_%d_grass" % [_generator.world_seed, chunk_coords.x, chunk_coords.y])
 
@@ -249,7 +285,7 @@ func _populate_multimesh_grass() -> void:
 	var transforms: Array[Transform3D] = []
 	var tuft_colors: Array[Color] = []
 
-	for _i: int in range(72):
+	for _i: int in range(84):
 		var lx: float = rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var lz: float = rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		if Vector2(lx, lz).distance_squared_to(_landmark_local_pos) < 36.0:
@@ -262,10 +298,10 @@ func _populate_multimesh_grass() -> void:
 		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
 		if biome in [WorldSeedGenerator.Biome.OCEAN, WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH]:
 			continue
-		var s: float = rng.randf_range(0.65, 1.35)
+		var s: float = rng.randf_range(0.75, 1.45)
 		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s))
-		transforms.append(Transform3D(basis, Vector3(lx, h + 0.25 * s, lz)))
-		tuft_colors.append(WorldSeedGenerator.get_biome_color(biome).lightened(0.12))
+		transforms.append(Transform3D(basis, Vector3(lx, h - 0.04, lz)))
+		tuft_colors.append(WorldSeedGenerator.get_biome_color(biome).lightened(0.14))
 
 	if transforms.is_empty():
 		return
@@ -273,9 +309,7 @@ func _populate_multimesh_grass() -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var blade: BoxMesh = BoxMesh.new()
-	blade.size = Vector3(0.28, 0.55, 0.28)
-	mm.mesh = blade
+	mm.mesh = _get_grass_tuft_mesh()
 	mm.instance_count = transforms.size()
 	for i: int in range(transforms.size()):
 		mm.set_instance_transform(i, transforms[i])
@@ -284,11 +318,7 @@ func _populate_multimesh_grass() -> void:
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = "GrassMultiMesh"
 	mmi.multimesh = mm
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
-	mmi.material_override = mat
+	mmi.material_override = PixelMaterialLibrary.get_grass_shader_material()
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 

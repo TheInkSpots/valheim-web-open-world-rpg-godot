@@ -241,6 +241,7 @@ func try_place_piece(player: PlayerController) -> bool:
 			get_tree().current_scene.add_child(ship)
 			ship.global_position = spawn_pos
 			ship.rotation.y = rot_y
+		EventBus.task_event_triggered.emit(&"piece_placed", data.id, 1)
 		ProceduralAudio.play_sfx(&"build_place", -4.0)
 		EventBus.notification_posted.emit("Launched %s! Press [E] at the helm to sail." % data.display_name, Color(0.55, 0.92, 1.0))
 		return true

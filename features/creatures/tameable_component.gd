@@ -74,6 +74,7 @@ func tick_simulation(dt: float, world_time: float, is_alerted: bool, near_fire: 
 			if taming_progress >= 1.0:
 				is_tamed = true
 				_spawn_heart_popup("♥♥", Color(1.0, 0.45, 0.72))
+				EventBus.task_event_triggered.emit(&"creature_tamed", config.species_id, 1)
 				tamed.emit(get_parent() as Node3D)
 		return
 

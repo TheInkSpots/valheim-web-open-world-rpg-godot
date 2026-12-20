@@ -40,6 +40,11 @@ func _ready() -> void:
 
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.weather_changed.connect(_on_weather_changed)
+	WorldClock.wind_changed.connect(func(w_dir: Vector2, w_str: float) -> void:
+		var wet: float = 1.0 if WorldClock.is_raining_or_storm() else 0.0
+		PixelMaterialLibrary.sync_environment_shaders(w_dir, w_str, wet)
+	)
+	PixelMaterialLibrary.sync_environment_shaders(WorldClock.wind_direction, WorldClock.wind_strength, 1.0 if WorldClock.is_raining_or_storm() else 0.0)
 	EventBus.game_started.connect(_on_world_synced)
 	EventBus.biome_changed.connect(_on_biome_changed)
 	EventBus.crafting_station_interacted.connect(_on_crafting_station_interacted)
@@ -241,6 +246,11 @@ func _setup_ui() -> void:
 	task_tracker.name = "TaskTracker"
 	add_child(task_tracker)
 	task_tracker.bind_player(player)
+	task_tracker.journal_toggled.connect(func(is_open: bool) -> void:
+		if is_open:
+			_close_all_modals(false)
+		_set_ui_mode(is_open)
+	)
 
 	gm_console = GMConsole.new()
 	gm_console.name = "GMConsole"
@@ -361,7 +371,7 @@ func _toggle_social_panel(focus_chat: bool) -> void:
 
 
 func _handle_escape() -> void:
-	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()):
+	if inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()) or (task_tracker != null and task_tracker.is_journal_open()):
 		_close_all_modals()
 		_resume_gameplay()
 	elif _pause_layer.visible:
@@ -371,10 +381,12 @@ func _handle_escape() -> void:
 		_set_ui_mode(true)
 
 
-func _close_all_modals() -> void:
+func _close_all_modals(close_journal: bool = true) -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if close_journal and task_tracker != null:
+		task_tracker.close_journal()
 	if gm_console != null:
 		gm_console.visible = false
 	if social_panel != null and social_panel.is_open():
@@ -394,6 +406,9 @@ func _resume_gameplay() -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if task_tracker != null and task_tracker.is_journal_open():
+		task_tracker.close_journal()
+		return
 	if gm_console != null:
 		gm_console.visible = false
 	if social_panel != null and social_panel.is_open():
@@ -407,7 +422,8 @@ func _resume_gameplay() -> void:
 func _on_pointer_lock_changed(locked: bool) -> void:
 	var social_open: bool = social_panel != null and social_panel.is_open()
 	var gm_open: bool = gm_console != null and gm_console.is_open()
-	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open and not gm_open:
+	var journal_open: bool = task_tracker != null and task_tracker.is_journal_open()
+	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open and not gm_open and not journal_open:
 		_pause_layer.visible = true
 		player.ui_blocking_input = true
 
@@ -438,6 +454,8 @@ func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:
 		if world_streamer.get_biome_at(player.global_position.x, player.global_position.z) == WorldSeedGenerator.Biome.MISTLANDS:
 			base_density = 0.008 if player.inventory_component.has_item(&"wisplight", 1) else 0.045
 	world_env.environment.fog_density = base_density
+	var wet: float = 1.0 if new_weather in [WorldClock.WeatherState.RAIN, WorldClock.WeatherState.THUNDERSTORM] else 0.0
+	PixelMaterialLibrary.sync_environment_shaders(WorldClock.wind_direction, WorldClock.wind_strength, wet)
 
 
 func _on_biome_changed(_biome_id: int, _biome_name: String) -> void:

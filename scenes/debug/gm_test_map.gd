@@ -117,10 +117,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_ui_mode(true)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"pause_menu"):
-		if inventory_screen.visible or build_menu.visible or gm_console.is_open():
+		if inventory_screen.visible or build_menu.visible or gm_console.is_open() or (task_tracker != null and task_tracker.is_journal_open()):
 			inventory_screen.visible = false
 			build_menu.visible = false
 			gm_console.visible = false
+			if task_tracker != null:
+				task_tracker.close_journal()
 			_set_ui_mode(false)
 		else:
 			SaveManager.save_world(player.serialize_player())
@@ -206,6 +208,7 @@ func _setup_ui() -> void:
 	task_tracker = TaskTracker.new()
 	add_child(task_tracker)
 	task_tracker.bind_player(player)
+	task_tracker.journal_toggled.connect(func(is_open: bool) -> void: _set_ui_mode(is_open))
 
 	gm_console = GMConsole.new()
 	add_child(gm_console)

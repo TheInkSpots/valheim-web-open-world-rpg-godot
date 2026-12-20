@@ -61,7 +61,7 @@ func _ready() -> void:
 	collision_mask = 0
 
 
-func _try_attach_glb(glb_path: String, tint: Color = Color.WHITE, emission_color: Color = Color.BLACK, p_scale: Vector3 = Vector3.ONE) -> bool:
+func _try_attach_glb(glb_path: String, tint: Color = Color.WHITE, emission_color: Color = Color.BLACK, p_scale: Vector3 = Vector3.ONE, use_foliage_shader: bool = false, is_tree_foliage: bool = false) -> bool:
 	if not ResourceLoader.exists(glb_path):
 		return false
 	var ps: PackedScene = load(glb_path) as PackedScene
@@ -71,7 +71,10 @@ func _try_attach_glb(glb_path: String, tint: Color = Color.WHITE, emission_color
 	if inst == null:
 		return false
 	inst.scale = p_scale
-	VisualRigAdapter.apply_nearest_filter(inst, tint, emission_color)
+	if use_foliage_shader:
+		PixelMaterialLibrary.apply_foliage_shader(inst, is_tree_foliage, tint)
+	else:
+		VisualRigAdapter.apply_nearest_filter(inst, tint, emission_color)
 	_visual_root.add_child(inst)
 	return true
 
@@ -101,7 +104,7 @@ func _build_visual(accent: Color) -> void:
 				tree_glb = "res://assets/models/world/trees/yggdrasil_shoot.glb"
 			elif display_name.contains("Ashwood"):
 				tree_glb = "res://assets/models/world/trees/ashwood_tree.glb"
-			if not _try_attach_glb(tree_glb):
+			if not _try_attach_glb(tree_glb, Color.WHITE, Color.BLACK, Vector3.ONE, true, true):
 				var trunk: MeshInstance3D = MeshInstance3D.new()
 				var t_mesh: CylinderMesh = CylinderMesh.new()
 				t_mesh.top_radius = 0.24
@@ -168,7 +171,7 @@ func _build_visual(accent: Color) -> void:
 				bush_glb = "res://assets/models/world/bushes/flax_patch.glb"
 			elif display_name.contains("Barley"):
 				bush_glb = "res://assets/models/world/bushes/barley_patch.glb"
-			if not _try_attach_glb(bush_glb):
+			if not _try_attach_glb(bush_glb, Color.WHITE, Color.BLACK, Vector3.ONE, true, false):
 				var bush: MeshInstance3D = MeshInstance3D.new()
 				var b_mesh: SphereMesh = SphereMesh.new()
 				b_mesh.radius = 0.72
@@ -242,6 +245,7 @@ func interact(player: Node) -> void:
 		var world_streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
 		if world_streamer != null and world_streamer.has_method(&"reveal_boss_altar"):
 			world_streamer.call(&"reveal_boss_altar", vegvisir_boss_id)
+		EventBus.task_event_triggered.emit(&"vegvisir_read", vegvisir_boss_id, 1)
 		ProceduralAudio.play_sfx(&"forsaken_power", -9.0)
 		return
 

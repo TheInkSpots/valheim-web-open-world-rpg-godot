@@ -35,6 +35,7 @@ func _run_all_tests() -> void:
 	await _test_v3_ranch_blood_magic_and_rigs()
 	await _test_v4_fixes()
 	await _test_v5_features()
+	await _test_v6_flora_shaders_and_tasks()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -1123,4 +1124,135 @@ func _test_v5_features() -> void:
 	wmap.queue_free()
 	dummy_p.queue_free()
 	streamer.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v6_flora_shaders_and_tasks() -> void:
+	# 1. Discover & force-compile all project .gdshader files under res://assets/shaders/
+	var shader_paths: Array[String] = []
+	for fname: String in DirAccess.get_files_at("res://assets/shaders"):
+		if fname.get_extension() == "gdshader":
+			shader_paths.append("res://assets/shaders/%s" % fname)
+	shader_paths.sort()
+	_assert(shader_paths.size() >= 3, "At least 3 project .gdshader files exist under res://assets/shaders/ (%d)" % shader_paths.size())
+
+	var uniforms_by_file: Dictionary = {}
+	var bad_shaders: Array[String] = []
+	for sp: String in shader_paths:
+		var sh: Shader = load(sp) as Shader
+		if sh == null:
+			bad_shaders.append(sp)
+			continue
+		var u_list: Array = sh.get_shader_uniform_list() # Forces Godot shader compiler
+		var names: Dictionary = {}
+		for u_var: Variant in u_list:
+			if u_var is Dictionary:
+				names[String((u_var as Dictionary).get("name", ""))] = true
+		uniforms_by_file[sp.get_file()] = names
+	var fol_u: Dictionary = uniforms_by_file.get("foliage_wind.gdshader", {})
+	var ter_u: Dictionary = uniforms_by_file.get("terrain_stylized.gdshader", {})
+	var ocn_u: Dictionary = uniforms_by_file.get("ocean_water.gdshader", {})
+	_assert(
+		bad_shaders.is_empty()
+		and fol_u.has("wind_dir") and fol_u.has("sway_amp")
+		and ter_u.has("detail_tex") and ter_u.has("rain_wetness")
+		and ocn_u.has("wave_height") and ocn_u.has("wind_dir"),
+		"All 3 spatial .gdshader files compile with expected uniforms"
+	)
+
+	# 2. Verify PixelMaterialLibrary, OceanPlane, grass & HarvestableNode shader wiring
+	var terrain_mat: Material = PixelMaterialLibrary.get_terrain_material()
+	var grass_mat: ShaderMaterial = PixelMaterialLibrary.get_grass_shader_material()
+	_assert(terrain_mat is ShaderMaterial and grass_mat is ShaderMaterial, "Terrain & grass use cached ShaderMaterials")
+
+	var ocean: OceanPlane = OceanPlane.new()
+	add_child(ocean)
+	await get_tree().process_frame
+	var ocean_sm: ShaderMaterial = ocean.material_override as ShaderMaterial
+	_assert(ocean_sm != null and ocean_sm.shader != null and ocean_sm.shader.resource_path == "res://assets/shaders/ocean_water.gdshader", "OceanPlane uses ocean_water.gdshader")
+	ocean.queue_free()
+
+	var tree_hn: HarvestableNode = HarvestableNode.new()
+	tree_hn.setup("v6_tree", "0,0", HarvestableNode.NodeKind.TREE, "Beech Tree", &"wood", 10, 55.0, Color(0.24, 0.52, 0.20), 0)
+	add_child(tree_hn)
+	await get_tree().process_frame
+	var tree_meshes: Array[Node] = tree_hn.find_children("*", "MeshInstance3D", true, false)
+	var tree_has_sm: bool = false
+	for tm: Node in tree_meshes:
+		var mi: MeshInstance3D = tm as MeshInstance3D
+		if mi.mesh != null and mi.mesh.get_surface_count() > 0 and mi.get_active_material(0) is ShaderMaterial:
+			tree_has_sm = true
+			break
+	_assert(tree_has_sm, "Beech Tree GLB surfaces receive foliage_wind.gdshader ShaderMaterial")
+	PixelMaterialLibrary.sync_environment_shaders(Vector2(1.0, 0.0), 0.9, 0.8)
+	var synced_wet: float = float((terrain_mat as ShaderMaterial).get_shader_parameter(&"rain_wetness"))
+	var synced_wind: float = float(grass_mat.get_shader_parameter(&"wind_strength"))
+	_assert(is_equal_approx(synced_wet, 0.8) and is_equal_approx(synced_wind, 0.9), "sync_environment_shaders updates terrain wetness & grass wind live")
+	tree_hn.queue_free()
+
+	# 3. Verify all 6 upgraded trees & 4 upgraded plants load with organic geometry (>100 verts)
+	var flora_files: Array[String] = [
+		"res://assets/models/world/trees/beech_tree.glb",
+		"res://assets/models/world/trees/pine_tree.glb",
+		"res://assets/models/world/trees/ancient_tree.glb",
+		"res://assets/models/world/trees/birch_tree.glb",
+		"res://assets/models/world/trees/yggdrasil_shoot.glb",
+		"res://assets/models/world/trees/ashwood_tree.glb",
+		"res://assets/models/world/bushes/berry_bush.glb",
+		"res://assets/models/world/bushes/ancient_sapling.glb",
+		"res://assets/models/world/bushes/flax_patch.glb",
+		"res://assets/models/world/bushes/barley_patch.glb",
+	]
+	var flora_bad: Array[String] = []
+	for fp: String in flora_files:
+		if not ResourceLoader.exists(fp):
+			flora_bad.append(fp + ":missing")
+			continue
+		var ps: PackedScene = load(fp) as PackedScene
+		var inst: Node3D = ps.instantiate() as Node3D if ps != null else null
+		if inst == null:
+			flora_bad.append(fp + ":load_fail")
+			continue
+		var total_verts: int = 0
+		for mn: Node in inst.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = mn as MeshInstance3D
+			if mi.mesh != null:
+				for s: int in range(mi.mesh.get_surface_count()):
+					var arr: Array = mi.mesh.surface_get_arrays(s)
+					if arr.size() > Mesh.ARRAY_VERTEX and arr[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+						total_verts += (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		inst.free()
+		if total_verts < 100:
+			flora_bad.append("%s:verts=%d" % [fp.get_file(), total_verts])
+	_assert(flora_bad.is_empty(), "All 10 upgraded tree/plant GLBs load with organic geometry (bad=%s)" % ", ".join(flora_bad))
+
+	# 4. Complete 45-task Saga across all 9 phases + Full Quest Journal UI
+	var all_tasks: Array[Dictionary] = ProgressionTasks.get_all_tasks()
+	var phases_seen: Dictionary = {}
+	for t: Dictionary in all_tasks:
+		phases_seen[int(t.get("phase", -1))] = true
+	var task_errs: Array[String] = ProgressionTasks.validate_tasks()
+	_assert(all_tasks.size() == 45 and phases_seen.size() == 9 and task_errs.is_empty(), "ProgressionTasks defines 45 valid tasks across all 9 phases (%d tasks, %d phases, errs=%s)" % [all_tasks.size(), phases_seen.size(), ", ".join(task_errs)])
+
+	var tracker: TaskTracker = TaskTracker.new()
+	add_child(tracker)
+	await get_tree().process_frame
+	tracker.reset_tasks()
+	_assert(tracker.get_active_tasks().size() <= 3, "TaskTracker HUD stays capped at <= 3 active cards")
+	EventBus.task_event_triggered.emit(&"vegvisir_read", &"eikthyr", 1)
+	EventBus.task_event_triggered.emit(&"creature_tamed", &"boar", 1)
+	EventBus.task_event_triggered.emit(&"boss_defeated", &"frost_sovereign", 1)
+	_assert(
+		tracker._completed.has("t_read_vegvisir")
+		and tracker._completed.has("t_tame_animal")
+		and tracker._completed.has("t_kill_frost_sovereign"),
+		"TaskTracker completes wildcard (vegvisir_read, creature_tamed) & endgame boss tasks"
+	)
+	tracker.open_journal()
+	await get_tree().process_frame
+	var j_sz: Vector2 = tracker._journal_panel.size
+	_assert(tracker.is_journal_open() and j_sz.x <= 1280.0 and j_sz.y <= 720.0, "Full Saga Quest Journal opens inside 1280x720 (%.0fx%.0f)" % [j_sz.x, j_sz.y])
+	tracker.close_journal()
+	_assert(not tracker.is_journal_open(), "Full Saga Quest Journal closes cleanly")
+	tracker.queue_free()
 	await get_tree().process_frame
