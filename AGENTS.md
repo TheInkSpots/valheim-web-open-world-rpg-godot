@@ -1,1 +1,60 @@
-Godot Editor stays closed: All verification runs via headless CLI (--headless), never by instructing the user to click inside the editor unless checking rendered visuals.Blender export standards: 1 Blender Unit = 1 m, +Y Up / -Z forward on glTF .glb export, origin at feet (0, 0, 0), max 4 bone weights/vertex, 128x128–256x256 NearestFilter albedo textures.Scripts as source of truth: After prototyping interactively via Blender MCP, save a deterministic Python generator in blender_scripts/build_*.py (avoiding selection-dependent UI ops) and export directly into assets/models/*.glb.Required verification gate before finishing any task:Reimport assets (--headless --import --quit).Syntax-check changed GDScript files (--headless --check-only -s <file>).   Smoke-test target scenes (--headless --quit-after 300 --rendering-method gl_compatibility <scene.tscn>).
+# AGENTS.md — Valheim: Web Edition
+
+Instructions and current project state for AI / LLM agents working in this repo.
+
+## Hard Rules & Conventions
+
+- **Godot Editor stays closed:** All verification runs via headless CLI (`--headless`), never by instructing the user to click inside the editor unless checking rendered visuals.
+- **Tool paths (macOS):** `/Applications/Godot.app/Contents/MacOS/Godot` (`4.8-stable`, GL Compatibility / WebGL 2.0, Jolt Physics) and `/Applications/Blender.app/Contents/MacOS/Blender` (`5.3.1`, live Blender MCP available).
+- **Strict static typing:** `project.godot` enables `gdscript/warnings/untyped_declaration=1` — explicitly type all variables, parameters, and return values.
+- **Web-safe icons (no raw emoji in UI):** Unicode emoji render as tofu boxes in single-threaded WebGL exports. Use `ItemIconLibrary` (`16×16` pixel icons for items, `64×64` Blender-rendered PNGs in `assets/icons/build/*.png` for build pieces) and ASCII-safe symbols in `Label`/`Button` text. Raw emoji live only as metadata (`emoji_icon`).
+- **Blender export standards:** `1 Blender Unit = 1 m`, `+Y Up / -Z forward` on glTF `.glb` export, origin at feet / bottom center `(0, 0, 0)`, max 4 bone weights/vertex, `128×128–256×256` (or `64×64` quantized) Nearest-filter albedo textures. Keep flora GLBs lightweight for WebGL (`< 120 KB`).
+- **Scripts as source of truth:** After prototyping interactively via Blender MCP, save a deterministic Python generator in `blender_scripts/build_*.py` (avoiding selection-dependent UI ops and never calling `read_factory_settings()`, which kills the live MCP addon; look up shader nodes by `type`) and export directly into `assets/models/*.glb` (or `assets/icons/build/*.png`).
+- **Godot shaders:** Keep foliage/terrain spatial shaders in the opaque pass (do **not** write `ALPHA`, so shadows and depth stay valid). Sync wind/rain via `PixelMaterialLibrary.sync_environment_shaders()`. Force-compile `.gdshader` files headless using `shader.get_shader_uniform_list()`.
+- **Procedural landmarks:** Static ruins from `TerrainChunk._build_chunk_landmark()` live on collision layer `1` and must **never** join `"build_pieces"` or `SaveManager.world_deltas`.
+- **Single-threaded Web export:** `export_presets.cfg` targets `docs/index.html` with `variant/thread_support=false`.
+
+## What Has Been Built (V1–V6)
+
+Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONTEXT.md](CONTEXT.md).
+
+- **World & Terrain (`features/world/`):**
+  - `world_seed_generator.gd`: 7 decorrelated `FastNoiseLite` layers (domain-warped continents, carved winding rivers, stepped bluffs, ridged alpine peaks, moisture + temp biome fields), 9 biomes on a 10 km circular disc with waterfall rim, 8 Boss Altars, deterministic `get_landmark_for_chunk()`.
+  - `terrain_chunk.gd`: `64m × 64m` ZDO chunks (`20×20` subdivisions), slope-based cliff rock shading, cached 3-blade curved grass tuft `MultiMeshInstance3D`, grove-clustered harvestables, Vegvisirs, static ruins (`stone_circle`, `viking_ruin`, `watchtower_ruin`, `mineral_grove`).
+  - `ocean_plane.gd` + `world_streamer.gd` + `sacrificial_stones.gd` + `forsaken_altar.gd` + `gravestone.gd`.
+- **3D Assets & Shaders (`assets/`, `blender_scripts/`):**
+  - **123** deterministic `.glb` models across `blender_scripts/build_*.py` + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`).
+  - **V6 organic flora:** All 6 biome trees & 4 plant/crop patches rebuilt with flared roots, curved tapered trunks/boughs, dappled leaf clusters, drooping pine fronds, outer round berries, 5-petal flax flowers, and bearded barley ears (`22–59 KB` each).
+  - **35** Blender-rendered `64×64` transparent isometric build piece icons (`blender_scripts/build_build_icons.py` → `assets/icons/build/*.png`).
+  - **3** WebGL 2.0 spatial shaders (`assets/shaders/`): `foliage_wind.gdshader`, `terrain_stylized.gdshader`, `ocean_water.gdshader`.
+- **Player, Survival, Combat & Magic (`features/player/`, `features/combat/`, `features/creatures/`):**
+  - Third-person `CharacterBody3D`, dynamic bow aim focus/zoom, live 3D weapon/shield/helm swapping (`VisualRigAdapter.sync_player_equipment()`), 3-hit combos, parry/stagger, stealth backstab, 18 skills, dodge roll, fall damage.
+  - Default **100 Stamina** (`18/s` regen, configurable via `data/game_config.json` / `GameConfig.base_stamina`, properly honored on recompute & respawn), 25 base HP, 0 base Eitr, 3-slot food system, comfort/rested, weather/biome effects, Forsaken powers (`[F]`).
+  - Taming/breeding/offspring maturation (`TameableComponent`), Wolf Follow/Stay, Lox Saddle mount, Blood Magic (`DeadRaiserStaff` + `SummonedSkeleton` + `Staff of Protection`).
+- **Building & Processing (`features/building/`):**
+  - Snapping, 16-step rotation, cached hologram/scene pools (stutter-free), structural integrity graph, smoke/rain/campfire, 6 crafting stations with roof/fire checks & unique upgrades, 5 dedicated processing queues (`ProcessingStation`), `Beehive`, Portals, Beds, 10-slot synced Chests.
+- **UI, Maps, Tasks & Multiplayer (`features/ui/`, `common/`, `server/`):**
+  - HUD modeled on `doc/img/HUD1.png` (`HudVitalsOrb`, 8-slot hotbar dock, `HudCompassBar`, `32×32` shaded `HudCircularMinimap`), 3-column `InventoryScreen` with live 3D preview & Free Repair, category-filtered Blender-icon `BuildMenu` (`[B]`), interactive `1x–16x` zoom/pan topographic `WorldMapOverlay` (`[M]`).
+  - **45-task Viking Saga** across 9 phases (`common/data/progression_tasks.gd`), `TaskTracker` (`[J]`, max 3 HUD cards + live item counts + wildcard events), and expandable **Full Saga Quest Journal** (`[All]` button, `760×540`).
+  - WebRTC P2P multiplayer via Node.js WSS signaling (`server/signaling-server.js`), delta-only saves (`SaveManager`), and `GMConsole` (`~`/`F5`) + `scenes/debug/gm_test_map.tscn`.
+
+## Not Yet Implemented
+
+1. Procedural dungeon interiors (Burial Chambers, Sunken Crypts, Infested Mines, Frost Caves)
+2. Hoe terrain sculpting & crop farming/planting
+3. Ogg Vorbis adaptive biome music & 3D SFX pack (currently synthesized `ProceduralAudio`)
+4. Lazy per-biome `.pck` streaming & dedicated server SQLite/PostgreSQL persistence
+5. Remaining late-biome enemies/NPCs (Wraith, Stone Golem, Fenring, Gjall, Tick, Dvergr, Morgen, Asksvin, Valkyrie, Ice Wraith)
+6. Ship cargo inventory UI (vessels track `cargo_slots`, no chest UI yet)
+
+## Required Verification Gate Before Finishing Any Task
+
+1. **Reimport assets** (on macOS, `--import` may need to run outside the sandbox if `EditorPaths` config dir is unwritable):
+   `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import --quit`
+2. **Syntax-check changed GDScript files** (note: standalone `--check-only -s` does not load autoloads, so `Identifier not found: <Autoload>` is expected; full compilation is verified by step 3):
+   `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --check-only -s <file>`
+3. **Run full automated test suite** (baseline as of V6: **209 passed, 0 failed**, `NO_SHADER_ERRORS`):
+   `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn`
+4. **Smoke-test target scenes** under `gl_compatibility` (grep logs for `SHADER ERROR|SCRIPT ERROR`):
+   - `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 300 --rendering-method gl_compatibility res://scenes/main_game.tscn`
+   - `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 300 --rendering-method gl_compatibility res://scenes/debug/gm_test_map.tscn`
