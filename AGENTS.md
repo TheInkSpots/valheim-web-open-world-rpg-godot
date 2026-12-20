@@ -14,7 +14,14 @@ Instructions and current project state for AI / LLM agents working in this repo.
 - **Procedural landmarks:** Static ruins from `TerrainChunk._build_chunk_landmark()` live on collision layer `1` and must **never** join `"build_pieces"` or `SaveManager.world_deltas`.
 - **Single-threaded Web export:** `export_presets.cfg` targets `docs/index.html` with `variant/thread_support=false`.
 
-## What Has Been Built (V1–V6)
+## Visuals, Shaders & Skill Usage Rules
+
+1. Before implementing rendering, shader, animation, or procedural systems, discover and read the relevant installed Godot skills (visuals, shading, 3D/animation, architecture) from `.agents/skills/`.
+2. Every shader and environment setting MUST run cleanly under Godot 4 `--rendering-method gl_compatibility` (WebGL 2.0). Never introduce Forward+-only effects (SDFGI, VoxelGI, VolumetricFog, compute shaders, SSR).
+3. Keep draw calls compact: use `MultiMeshInstance3D` for foliage/rocks/debris, shared PBR materials/atlases across ruins and dungeon pieces, and cap shadow-casting lights to the single primary `DirectionalLight3D` (2 shadow splits max on web).
+4. After any `.gdshader`, `.glb`, `.tscn`, or `.gd` change, run `godot --headless --path . --import --quit` and smoke-test `res://scenes/debug/gm_test_map.tscn` under `--rendering-method gl_compatibility`.
+
+## What Has Been Built (V1–V7)
 
 Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONTEXT.md](CONTEXT.md).
 
@@ -26,7 +33,11 @@ Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONT
   - **123** deterministic `.glb` models across `blender_scripts/build_*.py` + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`).
   - **V6 organic flora:** All 6 biome trees & 4 plant/crop patches rebuilt with flared roots, curved tapered trunks/boughs, dappled leaf clusters, drooping pine fronds, outer round berries, 5-petal flax flowers, and bearded barley ears (`22–59 KB` each).
   - **35** Blender-rendered `64×64` transparent isometric build piece icons (`blender_scripts/build_build_icons.py` → `assets/icons/build/*.png`).
-  - **3** WebGL 2.0 spatial shaders (`assets/shaders/`): `foliage_wind.gdshader`, `terrain_stylized.gdshader`, `ocean_water.gdshader`.
+  - **5** WebGL 2.0 spatial shaders (`assets/shaders/`): `foliage_wind.gdshader`, `terrain_stylized.gdshader`, `ocean_water.gdshader`, `snow_prop_overlay.gdshader`, `character_pbr_rim.gdshader` + 10 seamless `256×256` terrain/ripple PNGs (`blender_scripts/build_terrain_textures.py`).
+  - **V7 Dungeons & Ruins:** Sky-pocket `DungeonGenerator` / `DungeonPortal` / `DungeonDeltaStore` (`burial_chamber.tres`, `sunken_crypt.tres`, 6 dungeon GLBs), `POISpawner` with 9 `RuinConfig` archetypes, 11 `LootTable` resources, `RuinLootChest`, and `BreakableCrate`.
+  - **V7 Characters & Animation:** Stylized-realistic PBR Viking/creature rigs (`assets/THIRD_PARTY_LICENSES.md`, `blender_scripts/normalize_open_model.py`), `AnimationDriver` (`BlendSpace2D`, `PaceScale`, `HitstopScale`), and `ProceduralMotion` (lean, look-at, foot raycasts, cape/tail spring, fatigue).
+  - **V7 Chill, Fall & Menu UI:** Continuous `TemperatureSystem` chill meter (`0–100`, Cold 0 DPS, Freezing gentle ramp), softened/capped Fall Damage (`safe = 6m`, `max = 65 HP`), and live 3D campfire `MainMenu` (`ProfileStore`, `MainMenuBackdrop`, `CharacterSelectPanel`, `WorldSelectPanel`, `SettingsPanel`, async `LoadingScreen`).
+  - **GM Test Map Zone H:** Dungeon portals, ruin chest/crate, snow chill pads, and `4/6/8/10/14/22m` fall platforms.
 - **Player, Survival, Combat & Magic (`features/player/`, `features/combat/`, `features/creatures/`):**
   - Third-person `CharacterBody3D`, dynamic bow aim focus/zoom, live 3D weapon/shield/helm swapping (`VisualRigAdapter.sync_player_equipment()`), 3-hit combos, parry/stagger, stealth backstab, 18 skills, dodge roll, fall damage.
   - Default **100 Stamina** (`18/s` regen, configurable via `data/game_config.json` / `GameConfig.base_stamina`, properly honored on recompute & respawn), 25 base HP, 0 base Eitr, 3-slot food system, comfort/rested, weather/biome effects, Forsaken powers (`[F]`).
@@ -40,7 +51,7 @@ Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONT
 
 ## Not Yet Implemented
 
-1. Procedural dungeon interiors (Burial Chambers, Sunken Crypts, Infested Mines, Frost Caves)
+1. Additional dungeon interiors (Infested Mines, Frost Caves)
 2. Hoe terrain sculpting & crop farming/planting
 3. Ogg Vorbis adaptive biome music & 3D SFX pack (currently synthesized `ProceduralAudio`)
 4. Lazy per-biome `.pck` streaming & dedicated server SQLite/PostgreSQL persistence
@@ -53,7 +64,7 @@ Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONT
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import --quit`
 2. **Syntax-check changed GDScript files** (note: standalone `--check-only -s` does not load autoloads, so `Identifier not found: <Autoload>` is expected; full compilation is verified by step 3):
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --check-only -s <file>`
-3. **Run full automated test suite** (baseline as of V6: **209 passed, 0 failed**, `NO_SHADER_ERRORS`):
+3. **Run full automated test suite** (baseline as of V7: **239 passed, 0 failed**, `NO_SHADER_ERRORS`):
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn`
 4. **Smoke-test target scenes** under `gl_compatibility` (grep logs for `SHADER ERROR|SCRIPT ERROR`):
    - `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 300 --rendering-method gl_compatibility res://scenes/main_game.tscn`

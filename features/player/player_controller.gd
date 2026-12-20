@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## Third-Person Viking CharacterController following godot-master composition rules:
 ## - Separate Yaw/Pitch camera variables (no gimbal lock)
 ## - All movement in _physics_process (zero jitter, no gravity while is_on_floor())
-## - Sprint, Jump, Sneak, Swim, Dodge Roll (Block+Space with i-frames), Exponential Fall Damage > 4m
+## - Sprint, Jump, Sneak, Swim, Dodge Roll (Block+Space with i-frames), Softened Fall Damage > 6m
 ## - Sailing Helm takeover, Gravestone death drop, Bed/Origin respawn, and ZDO network sync.
 
 const WALK_SPEED: float = 5.4
@@ -42,10 +42,21 @@ var build_system: Node = null
 var is_sneaking: bool = false
 var visual_adapter: VisualRigAdapter = null
 
+@export var safe_fall_height: float = 6.0
+@export var fall_dmg_per_meter: float = 4.5
+@export var fall_quad_factor: float = 0.25
+@export var max_fall_damage: float = 65.0
+@export var fall_min_air_time: float = 0.22
+@export var slope_fall_mult: float = 0.65
+@export var crouch_roll_mult: float = 0.75
+@export var fall_damage_cooldown: float = 0.40
+
 var _dodge_timer: float = 0.0
 var _dodge_direction: Vector3 = Vector3.ZERO
-var _fall_start_y: float = 0.0
-var _was_on_floor: bool = true
+var _is_falling: bool = false
+var _air_time: float = 0.0
+var _fall_peak_y: float = 0.0
+var _fall_cd: float = 0.0
 var _env_check_timer: float = 0.0
 var _walk_bob_time: float = 0.0
 var _anim_blend: float = 0.0
@@ -204,6 +215,7 @@ func _process_movement(delta: float) -> void:
 			_dodge_timer = 0.42
 			_dodge_direction = move_dir if move_dir.length_squared() > 0.01 else -cam_basis.z
 			health_component.grant_iframes(0.38)
+			_reset_fall_state()
 			ProceduralAudio.play_sfx(&"swing", -9.0)
 
 	if _dodge_timer > 0.0:
@@ -273,28 +285,19 @@ func _process_movement(delta: float) -> void:
 	# Vertical physics (strictly no gravity applied when is_on_floor() per godot-master)
 	if is_swimming:
 		velocity.y = lerpf(velocity.y, (water_y - 0.65 - global_position.y) * 5.0, 8.0 * delta)
-		_was_on_floor = true
 	elif is_on_floor():
-		if not _was_on_floor:
-			_apply_fall_damage(_fall_start_y - global_position.y)
-		_was_on_floor = true
 		velocity.y = 0.0
 		if not ui_blocking_input and Input.is_action_just_pressed(&"jump") and not combat_component.is_blocking:
 			var jump_cost: float = 10.0 * skill_component.get_stamina_cost_multiplier(&"jumping") * survival_stats.get_sprint_jump_stamina_multiplier()
 			if survival_stats.consume_stamina(jump_cost):
 				velocity.y = JUMP_VELOCITY * skill_component.get_jump_height_multiplier()
 				skill_component.gain_xp(&"jumping", 0.9, survival_stats.is_rested())
-				_was_on_floor = false
-				_fall_start_y = global_position.y
 	else:
-		if _was_on_floor:
-			_was_on_floor = false
-			_fall_start_y = global_position.y
-		else:
-			_fall_start_y = maxf(_fall_start_y, global_position.y)
 		velocity.y -= GRAVITY * delta
 
 	move_and_slide()
+	var in_deep_water: bool = (water_y - global_position.y) >= 0.6
+	_update_fall_damage(delta, in_deep_water, current_mount != null or current_ship != null)
 	_animate_viking_rig(delta, move_dir.length_squared() > 0.01)
 
 
@@ -311,6 +314,7 @@ func _process_sailing_mount(delta: float) -> void:
 
 func mount_ship(ship: Node) -> void:
 	current_ship = ship
+	_reset_fall_state()
 	EventBus.task_event_triggered.emit(&"ship_sailed", StringName(String(ship.get(&"vessel_type"))), 1)
 	EventBus.notification_posted.emit("Piloting %s — [W/S] Sail Throttle, [A/D] Rudder, [E] Leave Helm" % String(ship.get(&"display_name")), Color(0.55, 0.88, 1.0))
 
@@ -328,6 +332,7 @@ func mount_lox(lox: EnemyBase) -> void:
 		return
 	current_mount = lox
 	lox.rider = self
+	_reset_fall_state()
 	EventBus.mount_state_changed.emit(true, lox.display_name, lox.tameable.mount_stamina, lox.tameable.mount_stamina_max)
 	EventBus.task_event_triggered.emit(&"mount_ridden", &"lox", 1)
 	EventBus.notification_posted.emit("Riding %s — [WASD] Move, [Shift] Sprint, [Space/LMB] Stomp, [E] Dismount" % lox.display_name, Color(0.95, 0.84, 0.45))
@@ -388,18 +393,70 @@ func set_respawn_point(pos: Vector3) -> void:
 func snap_to_ground(target_y: float) -> void:
 	global_position.y = target_y
 	velocity = Vector3.ZERO
-	_was_on_floor = true
-	_fall_start_y = target_y
+	_reset_fall_state()
 
 
-func _apply_fall_damage(fall_height: float) -> void:
-	if fall_height <= 4.0:
+static func compute_fall_damage(
+	raw_drop: float,
+	floor_normal_y: float,
+	is_crouching: bool,
+	safe_h: float = 6.0,
+	per_m: float = 4.5,
+	quad: float = 0.25,
+	max_dmg: float = 65.0,
+	slope_m: float = 0.65,
+	crouch_m: float = 0.75
+) -> int:
+	var eff_drop: float = maxf(0.0, raw_drop) * (slope_m if (floor_normal_y > 0.55 and floor_normal_y < 0.85) else 1.0)
+	if eff_drop <= safe_h:
+		return 0
+	var excess: float = eff_drop - safe_h
+	var dmg: float = excess * per_m + (excess * excess) * quad
+	if is_crouching:
+		dmg *= crouch_m
+	dmg = clampf(dmg, 0.0, max_dmg)
+	return roundi(dmg) if dmg >= 1.0 else 0
+
+
+func _update_fall_damage(delta: float, in_deep_water: bool, is_mounted: bool) -> void:
+	_fall_cd = maxf(0.0, _fall_cd - delta)
+	if in_deep_water or is_mounted:
+		_reset_fall_state()
 		return
-	# Exponential fall damage scaling past 4 meters (CONTEXT.md)
-	var dmg_amt: float = minf(100.0, pow(fall_height - 4.0, 1.75) * 4.5)
-	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.BLUNT, 0.0, 0.0)
+	if is_on_floor():
+		if _is_falling and _air_time >= fall_min_air_time and _fall_cd <= 0.0:
+			var raw_drop: float = maxf(0.0, _fall_peak_y - global_position.y)
+			var crouching: bool = not ui_blocking_input and Input.is_action_pressed(&"sneak")
+			var dmg_int: int = compute_fall_damage(
+				raw_drop, get_floor_normal().y, crouching,
+				safe_fall_height, fall_dmg_per_meter, fall_quad_factor,
+				max_fall_damage, slope_fall_mult, crouch_roll_mult
+			)
+			if dmg_int > 0:
+				apply_fall_damage(dmg_int)
+				_fall_cd = fall_damage_cooldown
+		_reset_fall_state()
+	else:
+		_air_time += delta
+		if not _is_falling:
+			_is_falling = true
+			_fall_peak_y = global_position.y
+		elif global_position.y > _fall_peak_y:
+			_fall_peak_y = global_position.y
+
+
+func _reset_fall_state() -> void:
+	_is_falling = false
+	_air_time = 0.0
+	_fall_peak_y = global_position.y
+
+
+func apply_fall_damage(amount: int) -> void:
+	if amount <= 0:
+		return
+	var dmg: DamageData = DamageData.create(float(amount), DamageData.DamageType.BLUNT, 0.0, 0.0)
 	health_component.take_damage(dmg)
-	DamagePopup3D.spawn(get_tree().current_scene, global_position, "FALL -%d" % int(round(dmg_amt)), &"normal")
+	DamagePopup3D.spawn(get_tree().current_scene, global_position, "FALL -%d" % amount, &"normal")
 
 
 func _update_environment_status() -> void:
@@ -458,7 +515,8 @@ func _update_environment_status() -> void:
 		near_fire,
 		sheltered,
 		in_smoke,
-		comfort_total
+		comfort_total,
+		global_position.y
 	)
 
 
@@ -493,11 +551,15 @@ func _on_equipment_changed() -> void:
 		_left_shield.visible = inventory_component.get_equipped_shield_data() != null
 	if visual_adapter != null and visual_adapter.has_gltf_skeleton():
 		VisualRigAdapter.sync_player_equipment(visual_adapter, inventory_component)
+		visual_adapter.set_weapon_stance(AnimationDriver.stance_for_item(inventory_component.get_equipped_weapon_data()))
 
 
-func _on_player_damaged(final_dmg: float, _data: DamageData, _tag: StringName) -> void:
+func _on_player_damaged(final_dmg: float, data: DamageData, _tag: StringName) -> void:
 	if final_dmg > 0.0:
 		ProceduralAudio.play_sfx(&"hit_flesh", -5.0)
+		if visual_adapter != null and data != null:
+			var local_dir: Vector3 = visual_root.global_transform.basis.inverse() * data.knockback_direction
+			visual_adapter.play_directional_hit(local_dir)
 
 
 func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> void:
@@ -540,6 +602,7 @@ func _on_player_died(_killer: DamageData) -> void:
 func _respawn_player() -> void:
 	global_position = respawn_position
 	velocity = Vector3.ZERO
+	_reset_fall_state()
 	survival_stats.on_player_respawned()
 	EventBus.player_respawned.emit(respawn_position)
 
@@ -626,11 +689,11 @@ func _animate_viking_rig(delta: float, moving: bool) -> void:
 	var has_rig: bool = visual_adapter != null and visual_adapter.has_gltf_skeleton()
 	if visual_adapter != null:
 		var flat_speed: float = Vector2(velocity.x, velocity.z).length()
-		var target_blend: float = 0.0
-		if flat_speed > 0.25:
-			target_blend = 0.28 if is_sneaking else clampf(0.32 + (flat_speed / SPRINT_SPEED) * 0.68, 0.35, 1.0)
-		_anim_blend = lerpf(_anim_blend, target_blend, 1.0 - exp(-12.0 * delta))
-		visual_adapter.set_move_blend(_anim_blend)
+		var sprinting: bool = Input.is_action_pressed(&"sprint") and not is_sneaking and flat_speed > WALK_SPEED * 1.15
+		visual_adapter.update_locomotion(delta, velocity, visual_root.global_transform.basis, is_on_floor(), sprinting, is_sneaking)
+		visual_adapter.set_look_target(global_position + (-camera.global_transform.basis.z) * 12.0 + Vector3(0.0, 1.5, 0.0), true)
+		var st_ratio: float = survival_stats.stamina / maxf(1.0, survival_stats.max_stamina)
+		visual_adapter.set_fatigue_ratio(clampf((0.25 - st_ratio) / 0.25, 0.0, 1.0))
 	if has_rig:
 		visual_root.position.y = lerpf(visual_root.position.y, 0.0, 1.0 - exp(-12.0 * delta))
 	elif moving:

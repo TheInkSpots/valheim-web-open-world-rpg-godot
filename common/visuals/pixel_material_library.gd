@@ -8,6 +8,30 @@ static var _texture_cache: Dictionary = {} # StringName -> ImageTexture
 static var _wind_materials: Array[ShaderMaterial] = []
 static var _foliage_shader: Shader = null
 static var _terrain_shader: Shader = null
+static var _snow_overlay_shader: Shader = null
+static var _char_pbr_shader: Shader = null
+static var _terrain_tex_cache: Dictionary = {} # String -> Texture2D or null
+
+
+static func load_terrain_tex(filename: String) -> Texture2D:
+	if _terrain_tex_cache.has(filename):
+		return _terrain_tex_cache[filename] as Texture2D
+	var path: String = "res://assets/textures/terrain/%s" % filename
+	var tex: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	_terrain_tex_cache[filename] = tex
+	return tex
+
+
+static func _get_snow_overlay_shader() -> Shader:
+	if _snow_overlay_shader == null:
+		_snow_overlay_shader = load("res://assets/shaders/snow_prop_overlay.gdshader") as Shader
+	return _snow_overlay_shader
+
+
+static func get_character_pbr_shader() -> Shader:
+	if _char_pbr_shader == null:
+		_char_pbr_shader = load("res://assets/shaders/character_pbr_rim.gdshader") as Shader
+	return _char_pbr_shader
 
 
 static func _get_foliage_shader() -> Shader:
@@ -33,6 +57,20 @@ static func get_terrain_material() -> Material:
 		sm.set_shader_parameter(&"detail_scale", 0.25)
 		sm.set_shader_parameter(&"sea_level", WorldSeedGenerator.SEA_LEVEL)
 		sm.set_shader_parameter(&"rain_wetness", 0.0)
+		sm.set_shader_parameter(&"uv_scale", 0.16)
+		for pair: Array in [
+			[&"grass_albedo", "grass_albedo.png"],
+			[&"grass_normal", "grass_normal.png"],
+			[&"forest_albedo", "forest_albedo.png"],
+			[&"path_albedo", "path_albedo.png"],
+			[&"snow_albedo", "snow_albedo.png"],
+			[&"snow_normal", "snow_normal.png"],
+			[&"rock_albedo", "rock_albedo.png"],
+			[&"rock_normal", "rock_normal.png"],
+		]:
+			var tex: Texture2D = load_terrain_tex(String(pair[1]))
+			if tex != null:
+				sm.set_shader_parameter(pair[0] as StringName, tex)
 		_material_cache[&"terrain"] = sm
 		return sm
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -122,6 +160,38 @@ static func apply_foliage_shader(root_node: Node, is_tree: bool, tint: Color = C
 					sm.set_shader_parameter(&"backlight_strength", 0.30)
 				_material_cache[cache_key] = sm
 				_wind_materials.append(sm)
+			mi.set_surface_override_material(s, sm)
+
+
+static func apply_snow_overlay(root_node: Node, snow_line_y: float = 26.0, snow_strength: float = 1.0) -> void:
+	var sh: Shader = _get_snow_overlay_shader()
+	if sh == null or root_node == null:
+		return
+	var meshes: Array[Node] = root_node.find_children("*", "MeshInstance3D", true, false)
+	if root_node is MeshInstance3D:
+		meshes.append(root_node)
+	for m_node: Node in meshes:
+		var mi: MeshInstance3D = m_node as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s: int in range(mi.mesh.get_surface_count()):
+			var src: BaseMaterial3D = mi.get_active_material(s) as BaseMaterial3D
+			if src == null:
+				continue
+			var key: StringName = StringName("snow_ov_%d_%d_%d" % [src.get_instance_id(), int(snow_line_y * 10.0), int(snow_strength * 100.0)])
+			var sm: ShaderMaterial = _material_cache.get(key, null) as ShaderMaterial
+			if sm == null:
+				sm = ShaderMaterial.new()
+				sm.shader = sh
+				var has_tex: bool = src.albedo_texture != null
+				sm.set_shader_parameter(&"has_albedo_tex", has_tex)
+				if has_tex:
+					sm.set_shader_parameter(&"albedo_tex", src.albedo_texture)
+				sm.set_shader_parameter(&"albedo_tint", Vector3(src.albedo_color.r, src.albedo_color.g, src.albedo_color.b))
+				sm.set_shader_parameter(&"roughness_val", src.roughness)
+				sm.set_shader_parameter(&"snow_line_y", snow_line_y)
+				sm.set_shader_parameter(&"snow_strength", snow_strength)
+				_material_cache[key] = sm
 			mi.set_surface_override_material(s, sm)
 
 

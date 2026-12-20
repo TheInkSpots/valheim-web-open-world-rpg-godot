@@ -369,6 +369,8 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 		skills.gain_xp(skill_id, 1.5, stats.is_rested())
 		inventory.damage_equipped_weapon(1.5)
 		ProceduralAudio.play_sfx(&"hit_flesh", -6.0)
+		if (is_secondary or _combo_step == 3) and owner_body is PlayerController and (owner_body as PlayerController).visual_adapter != null:
+			(owner_body as PlayerController).visual_adapter.trigger_hitstop(0.055)
 	elif hit_any_resource:
 		inventory.damage_equipped_weapon(2.0)
 		if is_chop:
@@ -404,6 +406,8 @@ func process_incoming_attack(data: DamageData, attacker: Node) -> float:
 				DamagePopup3D.spawn(get_tree().current_scene, owner_body.global_position, "PARRY!", &"parry")
 				if attacker != null and attacker.has_method(&"on_parried"):
 					attacker.call(&"on_parried", 1.5)
+				if owner_body is PlayerController and (owner_body as PlayerController).visual_adapter != null:
+					(owner_body as PlayerController).visual_adapter.trigger_hitstop(0.065)
 				parry_succeeded.emit(attacker)
 				return 0.0
 

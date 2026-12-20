@@ -19,6 +19,7 @@ if SCRIPT_DIR not in sys.path:
 from common_rig_utils import (
     reset_scene,
     make_material,
+    make_pbr_material,
     new_mesh_obj,
     add_bm_box,
     add_bm_cyl,
@@ -39,6 +40,7 @@ def humanoid_bones_def():
         ("Hips", "Root", (0.0, 0.0, 0.88), (0.0, 0.0, 1.04)),
         ("Spine", "Hips", (0.0, 0.0, 1.04), (0.0, 0.0, 1.24)),
         ("Chest", "Spine", (0.0, 0.0, 1.24), (0.0, 0.0, 1.48)),
+        ("Cape", "Chest", (0.0, -0.18, 1.40), (0.0, -0.22, 0.72)),
         ("Neck", "Chest", (0.0, 0.0, 1.48), (0.0, 0.0, 1.58)),
         ("Head", "Neck", (0.0, 0.0, 1.58), (0.0, 0.0, 1.84)),
         ("Shoulder.L", "Chest", (-0.18, 0.0, 1.42), (-0.30, 0.0, 1.40)),
@@ -111,8 +113,37 @@ def add_humanoid_animations(arm_obj):
 
     add_action(arm_obj, "Idle", 36, idle)
     add_action(arm_obj, "Walk", 24, make_stride(24, 0.48, 0.68, 0.38, 0.32, -0.06, 0.032, 0.10))
+    add_action(arm_obj, "Walk_B", 24, make_stride(24, -0.40, 0.56, -0.30, 0.32, 0.04, 0.026, -0.08))
+    add_action(arm_obj, "Walk_L", 24, make_stride(24, 0.34, 0.52, 0.25, 0.34, -0.04, 0.024, 0.14))
+    add_action(arm_obj, "Walk_R", 24, make_stride(24, 0.34, 0.52, 0.25, 0.34, -0.04, 0.024, -0.14))
+    add_action(arm_obj, "Sneak_Walk", 28, make_stride(28, 0.30, 0.72, 0.22, 0.58, -0.26, 0.022, 0.08))
     add_action(arm_obj, "Run", 16, make_stride(16, 0.76, 1.05, 0.68, 0.78, -0.14, 0.055, 0.16))
     add_action(arm_obj, "Sprint", 12, make_stride(12, 0.98, 1.32, 0.92, 1.18, -0.22, 0.072, 0.22))
+
+    def sneak_idle(pb, _act):
+        for f, breath in ((1, -0.24), (18, -0.28), (36, -0.24)):
+            key_bone_loc(pb["Hips"], f, 0.0, -0.10, 0.0)
+            key_bone_rot(pb["Spine"], f, breath, 0.0, 0.0)
+            key_bone_rot(pb["Head"], f, -breath * 0.7, 0.0, 0.0)
+    add_action(arm_obj, "Sneak_Idle", 36, sneak_idle)
+
+    def dodge(pb, _act):
+        key_bone_rot(pb["Hips"], 1, 0.0)
+        key_bone_rot(pb["Hips"], 6, -1.8)
+        key_bone_rot(pb["Hips"], 12, -3.14)
+        key_bone_rot(pb["Spine"], 6, -0.45)
+        key_bone_rot(pb["Spine"], 12, 0.0)
+    add_action(arm_obj, "Dodge_Roll", 12, dodge)
+
+    def swim(pb, _act):
+        for f, a in ((1, 0.55), (12, -0.55), (24, 0.55)):
+            key_bone_rot(pb["UpperArm.L"], f, 1.35, 0.0, a * 0.5)
+            key_bone_rot(pb["UpperArm.R"], f, 1.35, 0.0, -a * 0.5)
+            key_bone_rot(pb["UpperLeg.L"], f, a * 0.45)
+            key_bone_rot(pb["UpperLeg.R"], f, -a * 0.45)
+            key_bone_rot(pb["Spine"], f, -0.55)
+    add_action(arm_obj, "Swim_Move", 24, swim)
+    add_action(arm_obj, "Swim_Idle", 36, swim)
 
     def jump(pb, _act):
         key_bone_rot(pb["UpperLeg.L"], 1, 0.0)
@@ -127,19 +158,26 @@ def add_humanoid_animations(arm_obj):
 
     def make_attack(swing_top, swing_bot, twist, f_end=14):
         def fn(pb, _act):
+            # 3-phase curve: Anticipation (30%) -> Active Snap (55%) -> Follow-Through/Recovery (100%)
+            f_wind = max(2, int(round(f_end * 0.32)))
+            f_snap = max(f_wind + 2, int(round(f_end * 0.56)))
             key_bone_rot(pb["UpperArm.R"], 1, 0.0, 0.0, 0.0)
-            key_bone_rot(pb["UpperArm.R"], 4, swing_top, -0.3, 0.0)
-            key_bone_rot(pb["UpperArm.R"], 8, swing_bot, 0.2, 0.0)
+            key_bone_rot(pb["UpperArm.R"], f_wind, swing_top, -0.35, -0.12)
+            key_bone_rot(pb["UpperArm.R"], f_snap, swing_bot, 0.26, 0.10)
             key_bone_rot(pb["UpperArm.R"], f_end, 0.0, 0.0, 0.0)
+            key_bone_rot(pb["LowerArm.R"], f_wind, 0.65)
+            key_bone_rot(pb["LowerArm.R"], f_snap, 0.12)
+            key_bone_rot(pb["LowerArm.R"], f_end, 0.14)
             key_bone_rot(pb["Chest"], 1, 0.0, 0.0, 0.0)
-            key_bone_rot(pb["Chest"], 4, 0.0, 0.0, -twist)
-            key_bone_rot(pb["Chest"], 8, 0.0, 0.0, twist)
+            key_bone_rot(pb["Chest"], f_wind, 0.08, -twist, 0.0)
+            key_bone_rot(pb["Chest"], f_snap, -0.14, twist, 0.0)
             key_bone_rot(pb["Chest"], f_end, 0.0, 0.0, 0.0)
         return fn
 
     add_action(arm_obj, "Attack_1", 14, make_attack(1.85, -0.85, 0.35, 14))
     add_action(arm_obj, "Attack_2", 14, make_attack(1.35, -1.05, -0.38, 14))
     add_action(arm_obj, "Attack_3", 18, make_attack(2.15, -1.25, 0.45, 18))
+    add_action(arm_obj, "Attack_Heavy", 20, make_attack(2.35, -1.35, 0.52, 20))
 
     def bow_draw(pb, _act):
         for f in (1, 16):
@@ -169,6 +207,13 @@ def add_humanoid_animations(arm_obj):
         key_bone_rot(pb["Head"], 4, -0.32)
         key_bone_rot(pb["Head"], 10, 0.0)
     add_action(arm_obj, "Hit_Stagger", 10, hit)
+    add_action(arm_obj, "Hit_Front", 8, hit)
+
+    def hit_back(pb, _act):
+        key_bone_rot(pb["Spine"], 1, 0.0)
+        key_bone_rot(pb["Spine"], 3, 0.36)
+        key_bone_rot(pb["Spine"], 8, 0.0)
+    add_action(arm_obj, "Hit_Back", 8, hit_back)
 
     def death(pb, _act):
         key_bone_rot(pb["Hips"], 1, 0.0)
@@ -184,12 +229,12 @@ def build_viking(do_reset=True):
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
 
-    m_tunic = make_material("vk_tunic", (118, 76, 48), roughness=0.88, pattern="fur", size=256, seed=11)
-    m_cape = make_material("vk_cape", (142, 42, 36), roughness=0.92, pattern="fur", size=128, seed=12)
-    m_skin = make_material("vk_skin", (218, 174, 136), roughness=0.72, pattern="noise", size=128, seed=13)
-    m_beard = make_material("vk_beard", (166, 98, 42), roughness=0.9, pattern="fur", size=128, seed=14)
-    m_leather = make_material("vk_leather", (72, 48, 30), roughness=0.78, pattern="noise", size=128, seed=15)
-    m_metal = make_material("vk_iron", (152, 160, 172), roughness=0.42, metallic=0.72, pattern="noise", size=128, seed=16)
+    m_tunic = make_pbr_material("vk_tunic", (108, 72, 46), roughness=0.86, pattern="chainmail", size=128, seed=11)
+    m_cape = make_pbr_material("vk_cape", (138, 40, 34), roughness=0.92, pattern="fur", size=128, seed=12)
+    m_skin = make_pbr_material("vk_skin", (216, 172, 134), roughness=0.70, pattern="noise", size=128, seed=13)
+    m_beard = make_pbr_material("vk_beard", (158, 92, 40), roughness=0.90, pattern="fur", size=128, seed=14)
+    m_leather = make_pbr_material("vk_leather", (68, 46, 28), roughness=0.76, pattern="noise", size=128, seed=15)
+    m_metal = make_pbr_material("vk_iron", (152, 160, 172), roughness=0.38, metallic=0.78, pattern="chainmail", size=128, seed=16)
 
     arm = create_armature("Viking_Rig", bones)
     obj = new_mesh_obj("Viking_Body")
@@ -207,9 +252,9 @@ def build_viking(do_reset=True):
     # Pauldrons
     add_bm_box(bm, (-0.31, 0.0, 1.43), (0.20, 0.24, 0.16), rot_euler=(0.0, 0.25, 0.0), bevel=0.03, mat_index=4, vgroup_layer=dl, vgroup_idx=bi["Shoulder.L"])
     add_bm_box(bm, (0.31, 0.0, 1.43), (0.20, 0.24, 0.16), rot_euler=(0.0, -0.25, 0.0), bevel=0.03, mat_index=4, vgroup_layer=dl, vgroup_idx=bi["Shoulder.R"])
-    # Fur collar + flowing Norse cape behind Chest (-Y in Blender -> +Z back in Godot)
-    add_bm_box(bm, (0.0, -0.02, 1.47), (0.58, 0.34, 0.11), bevel=0.03, mat_index=4, vgroup_layer=dl, vgroup_idx=bi["Chest"])
-    add_bm_box(bm, (0.0, -0.20, 0.98), (0.56, 0.07, 0.88), rot_euler=(0.10, 0.0, 0.0), bevel=0.018, mat_index=1, taper_top=0.82, vgroup_layer=dl, vgroup_idx=bi["Chest"])
+    # Fur collar + flowing Norse cape weighted to Cape bone for secondary spring sway
+    add_bm_box(bm, (0.0, -0.02, 1.47), (0.60, 0.36, 0.12), bevel=0.035, mat_index=4, vgroup_layer=dl, vgroup_idx=bi["Chest"])
+    add_bm_box(bm, (0.0, -0.20, 0.98), (0.56, 0.07, 0.88), rot_euler=(0.10, 0.0, 0.0), bevel=0.018, mat_index=1, taper_top=0.82, vgroup_layer=dl, vgroup_idx=bi["Cape"])
 
     # Head, nose, brow & braided Norse beard
     add_bm_cyl(bm, (0.0, 0.0, 1.54), 0.10, 0.09, 0.12, segs=8, mat_index=2, vgroup_layer=dl, vgroup_idx=bi["Neck"])

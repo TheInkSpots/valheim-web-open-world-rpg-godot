@@ -17,6 +17,7 @@ if SCRIPT_DIR not in sys.path:
 from common_rig_utils import (
     reset_scene,
     make_material,
+    make_pbr_material,
     new_mesh_obj,
     add_bm_box,
     add_bm_cyl,
@@ -36,9 +37,9 @@ def _build_humanoid_creature(rel_name, body_rgb, accent_rgb, eye_rgb, bulk=1.0, 
     bones = humanoid_bones_def()
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
-    m_body = make_material(rel_name + "_body", body_rgb, roughness=0.88, pattern="fur", seed=71)
-    m_acc = make_material(rel_name + "_acc", accent_rgb, roughness=0.72, pattern="stone", seed=72)
-    m_eye = make_material(rel_name + "_eye", eye_rgb, roughness=0.2, emission_rgb=eye_rgb, emission_strength=2.2, seed=73)
+    m_body = make_pbr_material(rel_name + "_body", body_rgb, roughness=0.88, pattern="chainmail" if rel_name == "draugr" else "fur", size=128, seed=71)
+    m_acc = make_pbr_material(rel_name + "_acc", accent_rgb, roughness=0.72, pattern="stone", size=128, seed=72)
+    m_eye = make_pbr_material(rel_name + "_eye", eye_rgb, roughness=0.2, emission_rgb=eye_rgb, emission_strength=2.2, size=64, seed=73)
 
     arm = create_armature(f"{rel_name}_Rig", bones)
     obj = new_mesh_obj(f"{rel_name}_Body")

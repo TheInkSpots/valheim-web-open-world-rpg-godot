@@ -157,6 +157,8 @@ func _build_visual(accent: Color) -> void:
 				rock.position.y = 0.55
 				rock.material_override = PixelMaterialLibrary.get_material(&"stone_ore", accent, 0.85, em)
 				_visual_root.add_child(rock)
+			if display_name.contains("Silver") or display_name.contains("Frost") or display_name.contains("Jotunn"):
+				PixelMaterialLibrary.apply_snow_overlay(_visual_root, 24.0, 0.85)
 
 		NodeKind.BERRY_BUSH:
 			var bush_shape: SphereShape3D = SphereShape3D.new()

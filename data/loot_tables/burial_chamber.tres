@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://common/data/loot_table.gd" id="1_lt"]
+
+[resource]
+script = ExtResource("1_lt")
+table_id = &"burial_chamber"
+min_rolls = 3
+max_rolls = 5
+entries = Array[Dictionary]([{"item_id": &"coins", "max_qty": 35, "min_qty": 10, "weight": 3.0}, {"item_id": &"amber", "max_qty": 3, "min_qty": 1, "weight": 2.2}, {"item_id": &"ruby", "max_qty": 2, "min_qty": 1, "weight": 1.6}, {"item_id": &"feathers", "max_qty": 8, "min_qty": 3, "weight": 2.0}, {"item_id": &"surtling_core", "max_qty": 2, "min_qty": 1, "weight": 1.8}])

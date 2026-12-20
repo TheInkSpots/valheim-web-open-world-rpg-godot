@@ -94,8 +94,18 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Host-authoritative sync for players, enemies/bots, bosses, boss projectiles, harvestables, buildings, campfires, chests, processing stations, ground loot, trophies, altars, ships, clock/weather/wind, sleep, shared Forsaken powers, and PvP
 - [x] Nordic HUD (compass bar, circular biome minimap, 8-slot hotbar, 3 food cards, dynamic HP/Stamina/Eitr bars, status pills, Forsaken bar), World Map (`[M]`), Online Players Board (`[O]`), compact lower-right Chatroom (`[Enter]`)
 
+### V7 Dungeons, Realistic PBR/Shaders, Ruins, Chill, Fall Fix, Animation & Starting Menu (`doc/todo/V7.md`)
+- [x] Procedural sky-pocket dungeons (`features/world/dungeon_generator.gd`, `dungeon_delta_store.gd`, `dungeon_portal.gd`, `data/dungeons/burial_chamber.tres`, `sunken_crypt.tres`, `assets/models/dungeons/*.glb`) with deterministic 200-seed verified layouts, Swamp Key gate, flooded Crypt floors, pickaxe-mineable Muddy Scrap Piles, Surtling Core pedestals, and sparse delta persistence
+- [x] Upgraded WebGL 2.0 shaders & 10 seamless `256×256` terrain/ripple PBR textures (`blender_scripts/build_terrain_textures.py`, `assets/shaders/terrain_stylized.gdshader`, `ocean_water.gdshader`, `snow_prop_overlay.gdshader`, `character_pbr_rim.gdshader`, `common/visuals/pixel_material_library.gd`)
+- [x] Realistic Norse-myth character/creature PBR rigs, `assets/THIRD_PARTY_LICENSES.md`, `blender_scripts/normalize_open_model.py`, `Cape` bone, directional locomotion clips (`Walk_B/L/R`, `Sneak_*`, `Swim_*`, `Dodge_Roll`, `Attack_Heavy`, `Hit_Front/Back`), `AnimationDriver` (`BlendSpace2D`, `PaceScale`, `HitstopScale`), and `ProceduralMotion` (momentum lean, clamped look-at, foot raycasts, spring cape/tail, fatigue pitch)
+- [x] 9 lootable ruin archetypes (`data/ruins/*.tres`) + 11 `LootTable` resources (`data/loot_tables/*.tres`), cosine foundation apron flattening, `RuinLootChest` single-roll delta persistence, `BreakableCrate`, and 16 new loot items (`features/world/poi_spawner.gd`)
+- [x] Continuous `TemperatureSystem` chill meter (`0–100`, Cold `>=40` 0 DPS, Freezing `>=80` `1.5->3.5` DPS ramp, `1.8s` exit grace, fire/frost-resist warmup, HUD frost arc & screen vignette)
+- [x] Tuned Fall Damage (`safe_fall_height = 6.0m`, `max = 65 HP`, `0.22s` air-time grace, slope `×0.65`, crouch `×0.75`, water/mount/roll cancel, `0.40s` cooldown)
+- [x] Advanced Starting Menu UI (`features/core/profile_store.gd`, `features/ui/main_menu_backdrop.gd`, `character_select_panel.gd`, `world_select_panel.gd`, `settings_panel.gd`, `loading_screen.gd`, upgraded `main_menu.gd`) with live 3D campfire diorama, Viking creator, tabbed world manager, settings w/ conflict detection & 10s revert, and async `ResourceLoader` loading screen
+- [x] GM Test Map Zone H (dungeon portals, Swamp Key grant, ruin chest/crate, snow chill pads, `4/6/8/10/14/22m` fall-damage platforms) + fixed `iron_scrap` ID
+
 ## Not Done / Future Work (`[ ]`)
-- [ ] Procedural dungeon interiors (Burial Chambers, Sunken Crypts locked by Swamp Key, Infested Mines, Frost Caves)
+- [ ] Additional dungeon biomes (Infested Mines, Frost Caves)
 - [ ] Terrain heightmap sculpting with a Hoe (flatten/raise ground) & farming/crop planting (barley, flax, carrots, turnips)
 - [ ] Ogg Vorbis adaptive biome music tracks & full 3D positional SFX pack (currently synthesized `ProceduralAudio`)
 - [ ] Lazy per-biome `.pck` streaming packs & dedicated server SQLite/PostgreSQL world persistence

@@ -471,10 +471,10 @@ func _on_crafting_station_interacted(station_id: StringName, station_name: Strin
 
 
 func _on_chest_interacted(chest_piece: Node) -> void:
-	if inventory_screen == null or not (chest_piece is BuildPiece):
+	if inventory_screen == null or chest_piece == null or not chest_piece.has_method(&"withdraw_from_chest"):
 		return
 	_close_all_modals()
-	inventory_screen.open_chest(chest_piece as BuildPiece)
+	inventory_screen.open_chest(chest_piece)
 	_set_ui_mode(true)
 
 

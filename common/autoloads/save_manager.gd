@@ -20,6 +20,8 @@ var world_deltas: Dictionary = {
 	"discovered_boss_altars": {}, # boss_id -> {"x": float, "z": float}
 	"gravestones": [], # Array[Dictionary]
 	"ships": [], # Array[Dictionary]
+	"dungeons": {}, # dungeon_id -> sparse delta Dictionary
+	"poi_chests": {}, # chest_uid -> Array[Dictionary]
 }
 var player_state: Dictionary = {}
 var has_unsaved_changes: bool = false
@@ -42,6 +44,8 @@ func start_new_world(world_name: String, seed_input: String) -> int:
 		"discovered_boss_altars": {},
 		"gravestones": [],
 		"ships": [],
+		"dungeons": {},
+		"poi_chests": {},
 	}
 	player_state = {}
 	has_unsaved_changes = true
@@ -212,6 +216,8 @@ func apply_save_payload(payload: Dictionary) -> bool:
 		"discovered_boss_altars": loaded_deltas.get("discovered_boss_altars", {}),
 		"gravestones": loaded_deltas.get("gravestones", []),
 		"ships": loaded_deltas.get("ships", []),
+		"dungeons": loaded_deltas.get("dungeons", {}),
+		"poi_chests": loaded_deltas.get("poi_chests", {}),
 	}
 	player_state = payload.get("player", {})
 	if payload.has("clock"):

@@ -12,6 +12,8 @@ var max_stamina: float = 100.0
 var eitr: float = 0.0
 var max_eitr: float = 0.0
 var armor_val: float = 0.0
+var chill_ratio: float = 0.0
+var chill_stage: int = 0
 
 
 func _ready() -> void:
@@ -29,6 +31,12 @@ func set_vitals(p_hp: float, p_max_hp: float, p_shield: float, p_stam: float, p_
 	max_eitr = maxf(0.0, p_max_eitr)
 	if p_armor >= 0.0:
 		armor_val = p_armor
+	queue_redraw()
+
+
+func set_chill(value: float, stage: int) -> void:
+	chill_ratio = clampf(value / 100.0, 0.0, 1.0)
+	chill_stage = stage
 	queue_redraw()
 
 
@@ -73,6 +81,9 @@ func _draw() -> void:
 
 	# Double gilded bronze bezel + 4 cardinal ticks
 	draw_arc(c, r, 0.0, TAU, 40, Color(0.76, 0.58, 0.30, 0.95), 2.4)
+	if chill_ratio > 0.01:
+		var frost_col: Color = Color(0.42, 0.86, 1.0, 0.92) if chill_stage < 2 else Color(0.72, 0.95, 1.0, 0.98)
+		draw_arc(c, r + 4.0, deg_to_rad(-90.0), deg_to_rad(-90.0) + TAU * chill_ratio, 32, frost_col, 3.0)
 	draw_arc(c, r - 12.5, 0.0, TAU, 36, Color(0.50, 0.38, 0.22, 0.70), 1.2)
 	for i: int in range(4):
 		var ang: float = float(i) * PI * 0.5

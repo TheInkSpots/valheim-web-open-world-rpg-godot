@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RuinConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/ruin_config.gd" id="1_rc"]
+
+[resource]
+script = ExtResource("1_rc")
+ruin_id = &"ruin_plains_pillar_camp"
+display_name = "Plains Pillar Camp"
+allowed_biomes = Array[int]([4])
+flatten_radius = 8.5
+max_slope_deg = 22.0
+skirt_depth = 2.0
+loot_table_path = "res://data/loot_tables/ruin_plains_pillar_camp.tres"
+crate_drops = Array[StringName]([&"black_metal_scrap", &"barley", &"flax"])
+enemy_id = &"fuling"
+enemy_count = 2

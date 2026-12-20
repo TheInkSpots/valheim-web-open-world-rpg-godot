@@ -69,7 +69,7 @@ static func _resolve_shape(item: ItemData) -> StringName:
 		return &"armor"
 	if sid.contains("cape"):
 		return &"cape"
-	if sid.contains("arrow") or sid.contains("bolt"):
+	if sid.contains("arrow") or sid.contains("bolt") or sid.contains("feather") or sid.contains("needle"):
 		return &"arrow"
 	if sid.contains("key") or sid == "sealbreaker":
 		return &"key"
@@ -87,7 +87,7 @@ static func _resolve_shape(item: ItemData) -> StringName:
 		return &"mushroom"
 	if sid.contains("pie") or sid.contains("aspic"):
 		return &"pie"
-	if sid.contains("meat") or sid.contains("sausages") or sid.contains("tail"):
+	if sid.contains("meat") or sid.contains("sausages") or sid.contains("tail") or sid.contains("entrails"):
 		return &"meat"
 	if sid.contains("flax") or sid.contains("barley") or sid.contains("carrot") or sid.contains("turnip") or sid.contains("onion") or sid.contains("seed"):
 		return &"crop"
@@ -101,11 +101,11 @@ static func _resolve_shape(item: ItemData) -> StringName:
 		return &"wood"
 	if sid.contains("ore") or sid.contains("scrap"):
 		return &"ore"
-	if sid in ["copper", "tin", "bronze", "iron", "silver", "black_metal", "flametal", "frost_alloy"]:
+	if sid in ["copper", "tin", "bronze", "iron", "silver", "black_metal", "flametal", "frost_alloy"] or sid.contains("chain") or sid.contains("nail"):
 		return &"ingot"
-	if sid.contains("stone") or sid.contains("flint") or sid.contains("marble") or sid.contains("coal"):
+	if sid.contains("stone") or sid.contains("flint") or sid.contains("marble") or sid.contains("coal") or sid.contains("obsidian"):
 		return &"stone"
-	if sid.contains("eitr") or sid.contains("core") or sid.contains("tear") or sid.contains("heart") or sid.contains("wisp") or sid.contains("resin") or sid.contains("egg"):
+	if sid.contains("eitr") or sid.contains("core") or sid.contains("tear") or sid.contains("heart") or sid.contains("wisp") or sid.contains("resin") or sid.contains("egg") or sid.contains("coin") or sid.contains("amber") or sid.contains("ruby") or sid.contains("pearl"):
 		return &"orb"
 	match item.category:
 		ItemData.Category.FOOD:

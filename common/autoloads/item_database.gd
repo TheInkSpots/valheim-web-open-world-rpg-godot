@@ -46,6 +46,11 @@ func _assign_item_metadata() -> void:
 		&"queen_bee": "🐝", &"red_mushroom": "🍄", &"blueberry": "🫐", &"carrot": "🥕",
 		&"turnip": "🥔", &"onion": "🧅", &"neck_tail": "🦎",
 		&"butcher_knife": "🔪", &"lox_saddle": "🐴", &"dead_raiser": "💀",
+		&"coins": "🪙", &"amber": "🟠", &"amber_pearl": "🟡", &"ruby": "♦️",
+		&"feathers": "🪶", &"fine_wood": "🪵", &"chain": "⛓️", &"entrails": "🥩",
+		&"obsidian": "⬛", &"yellow_mushroom": "🍄", &"bronze_nails": "🔩",
+		&"flint_arrow": "🏹", &"frost_arrow": "🏹", &"needle": "📌",
+		&"turnip_seeds": "🌱", &"onion_seeds": "🌱",
 	}
 	for id_var: Variant in items.keys():
 		var id: StringName = id_var as StringName
@@ -54,7 +59,7 @@ func _assign_item_metadata() -> void:
 			it.emoji_icon = String(emoji_map[id])
 		elif it.category == ItemData.Category.TROPHY:
 			it.emoji_icon = "🏆"
-		if id == &"wood_arrow" or id == &"bone_bolt":
+		if id == &"wood_arrow" or id == &"bone_bolt" or id == &"flint_arrow" or id == &"frost_arrow":
 			it.is_ammo = true
 		if id == &"wishbone" or id == &"wisplight":
 			it.is_accessory = true
@@ -252,6 +257,22 @@ func _populate_items() -> void:
 	_mat(&"jotunn_heart", "Jotunn Heart", "Frozen heart used to summon The Frost Sovereign.", Color(0.45, 0.82, 1.0), 4.0, 8)
 	_mat(&"wood_arrow", "Wood Arrow", "Basic wooden arrows for bows.", Color(0.72, 0.58, 0.35), 0.1, 1)
 	_mat(&"bone_bolt", "Bone Bolt", "High-velocity crossbow bolts.", Color(0.88, 0.85, 0.75), 0.1, 4)
+	_mat(&"flint_arrow", "Flint Arrow", "Sharp flint-tipped arrows.", Color(0.78, 0.77, 0.74), 0.1, 1)
+	_mat(&"frost_arrow", "Frost Arrow", "Glacial arrows chilled with obsidian and freeze glands.", Color(0.56, 0.86, 1.0), 0.1, 4)
+	_mat(&"coins", "Gold Coins", "Stamped Norse trade coins found in ruins and chests.", Color(0.95, 0.78, 0.24), 0.05, 1)
+	_mat(&"amber", "Amber", "Fossilized golden resin prized by traders.", Color(0.90, 0.58, 0.18), 0.1, 1)
+	_mat(&"amber_pearl", "Amber Pearl", "Smooth sea-worn amber sphere.", Color(0.96, 0.72, 0.26), 0.1, 2)
+	_mat(&"ruby", "Ruby", "Cut crimson gemstone from ancient vaults.", Color(0.86, 0.16, 0.26), 0.1, 2)
+	_mat(&"feathers", "Feathers", "Light fletching feathers for arrows.", Color(0.88, 0.86, 0.82), 0.1, 1)
+	_mat(&"fine_wood", "Fine Wood", "Dense pale hardwood salvaged from wrecks and birch.", Color(0.76, 0.64, 0.44), 2.0, 2)
+	_mat(&"chain", "Chain", "Forged iron links scavenged from Sunken Crypts.", Color(0.46, 0.48, 0.52), 2.0, 3)
+	_mat(&"entrails", "Entrails", "Grisly sausage casing dropped by Draugr.", Color(0.68, 0.34, 0.32), 0.5, 3)
+	_mat(&"obsidian", "Obsidian", "Volcanic black glass quarried on high peaks.", Color(0.18, 0.18, 0.24), 2.0, 4)
+	_mat(&"bronze_nails", "Bronze Nails", "Sturdy fasteners used in ships and outpost carpentry.", Color(0.86, 0.64, 0.28), 0.5, 2)
+	_mat(&"needle", "Needle", "Razor-sharp Plains chiten needle.", Color(0.28, 0.26, 0.24), 0.2, 5)
+	_mat(&"turnip_seeds", "Turnip Seeds", "Hard swamp root seeds ready to cultivate.", Color(0.72, 0.68, 0.42), 0.1, 3)
+	_mat(&"onion_seeds", "Onion Seeds", "Crisp alpine bulb seeds found in Mountain Keeps.", Color(0.88, 0.82, 0.62), 0.1, 4)
+	_food(&"yellow_mushroom", "Yellow Mushroom", "Glowing subterranean fungus (+Stamina).", 10.0, 25.0, 0.0, 1.0, 600.0, Color(0.96, 0.86, 0.28), 2)
 	_mat(&"raw_meat", "Raw Meat", "Fresh hunted meat. Cook over a Campfire or Cauldron.", Color(0.82, 0.24, 0.22), 1.0, 1)
 	_key(&"wisplight", "Wisplight", "Dispels Mistlands fog around you.", Color(0.70, 0.92, 1.0), 5)
 	_mat(&"coal", "Coal", "Fuel for Smelters and Blast Furnaces.", Color(0.22, 0.22, 0.24), 1.0, 2)

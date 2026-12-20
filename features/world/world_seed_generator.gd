@@ -31,6 +31,7 @@ var _biome_noise: FastNoiseLite
 var _river_noise: FastNoiseLite
 var _temp_noise: FastNoiseLite
 var _altar_positions: Dictionary = {} # StringName (boss_id) -> Vector3
+static var _ruin_configs_cache: Dictionary = {} # StringName -> RuinConfig
 
 
 func _init(p_seed: int = 133742) -> void:
@@ -262,47 +263,142 @@ static func get_biome_tier(biome: Biome) -> int:
 			return 2
 
 
+static func get_all_ruin_configs() -> Dictionary:
+	if not _ruin_configs_cache.is_empty():
+		return _ruin_configs_cache
+	var dir_path: String = "res://data/ruins"
+	if DirAccess.dir_exists_absolute(dir_path):
+		for fname: String in DirAccess.get_files_at(dir_path):
+			if fname.ends_with(".tres"):
+				var full_p: String = "%s/%s" % [dir_path, fname]
+				var rc: RuinConfig = load(full_p) as RuinConfig
+				if rc != null and rc.ruin_id != &"":
+					_ruin_configs_cache[rc.ruin_id] = rc
+	return _ruin_configs_cache
+
+
+func get_biome_weights(x: float, z: float, h: float) -> Color:
+	var biome: Biome = get_biome_at_height(x, z, h)
+	var w_forest: float = 0.0
+	var w_swamp: float = 0.0
+	var w_snow: float = 0.0
+	var w_path: float = 0.0
+	var warped: Vector2 = _warp_coords(x, z)
+	var moisture: float = _biome_noise.get_noise_2d(warped.x, warped.y)
+	var dist: float = sqrt(x * x + z * z)
+
+	if h > -0.6 and h < 1.35 and biome != Biome.SWAMPS and biome != Biome.ASHLANDS:
+		w_path = clampf(1.0 - absf(h - 0.35) / 1.15, 0.0, 1.0)
+	if biome == Biome.BLACK_FOREST:
+		w_forest = 0.85
+	elif biome == Biome.MEADOWS and dist > 260.0:
+		w_forest = clampf((moisture + 0.25) * 1.4, 0.0, 0.65)
+	if biome == Biome.SWAMPS:
+		w_swamp = 0.90
+	if biome in [Biome.MOUNTAINS, Biome.DEEP_NORTH]:
+		w_snow = clampf((h - 20.0) / 10.0, 0.35, 1.0) if biome == Biome.MOUNTAINS else 1.0
+	elif h > 21.0 and dist > 320.0:
+		w_snow = clampf((h - 21.0) / 8.0, 0.0, 0.85)
+	return Color(w_forest, w_swamp, w_snow, w_path)
+
+
 func get_landmark_for_chunk(coords: Vector2i) -> Dictionary:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = (world_seed * 1103515245) ^ (coords.x * 73856093) ^ (coords.y * 19349663) ^ 0x5A17
-	if rng.randf() >= 0.28:
+	if rng.randf() >= 0.32:
 		return {}
 
 	var lx: float = rng.randf_range(16.0, CHUNK_SIZE - 16.0)
 	var lz: float = rng.randf_range(16.0, CHUNK_SIZE - 16.0)
 	var wx: float = float(coords.x) * CHUNK_SIZE + lx
 	var wz: float = float(coords.y) * CHUNK_SIZE + lz
-	if sqrt(wx * wx + wz * wz) <= 38.0:
+	if sqrt(wx * wx + wz * wz) <= 42.0:
 		return {}
 
 	var h: float = get_height(wx, wz)
-	if h < 1.5:
+	if h < 0.35:
 		return {}
-	# Require reasonably gentle ground so ruins do not float off steep cliffs
-	if absf(get_height(wx + 4.0, wz) - h) >= 3.0 or absf(get_height(wx, wz + 4.0) - h) >= 3.0:
+	var dhx: float = absf(get_height(wx + 4.0, wz) - h) / 4.0
+	var dhz: float = absf(get_height(wx, wz + 4.0) - h) / 4.0
+	var slope_deg: float = rad_to_deg(atan(Vector2(dhx, dhz).length()))
+	if slope_deg > 32.0:
 		return {}
 
 	var pos: Vector3 = Vector3(wx, h, wz)
 	for altar_var: Variant in _altar_positions.values():
 		var ap: Vector3 = altar_var as Vector3
-		if pos.distance_squared_to(ap) < 18.0 * 18.0:
+		if pos.distance_squared_to(ap) < 22.0 * 22.0:
 			return {}
 
 	var biome: Biome = get_biome_at_height(wx, wz, h)
 	if biome == Biome.OCEAN:
 		return {}
 
-	var ltype: StringName
-	if h > 9.0 and rng.randf() < 0.45:
-		ltype = &"watchtower_ruin"
-	else:
-		var pick: int = rng.randi_range(0, 2)
-		ltype = &"stone_circle" if pick == 0 else (&"viking_ruin" if pick == 1 else &"mineral_grove")
+	var is_coastal: bool = h >= 0.35 and h <= 2.6
+	var candidates: Array[RuinConfig] = []
+	var cfgs: Dictionary = get_all_ruin_configs()
+	var keys: Array = cfgs.keys()
+	keys.sort()
+	for k_var: Variant in keys:
+		var rc: RuinConfig = cfgs[k_var] as RuinConfig
+		if rc == null:
+			continue
+		if not rc.allowed_biomes.has(int(biome)):
+			continue
+		if rc.coastal_only and not is_coastal:
+			continue
+		if not rc.coastal_only and h < 1.3:
+			continue
+		if slope_deg > rc.max_slope_deg:
+			continue
+		candidates.append(rc)
 
+	if candidates.is_empty():
+		return {}
+	var chosen: RuinConfig = candidates[rng.randi_range(0, candidates.size() - 1)]
 	return {
-		"type": ltype,
+		"type": chosen.ruin_id,
 		"pos": pos,
 		"biome": biome,
+		"rot_y": rng.randf_range(0.0, TAU),
+		"flatten_radius": chosen.flatten_radius,
+		"config_path": "res://data/ruins/%s.tres" % String(chosen.ruin_id),
+	}
+
+
+func get_dungeon_entrance_for_chunk(coords: Vector2i) -> Dictionary:
+	# Sparse 3x3 chunk grid (192m minimum spacing >= 180m requirement)
+	if posmod(coords.x, 3) != 1 or posmod(coords.y, 3) != 1:
+		return {}
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = (world_seed * 2654435761) ^ (coords.x * 92837111) ^ (coords.y * 689287499) ^ 0xD106
+	if rng.randf() >= 0.65:
+		return {}
+	var wx: float = float(coords.x) * CHUNK_SIZE + rng.randf_range(18.0, CHUNK_SIZE - 18.0)
+	var wz: float = float(coords.y) * CHUNK_SIZE + rng.randf_range(18.0, CHUNK_SIZE - 18.0)
+	if sqrt(wx * wx + wz * wz) < 160.0:
+		return {}
+	var h: float = get_height(wx, wz)
+	if h < 1.2:
+		return {}
+	var biome: Biome = get_biome_at_height(wx, wz, h)
+	var dtype: StringName = &""
+	if biome == Biome.BLACK_FOREST:
+		dtype = &"burial_chamber"
+	elif biome == Biome.SWAMPS:
+		dtype = &"sunken_crypt"
+	else:
+		return {}
+	var pos: Vector3 = Vector3(wx, h, wz)
+	for altar_var: Variant in _altar_positions.values():
+		if pos.distance_squared_to(altar_var as Vector3) < 28.0 * 28.0:
+			return {}
+	return {
+		"dungeon_type": dtype,
+		"pos": pos,
+		"biome": biome,
+		"zx": coords.x,
+		"zz": coords.y,
 		"rot_y": rng.randf_range(0.0, TAU),
 	}
 

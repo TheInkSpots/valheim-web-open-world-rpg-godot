@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://common/data/loot_table.gd" id="1_lt"]
+
+[resource]
+script = ExtResource("1_lt")
+table_id = &"ruin_plains_pillar_camp"
+min_rolls = 3
+max_rolls = 6
+entries = Array[Dictionary]([{"item_id": &"black_metal_scrap", "max_qty": 8, "min_qty": 3, "weight": 3.0}, {"item_id": &"needle", "max_qty": 6, "min_qty": 2, "weight": 2.2}, {"item_id": &"coins", "max_qty": 90, "min_qty": 25, "weight": 2.8}, {"item_id": &"barley", "max_qty": 8, "min_qty": 3, "weight": 2.5}, {"item_id": &"flax", "max_qty": 8, "min_qty": 3, "weight": 2.5}])

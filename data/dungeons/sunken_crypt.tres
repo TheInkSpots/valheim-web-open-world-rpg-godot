@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="DungeonConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/dungeon_config.gd" id="1_dc"]
+
+[resource]
+script = ExtResource("1_dc")
+dungeon_type = &"sunken_crypt"
+display_name = "Sunken Crypts"
+cell_size = 6.0
+room_height = 4.2
+min_rooms = 12
+max_rooms = 22
+required_key_item = &"swamp_key"
+vegvisir_boss_id = &"bonemass"
+vegvisir_chance = 0.40
+flooded_floor_offset = 0.55
+uses_muddy_blockers = true
+enemy_ids = Array[StringName]([&"draugr", &"blob"])
+spawner_name = "Body Pile"
+loot_table_path = "res://data/loot_tables/sunken_crypt.tres"
+ambient_color = Color(0.08, 0.14, 0.12, 1)
+torch_color = Color(0.34, 0.92, 0.72, 1)
+fog_density = 0.052
+floor_color = Color(0.20, 0.24, 0.22, 1)
+wall_color = Color(0.26, 0.30, 0.27, 1)

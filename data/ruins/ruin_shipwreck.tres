@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="RuinConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/ruin_config.gd" id="1_rc"]
+
+[resource]
+script = ExtResource("1_rc")
+ruin_id = &"ruin_shipwreck"
+display_name = "Coastal Shipwreck"
+allowed_biomes = Array[int]([0, 1, 2])
+flatten_radius = 7.0
+max_slope_deg = 24.0
+skirt_depth = 2.0
+coastal_only = true
+loot_table_path = "res://data/loot_tables/ruin_shipwreck.tres"
+crate_drops = Array[StringName]([&"fine_wood", &"coins", &"iron_scrap"])
+enemy_id = &"neck"
+enemy_count = 1

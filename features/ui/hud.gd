@@ -65,6 +65,8 @@ var _mount_bar: ProgressBar
 var _bow_bar: ProgressBar
 var _reticle_ticks: Array[ColorRect] = []
 var _notif_box: VBoxContainer
+var _frost_overlay: ColorRect
+var _target_frost_alpha: float = 0.0
 
 var _slot_inactive_style: StyleBoxFlat
 var _slot_active_style: StyleBoxFlat
@@ -131,6 +133,8 @@ func _process(delta: float) -> void:
 	for i: int in range(3):
 		if i < _food_containers.size() and _food_blink_flags[i]:
 			_food_containers[i].modulate = Color(1.0, 0.80, 0.50, pulse)
+	if _frost_overlay != null:
+		_frost_overlay.color.a = lerpf(_frost_overlay.color.a, _target_frost_alpha, clampf(delta * 3.0, 0.0, 1.0))
 
 
 func _connect_signals() -> void:
@@ -145,6 +149,7 @@ func _connect_signals() -> void:
 	EventBus.sailing_state_changed.connect(_on_sailing_changed)
 	EventBus.mount_state_changed.connect(_on_mount_state_changed)
 	EventBus.forsaken_power_updated.connect(_on_forsaken_updated)
+	EventBus.player_chill_changed.connect(_on_chill_changed)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
@@ -157,6 +162,12 @@ func _build_hud_tree() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	_frost_overlay = ColorRect.new()
+	_frost_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frost_overlay.color = Color(0.55, 0.84, 1.0, 0.0)
+	_frost_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_frost_overlay)
 
 	# --- TOP-CENTER: Nordic Compass Strip ---
 	_compass_bar = HudCompassBar.new()
@@ -791,6 +802,12 @@ func _on_forsaken_updated(power_id: StringName, active_rem: float, cd_rem: float
 	else:
 		_dock_right_lbl.text = "[F]\nRDY"
 		_dock_right_bar.value = 1.0
+
+
+func _on_chill_changed(chill_value: float, stage: int) -> void:
+	if _vitals_orb != null:
+		_vitals_orb.set_chill(chill_value, stage)
+	_target_frost_alpha = 0.0 if stage == 0 else (0.10 if stage == 1 else 0.22)
 
 
 func _on_bow_charge_changed(charge_ratio: float, active: bool) -> void:

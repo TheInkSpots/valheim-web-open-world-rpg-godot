@@ -39,6 +39,11 @@ var _eitr_pause_timer: float = 0.0
 var _rested_charge_timer: float = 0.0
 var _dot_accumulator: float = 0.0
 var _emit_accumulator: float = 0.0
+var temperature_system: TemperatureSystem = null
+var _env_ctx: Dictionary = {}
+var _chill_managed_stage: int = 0
+var _last_emitted_chill: float = -1.0
+var _last_emitted_stage: int = -1
 
 
 func _get_base_health() -> float:
@@ -51,6 +56,10 @@ func _get_base_stamina() -> float:
 
 func initialize(p_health: HealthComponent) -> void:
 	health_component = p_health
+	if temperature_system == null:
+		temperature_system = TemperatureSystem.new()
+		temperature_system.name = "TemperatureSystem"
+		add_child(temperature_system)
 	var bh: float = _get_base_health()
 	var bs: float = _get_base_stamina()
 	health_component.max_hp = bh
@@ -67,6 +76,7 @@ func _physics_process(delta: float) -> void:
 
 	_tick_foods(delta)
 	_tick_status_effects(delta)
+	_tick_temperature(delta)
 	_tick_forsaken_power(delta)
 	_tick_regeneration(delta)
 
@@ -261,7 +271,7 @@ func toggle_pvp() -> bool:
 	return pvp_enabled
 
 
-func update_environment(biome: WorldSeedGenerator.Biome, is_in_water: bool, has_frost_resist_gear: bool, near_fire: bool, sheltered: bool, in_smoke: bool, shelter_comfort: int) -> void:
+func update_environment(biome: WorldSeedGenerator.Biome, is_in_water: bool, has_frost_resist_gear: bool, near_fire: bool, sheltered: bool, in_smoke: bool, shelter_comfort: int, altitude: float = 0.0) -> void:
 	is_near_fire = near_fire
 	is_sheltered = sheltered
 	is_in_smoke = in_smoke
@@ -271,23 +281,66 @@ func update_environment(biome: WorldSeedGenerator.Biome, is_in_water: bool, has_
 		add_status_effect(&"wet", 15.0)
 
 	var immune_freeze: bool = has_frost_resist_gear or near_fire or is_forsaken_active(&"frost_sovereign")
-	if biome in [WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH] and not immune_freeze:
-		add_status_effect(&"freezing", 5.0)
-		remove_status_effect(&"cold")
-	elif WorldClock.is_night() and not immune_freeze and not sheltered:
-		add_status_effect(&"cold", 5.0)
+	var in_snow: bool = biome in [WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH]
+	_env_ctx = {
+		"altitude": altitude,
+		"in_snow_biome": in_snow,
+		"is_night": WorldClock.is_night(),
+		"is_blizzard": WorldClock.current_weather == WorldClock.WeatherState.SNOWSTORM,
+		"is_wet": has_effect(&"wet"),
+		"is_sheltered": sheltered,
+		"near_fire": near_fire,
+		"has_frost_resist": has_frost_resist_gear or is_forsaken_active(&"frost_sovereign"),
+	}
+	if immune_freeze and _chill_managed_stage > 0:
 		remove_status_effect(&"freezing")
-	else:
-		remove_status_effect(&"freezing")
 		remove_status_effect(&"cold")
+		_chill_managed_stage = 0
 
 	if in_smoke:
 		add_status_effect(&"smoked", 3.0)
 
 
+func _tick_temperature(delta: float) -> void:
+	if temperature_system == null or _env_ctx.is_empty():
+		return
+	var res: Dictionary = temperature_system.tick(delta, _env_ctx)
+	var stage: int = int(res["stage"])
+	var dps: float = float(res["dps"])
+	var chill_val: float = float(res["chill"])
+
+	if stage == 2:
+		active_effects[&"freezing"] = maxf(float(active_effects.get(&"freezing", 0.0)), 1.5)
+		if _chill_managed_stage == 1:
+			active_effects.erase(&"cold")
+		_chill_managed_stage = 2
+	elif stage == 1:
+		active_effects[&"cold"] = maxf(float(active_effects.get(&"cold", 0.0)), 1.5)
+		if _chill_managed_stage == 2:
+			active_effects.erase(&"freezing")
+		_chill_managed_stage = 1
+	elif _chill_managed_stage > 0:
+		# Clear only chill-managed effects so manual GM climate pad timers remain intact
+		active_effects.erase(&"cold")
+		active_effects.erase(&"freezing")
+		_chill_managed_stage = 0
+
+	if dps > 0.0 and health_component != null and not GameConfig.godmode:
+		var f_dmg: DamageData = DamageData.create(dps * delta, DamageData.DamageType.FROST, 0.0, 0.0)
+		health_component.take_damage(f_dmg, get_forsaken_resist_flags())
+
+	if absf(chill_val - _last_emitted_chill) >= 0.5 or stage != _last_emitted_stage:
+		_last_emitted_chill = chill_val
+		_last_emitted_stage = stage
+		EventBus.player_chill_changed.emit(chill_val, stage)
+
+
 func on_player_respawned() -> void:
 	food_slots.clear()
 	active_effects.clear()
+	_chill_managed_stage = 0
+	if temperature_system != null:
+		temperature_system.reset()
 	add_status_effect(&"no_skill_drain", NO_SKILL_DRAIN_DURATION)
 	_recompute_max_pools()
 	health_component.revive(_get_base_health())
@@ -330,7 +383,8 @@ func _tick_status_effects(delta: float) -> void:
 	_dot_accumulator += delta
 	if _dot_accumulator >= 1.0:
 		_dot_accumulator = 0.0
-		if has_effect(&"freezing"):
+		# Chill-driven freezing applies smooth per-frame ramp DPS in _tick_temperature().
+		if has_effect(&"freezing") and _chill_managed_stage != 2:
 			var f_dmg: DamageData = DamageData.create(3.0, DamageData.DamageType.FROST, 0.0, 0.0)
 			health_component.take_damage(f_dmg, get_forsaken_resist_flags())
 		if has_effect(&"poison") and not has_effect(&"poison_resist"):
@@ -365,8 +419,11 @@ func _tick_regeneration(delta: float) -> void:
 	if has_effect(&"wet"):
 		hp_regen_mult -= 0.25
 		stam_regen_mult -= 0.15
-	if has_effect(&"cold") or has_effect(&"freezing"):
+	if has_effect(&"freezing") or _chill_managed_stage == 2:
 		hp_regen_mult -= 0.50
+		stam_regen_mult -= 0.50
+	elif has_effect(&"cold") or _chill_managed_stage == 1:
+		hp_regen_mult -= 0.25
 		stam_regen_mult -= 0.25
 
 	hp_regen_mult = maxf(0.1, hp_regen_mult)
@@ -430,6 +487,8 @@ func _emit_hud_update() -> void:
 	EventBus.player_foods_changed.emit(food_payload)
 	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
 	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+	if temperature_system != null:
+		EventBus.player_chill_changed.emit(temperature_system.chill_meter, temperature_system.current_stage)
 
 
 func serialize() -> Dictionary:

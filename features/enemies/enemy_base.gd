@@ -292,7 +292,9 @@ func _physics_process(delta: float) -> void:
 	_tick_ai(delta)
 	_apply_vertical_and_slide(delta)
 	if _visual_adapter != null:
-		_visual_adapter.set_move_blend(clampf(Vector2(velocity.x, velocity.z).length() / maxf(0.1, move_speed), 0.0, 1.0))
+		_visual_adapter.update_locomotion(delta, velocity, global_transform.basis, is_on_floor(), false, false)
+		if target_player != null and is_instance_valid(target_player):
+			_visual_adapter.set_look_target(target_player.global_position, true)
 
 
 func _tick_tamed_ai(delta: float) -> void:
@@ -387,6 +389,9 @@ func receive_damage(data: DamageData, attacker: Node = null) -> float:
 		tag = &"weak"
 	elif (data.damage_type & health.resist_types) != 0:
 		tag = &"resist"
+	if _visual_adapter != null:
+		var local_hit: Vector3 = global_transform.basis.inverse() * data.knockback_direction
+		_visual_adapter.play_directional_hit(local_hit)
 	if dealt > 0.0:
 		DamagePopup3D.spawn(get_tree().current_scene, global_position, "%d" % int(round(dealt)), tag)
 		velocity += data.knockback_direction * data.knockback_force
@@ -435,11 +440,11 @@ func _update_target() -> void:
 			if not (p is Node3D) or not is_instance_valid(p):
 				continue
 			var ph: Node = p.get_node_or_null("HealthComponent")
-			if ph != null and bool(ph.get(&"is_dead")):
+			if ph != null and ph.get(&"is_dead") == true:
 				continue
 			var d: float = (p as Node3D).global_position.distance_to(global_position)
 			var eff_range: float = detect_range
-			if bool(p.get(&"is_sneaking")):
+			if p.get(&"is_sneaking") == true:
 				var sneak_mult: float = 0.45
 				var sk: Node = p.get_node_or_null("SkillComponent")
 				if sk != null and sk.has_method(&"get_level"):

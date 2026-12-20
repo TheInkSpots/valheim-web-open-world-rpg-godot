@@ -18,6 +18,7 @@ if SCRIPT_DIR not in sys.path:
 from common_rig_utils import (
     reset_scene,
     make_material,
+    make_pbr_material,
     new_mesh_obj,
     add_bm_box,
     add_bm_cyl,
@@ -120,9 +121,9 @@ def build_skeleton_minion(do_reset=True):
     bones = humanoid_bones_def()
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
-    m_bone = make_material("sk_bone", (218, 212, 194), roughness=0.72, pattern="bone", seed=31)
-    m_eye = make_material("sk_eye", (82, 232, 255), roughness=0.2, emission_rgb=(82, 232, 255), emission_strength=2.2, seed=32)
-    m_dark = make_material("sk_dark", (56, 52, 48), roughness=0.9, seed=33)
+    m_bone = make_pbr_material("sk_bone", (214, 206, 186), roughness=0.72, pattern="bone", size=128, seed=31)
+    m_eye = make_pbr_material("sk_eye", (82, 232, 255), roughness=0.2, emission_rgb=(82, 232, 255), emission_strength=2.2, size=64, seed=32)
+    m_dark = make_pbr_material("sk_dark", (56, 52, 48), roughness=0.9, size=64, seed=33)
 
     arm = create_armature("Skeleton_Rig", bones)
     obj = new_mesh_obj("Skeleton_Body")
@@ -162,9 +163,9 @@ def build_boar(do_reset=True):
     bones = quadruped_bones_def(1.0, 0.56, 1.05)
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
-    m_coat = make_material("boar_coat", (124, 78, 50), roughness=0.92, pattern="fur", seed=41)
-    m_mane = make_material("boar_mane", (68, 44, 30), roughness=0.95, pattern="fur", seed=42)
-    m_tusk = make_material("boar_tusk", (232, 222, 196), roughness=0.62, pattern="bone", seed=43)
+    m_coat = make_pbr_material("boar_coat", (118, 74, 48), roughness=0.92, pattern="fur", size=128, seed=41)
+    m_mane = make_pbr_material("boar_mane", (64, 42, 28), roughness=0.95, pattern="fur", size=128, seed=42)
+    m_tusk = make_pbr_material("boar_tusk", (232, 222, 196), roughness=0.60, pattern="bone", size=64, seed=43)
 
     arm = create_armature("Boar_Rig", bones)
     obj = new_mesh_obj("Boar_Body")
@@ -198,9 +199,9 @@ def build_wolf(do_reset=True):
     bones = quadruped_bones_def(1.05, 0.70, 1.18)
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
-    m_fur = make_material("wolf_fur", (174, 180, 192), roughness=0.90, pattern="fur", seed=51)
-    m_dark = make_material("wolf_dark", (94, 100, 112), roughness=0.92, pattern="fur", seed=52)
-    m_eye = make_material("wolf_eye", (255, 210, 82), roughness=0.2, emission_rgb=(255, 210, 82), emission_strength=1.4, seed=53)
+    m_fur = make_pbr_material("wolf_fur", (166, 174, 188), roughness=0.90, pattern="fur", size=128, seed=51)
+    m_dark = make_pbr_material("wolf_dark", (88, 94, 108), roughness=0.92, pattern="fur", size=128, seed=52)
+    m_eye = make_pbr_material("wolf_eye", (255, 210, 82), roughness=0.2, emission_rgb=(255, 210, 82), emission_strength=1.4, size=64, seed=53)
 
     arm = create_armature("Wolf_Rig", bones)
     obj = new_mesh_obj("Wolf_Body")
@@ -232,9 +233,9 @@ def build_lox(do_reset=True):
     bones = quadruped_bones_def(2.0, 0.85, 1.45)
     bnames = [b[0] for b in bones]
     bi = {n: i for i, n in enumerate(bnames)}
-    m_shag = make_material("lox_shag", (138, 96, 56), roughness=0.96, pattern="fur", size=256, seed=61)
-    m_belly = make_material("lox_belly", (98, 72, 48), roughness=0.94, pattern="fur", size=128, seed=62)
-    m_horn = make_material("lox_horn", (214, 188, 134), roughness=0.62, pattern="bone", seed=63)
+    m_shag = make_pbr_material("lox_shag", (134, 92, 52), roughness=0.95, pattern="fur", size=128, seed=61)
+    m_belly = make_pbr_material("lox_belly", (94, 68, 44), roughness=0.94, pattern="fur", size=128, seed=62)
+    m_horn = make_pbr_material("lox_horn", (214, 188, 134), roughness=0.60, pattern="bone", size=64, seed=63)
 
     arm = create_armature("Lox_Rig", bones)
     obj = new_mesh_obj("Lox_Body")

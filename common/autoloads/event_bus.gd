@@ -22,3 +22,4 @@ signal task_event_triggered(event_kind: StringName, target_id: StringName, amoun
 signal gm_teleport_requested(target_pos: Vector3)
 signal mount_state_changed(active: bool, mount_name: String, stamina: float, max_stamina: float)
 signal blood_magic_xp_earned(owner_peer_id: int, xp_amount: float)
+signal player_chill_changed(chill_value: float, stage: int)

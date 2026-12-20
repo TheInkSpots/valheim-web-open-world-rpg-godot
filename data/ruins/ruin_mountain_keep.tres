@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RuinConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/ruin_config.gd" id="1_rc"]
+
+[resource]
+script = ExtResource("1_rc")
+ruin_id = &"ruin_mountain_keep"
+display_name = "Mountain Keep"
+allowed_biomes = Array[int]([3, 8])
+flatten_radius = 8.0
+max_slope_deg = 32.0
+skirt_depth = 2.0
+loot_table_path = "res://data/loot_tables/ruin_mountain_keep.tres"
+crate_drops = Array[StringName]([&"stone", &"obsidian", &"onion_seeds"])
+enemy_id = &"skeleton"
+enemy_count = 2

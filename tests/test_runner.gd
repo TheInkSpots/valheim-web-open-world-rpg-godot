@@ -36,6 +36,7 @@ func _run_all_tests() -> void:
 	await _test_v4_fixes()
 	await _test_v5_features()
 	await _test_v6_flora_shaders_and_tasks()
+	await _test_v7_features()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -1255,4 +1256,250 @@ func _test_v6_flora_shaders_and_tasks() -> void:
 	tracker.close_journal()
 	_assert(not tracker.is_journal_open(), "Full Saga Quest Journal closes cleanly")
 	tracker.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v7_features() -> void:
+	# 1. 200-seed Dungeon Generator sweep (100 Burial Chambers + 100 Sunken Crypts)
+	var burial_cfg: DungeonConfig = load("res://data/dungeons/burial_chamber.tres") as DungeonConfig
+	var crypt_cfg: DungeonConfig = load("res://data/dungeons/sunken_crypt.tres") as DungeonConfig
+	_assert(burial_cfg != null and crypt_cfg != null, "V7 DungeonConfig .tres files load")
+	var sweep_bad: int = 0
+	var distinct_hashes: Dictionary = {}
+	for cfg_pair: Array in [[burial_cfg, &"burial_chamber"], [crypt_cfg, &"sunken_crypt"]]:
+		var cfg: DungeonConfig = cfg_pair[0] as DungeonConfig
+		var dt: StringName = cfg_pair[1] as StringName
+		for s: int in range(100):
+			var dseed: int = DungeonGenerator.compute_seed(1000 + s * 37, dt, s % 7, s / 7)
+			var lay: Dictionary = DungeonGenerator.generate_layout(dseed, cfg)
+			if not bool(lay.get("ok", false)) or not DungeonGenerator.verify_connectivity(lay):
+				sweep_bad += 1
+				continue
+			var cells: Dictionary = lay.get("cells", {})
+			var has_treasure: bool = false
+			var sig_parts: PackedStringArray = PackedStringArray()
+			for k_var: Variant in cells.keys():
+				var cell: Dictionary = cells[k_var]
+				if cell.get("type", &"") == &"ROOM_TREASURE":
+					has_treasure = true
+				sig_parts.append("%d,%d:%s" % [(k_var as Vector2i).x, (k_var as Vector2i).y, String(cell.get("type", &""))])
+			if not has_treasure or cells.size() < 8:
+				sweep_bad += 1
+			distinct_hashes[hash(",".join(sig_parts))] = true
+	_assert(sweep_bad == 0 and distinct_hashes.size() >= 100, "200-seed DungeonGenerator sweep valid, connected & diverse (bad=%d, unique=%d)" % [sweep_bad, distinct_hashes.size()])
+
+	# 2. DungeonDeltaStore & Swamp Key gate check
+	SaveManager.start_new_world("V7DungeonTest", "CRYPT-7")
+	DungeonDeltaStore.set_door_opened("test_d", 1, true)
+	DungeonDeltaStore.mark_blocker_cleared("test_d", 2)
+	DungeonDeltaStore.mark_core_taken("test_d", 3)
+	DungeonDeltaStore.set_chest_items("test_d", 0, [{"id": "coins", "amount": 12}])
+	_assert(
+		DungeonDeltaStore.is_door_opened("test_d", 1)
+		and DungeonDeltaStore.is_blocker_cleared("test_d", 2)
+		and DungeonDeltaStore.is_core_taken("test_d", 3)
+		and (DungeonDeltaStore.get_chest_items("test_d", 0) as Array).size() == 1,
+		"DungeonDeltaStore tracks doors, blockers, cores, and chests sparsely"
+	)
+
+	var p_ps: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var d_player: PlayerController = p_ps.instantiate() as PlayerController
+	add_child(d_player)
+	await get_tree().process_frame
+	var crypt_portal: DungeonPortal = DungeonPortal.new()
+	crypt_portal.setup(&"sunken_crypt", 31, 31, 4242)
+	add_child(crypt_portal)
+	await get_tree().process_frame
+	d_player.global_position = Vector3(1.0, 2.0, 1.0)
+	var enter_blocked: bool = not crypt_portal.enter_dungeon(d_player, true)
+	d_player.give_item(&"swamp_key", 1)
+	var enter_ok: bool = crypt_portal.enter_dungeon(d_player, true)
+	var in_pocket: bool = d_player.global_position.y >= 795.0
+	crypt_portal.exit_dungeon(d_player)
+	var exited_ok: bool = d_player.global_position.distance_to(Vector3(1.0, 2.0, 1.0)) < 1.0
+	_assert(enter_blocked and enter_ok and in_pocket and exited_ok, "Sunken Crypt DungeonPortal enforces Swamp Key gate, sky-pocket teleport & exit return")
+	if crypt_portal._interior_root != null and is_instance_valid(crypt_portal._interior_root):
+		crypt_portal._interior_root.queue_free()
+	DungeonPortal._active_dungeon_interiors.erase(crypt_portal.dungeon_id)
+	crypt_portal.queue_free()
+	d_player.queue_free()
+	await get_tree().process_frame
+
+	# 3. TemperatureSystem continuous chill meter ramp, Cold (0 DPS), Freezing ramp, grace, fire warm-up, frost resist
+	var ts: TemperatureSystem = TemperatureSystem.new()
+	add_child(ts)
+	var base_ctx: Dictionary = {"altitude": 28.0, "in_snow_biome": true, "is_night": false, "is_blizzard": false, "is_wet": false, "is_sheltered": false, "near_fire": false, "has_frost_resist": false}
+	var res_16: Dictionary = ts.tick(16.0, base_ctx)
+	_assert(int(res_16["stage"]) == 1 and is_zero_approx(float(res_16["dps"])), "TemperatureSystem reaches COLD at ~16s with 0 HP DPS (chill=%.1f)" % float(res_16["chill"]))
+	var res_32: Dictionary = ts.tick(16.0, base_ctx)
+	_assert(int(res_32["stage"]) == 2 and float(res_32["dps"]) >= 1.5 and float(res_32["dps"]) <= 3.5, "TemperatureSystem reaches FREEZING at ~32s with gentle DPS (%.2f)" % float(res_32["dps"]))
+	var exit_ctx: Dictionary = {"altitude": 2.0, "in_snow_biome": false, "near_fire": false, "has_frost_resist": false}
+	var c_before_grace: float = ts.chill_meter
+	ts.tick(1.0, exit_ctx)
+	_assert(is_equal_approx(ts.chill_meter, c_before_grace), "TemperatureSystem holds chill during 1.8s exit grace")
+	ts.tick(2.0, exit_ctx)
+	_assert(ts.chill_meter < c_before_grace, "TemperatureSystem cools down after exit grace expires")
+	var res_fire: Dictionary = ts.tick(5.0, {"altitude": 28.0, "in_snow_biome": true, "near_fire": true})
+	_assert(float(res_fire["chill"]) < 1.0, "TemperatureSystem warms rapidly near lit fire")
+	ts.chill_meter = 50.0
+	var res_fr: Dictionary = ts.tick(4.0, {"altitude": 60.0, "in_snow_biome": true, "has_frost_resist": true})
+	_assert(float(res_fr["chill"]) == 0.0 and int(res_fr["stage"]) == 0, "Frost resist clears and blocks chill buildup")
+	ts.queue_free()
+
+	# 4. Fall damage exact table (flat, sloped, crouch)
+	_assert(PlayerController.compute_fall_damage(4.0, 1.0, false) == 0, "Fall 4m flat = 0 HP")
+	_assert(PlayerController.compute_fall_damage(6.0, 1.0, false) == 0, "Fall 6m flat = 0 HP")
+	_assert(PlayerController.compute_fall_damage(8.0, 1.0, false) == 10, "Fall 8m flat = 10 HP")
+	_assert(PlayerController.compute_fall_damage(10.0, 1.0, false) == 22, "Fall 10m flat = 22 HP")
+	_assert(PlayerController.compute_fall_damage(14.0, 1.0, false) == 52, "Fall 14m flat = 52 HP")
+	_assert(PlayerController.compute_fall_damage(22.0, 1.0, false) == 65, "Fall 22m flat capped at 65 HP")
+	_assert(PlayerController.compute_fall_damage(8.0, 0.70, false) == 0, "Fall 8m sloped = 0 HP")
+	_assert(PlayerController.compute_fall_damage(14.0, 0.70, false) == 16, "Fall 14m sloped = 16 HP")
+	_assert(PlayerController.compute_fall_damage(10.0, 1.0, true) == 17, "Fall 10m crouched = 17 HP")
+
+	# 5. All 9 Ruin configs & 11 LootTables valid + single-roll chest persistence off build_pieces
+	var ruin_files: PackedStringArray = GMConsole._list_tres_files("res://data/ruins/")
+	var lt_files: PackedStringArray = GMConsole._list_tres_files("res://data/loot_tables/")
+	_assert(ruin_files.size() == 9 and lt_files.size() == 11, "V7 ships 9 RuinConfigs & 11 LootTables (ruins=%d, lt=%d)" % [ruin_files.size(), lt_files.size()])
+	var smoke_errs: Array[String] = GMConsole.run_smoke_tests()
+	_assert(smoke_errs.is_empty(), "GMConsole.run_smoke_tests passes with V7 dungeons/ruins/loot (errs=%s)" % ", ".join(smoke_errs))
+
+	var rc_test: RuinLootChest = RuinLootChest.new()
+	rc_test.setup_ruin_chest("v7_test_chest", "Test Chest", "res://data/loot_tables/ruin_meadows_shack.tres", 4242)
+	add_child(rc_test)
+	var first_roll: Array[Dictionary] = rc_test.chest_items.duplicate(true)
+	var rc_dup: RuinLootChest = RuinLootChest.new()
+	rc_dup.setup_ruin_chest("v7_test_chest", "Test Chest", "res://data/loot_tables/ruin_meadows_shack.tres", 9999)
+	_assert(not rc_test.is_in_group(&"build_pieces") and rc_dup.chest_items.size() == first_roll.size(), "RuinLootChest persists single roll & stays off build_pieces")
+	rc_test.queue_free()
+	rc_dup.free()
+
+	# 6. All 5 .gdshader files compile + 10 terrain PNGs + OceanPlane wave sampling
+	var shader_paths: Array[String] = [
+		"res://assets/shaders/foliage_wind.gdshader",
+		"res://assets/shaders/terrain_stylized.gdshader",
+		"res://assets/shaders/ocean_water.gdshader",
+		"res://assets/shaders/snow_prop_overlay.gdshader",
+		"res://assets/shaders/character_pbr_rim.gdshader",
+	]
+	var bad_shaders: Array[String] = []
+	for sp: String in shader_paths:
+		var sh: Shader = load(sp) as Shader
+		if sh == null or sh.get_shader_uniform_list().is_empty():
+			bad_shaders.append(sp.get_file())
+	_assert(bad_shaders.is_empty(), "All 5 V7 shaders compile with uniforms (bad=%s)" % ", ".join(bad_shaders))
+	var tex_names: Array[String] = [
+		"grass_albedo.png", "grass_normal.png", "forest_albedo.png", "path_albedo.png",
+		"snow_albedo.png", "snow_normal.png", "rock_albedo.png", "rock_normal.png",
+		"ripple_normal_a.png", "ripple_normal_b.png",
+	]
+	var bad_tex: Array[String] = []
+	for tn: String in tex_names:
+		if PixelMaterialLibrary.load_terrain_tex(tn) == null:
+			bad_tex.append(tn)
+	_assert(bad_tex.is_empty(), "All 10 terrain/ripple PNG textures load (bad=%s)" % ", ".join(bad_tex))
+	var wave_a: float = OceanPlane.sample_wave_height(12.0, 24.0, 1.0)
+	var wave_b: float = OceanPlane.sample_wave_height(12.0, 24.0, 3.2)
+	_assert(is_finite(wave_a) and not is_equal_approx(wave_a, wave_b), "OceanPlane.sample_wave_height animates over time")
+
+	# 7. Canonical bones/sockets & AnimationDriver / ProceduralMotion smoke
+	var rig_checks: Array[String] = [
+		"res://assets/models/characters/viking.glb",
+		"res://assets/models/creatures/skeleton_minion.glb",
+		"res://assets/models/creatures/draugr.glb",
+		"res://assets/models/creatures/troll.glb",
+		"res://assets/models/creatures/boar.glb",
+		"res://assets/models/creatures/wolf.glb",
+		"res://assets/models/creatures/lox.glb",
+	]
+	var bad_rigs: Array[String] = []
+	for rp: String in rig_checks:
+		var ps: PackedScene = load(rp) as PackedScene
+		var inst: Node3D = ps.instantiate() as Node3D if ps != null else null
+		if inst == null:
+			bad_rigs.append(rp.get_file() + ":null")
+			continue
+		var skels: Array[Node] = inst.find_children("*", "Skeleton3D", true, false)
+		if skels.is_empty():
+			bad_rigs.append(rp.get_file() + ":no_skel")
+		inst.free()
+	_assert(bad_rigs.is_empty(), "All 7 hero/creature GLBs instantiate with Skeleton3D (bad=%s)" % ", ".join(bad_rigs))
+
+	var v_rig: VisualRigAdapter = VisualRigAdapter.new()
+	v_rig.configure("res://assets/models/characters/viking.glb", null, false, Color.WHITE, true)
+	add_child(v_rig)
+	await get_tree().process_frame
+	v_rig.update_locomotion(0.016, Vector3(0.0, 0.0, -4.5), Basis.IDENTITY, true, false, false)
+	v_rig.trigger_hitstop(0.05)
+	v_rig.set_weapon_stance(AnimationDriver.WeaponStance.ONE_HAND_SHIELD)
+	_assert(v_rig.has_gltf_skeleton() and v_rig.get_socket(&"Socket_Hand_R") != null, "Viking rig binds Skeleton3D, sockets & V7 AnimationDriver")
+	v_rig.queue_free()
+
+	# 8. ProfileStore round-trip + build_pieces stays 35
+	var cdata: Dictionary = ProfileStore.make_default_character("TestV7")
+	var cid: String = ProfileStore.save_character(cdata)
+	var loaded_c: Dictionary = ProfileStore.load_character(cid)
+	var ok_char: bool = not cid.is_empty() and String(loaded_c.get("name", "")) == "TestV7"
+	ProfileStore.delete_character(cid)
+	var cfg: Dictionary = ProfileStore.default_settings()
+	cfg["audio"]["master"] = 0.55
+	var prev_cfg: Dictionary = ProfileStore.load_settings()
+	ProfileStore.save_settings(cfg)
+	var loaded_cfg: Dictionary = ProfileStore.load_settings()
+	var ok_cfg: bool = is_equal_approx(float(loaded_cfg["audio"]["master"]), 0.55)
+	ProfileStore.save_settings(prev_cfg)
+	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 35, "ProfileStore round-trips character/settings & build_pieces stays 35")
+
+	# 9. Shared animation libraries: directional clips, zero :Root drift, Attack_1 method events
+	var loco_lib: AnimationLibrary = load("res://assets/animations/humanoid_locomotion.res") as AnimationLibrary
+	var combat_lib: AnimationLibrary = load("res://assets/animations/humanoid_combat.res") as AnimationLibrary
+	var anim_ok: bool = loco_lib != null and combat_lib != null
+	if anim_ok:
+		for dclip: String in ["Walk_B", "Walk_L", "Walk_R"]:
+			if not loco_lib.has_animation(dclip):
+				anim_ok = false
+				break
+			var a: Animation = loco_lib.get_animation(dclip)
+			for ti: int in range(a.get_track_count()):
+				if a.track_get_type(ti) == Animation.TYPE_POSITION_3D and String(a.track_get_path(ti)).ends_with(":Root"):
+					for ki: int in range(a.track_get_key_count(ti)):
+						if (a.track_get_key_value(ti, ki) as Vector3).length() > 0.001:
+							anim_ok = false
+		var has_start: bool = false
+		var has_end: bool = false
+		if combat_lib.has_animation("Attack_1"):
+			var atk: Animation = combat_lib.get_animation("Attack_1")
+			for ti: int in range(atk.get_track_count()):
+				if atk.track_get_type(ti) == Animation.TYPE_METHOD:
+					for ki: int in range(atk.track_get_key_count(ti)):
+						var args: Array = atk.method_track_get_params(ti, ki)
+						if args.has(&"anim_hit_start"):
+							has_start = true
+						if args.has(&"anim_hit_end"):
+							has_end = true
+		anim_ok = anim_ok and has_start and has_end
+	_assert(anim_ok, "Shared AnimationLibraries have Walk_B/L/R (zero :Root drift) & Attack_1 hit events")
+
+	# 10. V7 Main Menu backdrop, drawers, and 1280x720 bounds
+	var mm_ps: PackedScene = load("res://features/ui/main_menu.tscn") as PackedScene
+	var mm: Node = mm_ps.instantiate()
+	add_child(mm)
+	await get_tree().process_frame
+	var mm_ok: bool = (
+		mm._backdrop is MainMenuBackdrop
+		and mm._char_panel is CharacterSelectPanel
+		and mm._world_panel is WorldSelectPanel
+		and mm._settings_panel is SettingsPanel
+		and mm._loading_screen is LoadingScreen
+	)
+	var bounds_ok: bool = true
+	for drawer: Control in [mm._char_panel, mm._world_panel, mm._settings_panel]:
+		drawer.visible = true
+		await get_tree().process_frame
+		if drawer.position.x + drawer.size.x > 1280.0 or drawer.position.y + drawer.size.y > 720.0:
+			bounds_ok = false
+		drawer.visible = false
+	var quit_ok: bool = (not mm._quit_btn.visible) if OS.has_feature("web") else true
+	_assert(mm_ok and bounds_ok and quit_ok, "V7 MainMenu builds backdrop/drawers inside 1280x720 bounds")
+	mm.queue_free()
 	await get_tree().process_frame

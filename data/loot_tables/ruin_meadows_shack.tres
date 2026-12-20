@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://common/data/loot_table.gd" id="1_lt"]
+
+[resource]
+script = ExtResource("1_lt")
+table_id = &"ruin_meadows_shack"
+min_rolls = 3
+max_rolls = 5
+entries = Array[Dictionary]([{"item_id": &"feathers", "max_qty": 6, "min_qty": 2, "weight": 3.0}, {"item_id": &"flint_arrow", "max_qty": 12, "min_qty": 4, "weight": 2.5}, {"item_id": &"coins", "max_qty": 20, "min_qty": 5, "weight": 3.0}, {"item_id": &"amber", "max_qty": 2, "min_qty": 1, "weight": 1.5}, {"item_id": &"honey", "max_qty": 3, "min_qty": 1, "weight": 2.0}])

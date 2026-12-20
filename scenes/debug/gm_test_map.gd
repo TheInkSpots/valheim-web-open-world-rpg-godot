@@ -62,14 +62,15 @@ func _ready() -> void:
 	_build_zone_e_combat_arena()
 	_build_zone_f_water_and_biomes()
 	_build_zone_g_ranch_blood_and_rigs()
+	_build_zone_h_v7_wing()
 
 	EventBus.crafting_station_interacted.connect(func(sid: StringName, sname: String, snode: Node, slv: int) -> void:
 		inventory_screen.open_for_station(sid, sname, snode as BuildPiece, slv)
 		_set_ui_mode(true)
 	)
 	EventBus.chest_interacted.connect(func(chest: Node) -> void:
-		if chest is BuildPiece:
-			inventory_screen.open_chest(chest as BuildPiece)
+		if chest != null and chest.has_method(&"withdraw_from_chest"):
+			inventory_screen.open_chest(chest)
 			_set_ui_mode(true)
 	)
 	EventBus.gm_teleport_requested.connect(func(pos: Vector3) -> void:
@@ -228,7 +229,7 @@ func _build_zone_a_supply_hub() -> void:
 	_make_sign(Vector3(0.0, 3.6, -5.0), "ZONE A — SPAWN & SUPPLY HUB")
 	var chests: Array[Dictionary] = [
 		{"title": "Wood / Stone / Cores", "col": Color(0.58, 0.42, 0.24), "items": [&"wood", &"core_wood", &"fine_wood", &"stone", &"flint", &"coal", &"surtling_core", &"resin"]},
-		{"title": "Bronze & Iron", "col": Color(0.76, 0.56, 0.26), "items": [&"copper_ore", &"tin_ore", &"copper", &"tin", &"bronze", &"scrap_iron", &"iron", &"iron_mace", &"bronze_atgeir"]},
+		{"title": "Bronze & Iron", "col": Color(0.76, 0.56, 0.26), "items": [&"copper_ore", &"tin_ore", &"copper", &"tin", &"bronze", &"iron_scrap", &"iron", &"iron_mace", &"bronze_atgeir"]},
 		{"title": "Silver / Black Metal", "col": Color(0.58, 0.66, 0.72), "items": [&"silver_ore", &"silver", &"black_metal_scrap", &"black_metal", &"flametal_ore", &"flax", &"linen_thread", &"barley", &"barley_flour"]},
 		{"title": "Mistlands / Eitr", "col": Color(0.46, 0.34, 0.72), "items": [&"sap", &"refined_eitr", &"black_marble", &"wisplight", &"staff_embers", &"seeker_aspic", &"lox_pie"]},
 		{"title": "Foods & Meads", "col": Color(0.72, 0.30, 0.26), "items": [&"raspberry", &"cooked_boar_meat", &"honey", &"poison_resist_mead", &"seeker_aspic", &"lox_pie"]},
@@ -253,6 +254,7 @@ func _build_zone_a_supply_hub() -> void:
 		{"lbl": "Zone E (Combat/Dummy)", "pos": Vector3(-25.0, 1.2, 16.0)},
 		{"lbl": "Zone F (Water/Biomes)", "pos": Vector3(0.0, 1.2, 38.0)},
 		{"lbl": "Zone G (Ranch/Blood/Rigs)", "pos": Vector3(0.0, 1.2, -38.0)},
+		{"lbl": "Zone H (Dungeons/Ruins/Fall)", "pos": Vector3(44.0, 1.2, -22.0)},
 	]
 	for i: int in range(tps.size()):
 		var tp: Dictionary = tps[i]
@@ -616,6 +618,91 @@ func _build_zone_g_ranch_blood_and_rigs() -> void:
 			r.set_use_gltf(_zone_g_use_gltf)
 		EventBus.notification_posted.emit("Rig Display Mode -> %s" % ("glTF 2.0" if _zone_g_use_gltf else "Primitive Fallback"), Color(0.98, 0.84, 0.44))
 	)
+
+
+func _build_zone_h_v7_wing() -> void:
+	var base: Vector3 = Vector3(44.0, 0.0, -30.0)
+	_make_sign(base + Vector3(0.0, 5.2, -6.0), "ZONE H — V7 DUNGEONS, RUINS, CHILL & FALL LAB")
+
+	# 1. Burial Chamber & Sunken Crypt Portals + Swamp Key pedestal
+	var burial: DungeonPortal = DungeonPortal.new()
+	burial.setup(&"burial_chamber", 10, 10, SaveManager.active_world_seed)
+	add_child(burial)
+	burial.global_position = base + Vector3(-5.0, 0.0, 0.0)
+	_make_sign(base + Vector3(-5.0, 3.8, 0.0), "Burial Chamber")
+
+	var crypt: DungeonPortal = DungeonPortal.new()
+	crypt.setup(&"sunken_crypt", 20, 20, SaveManager.active_world_seed)
+	add_child(crypt)
+	crypt.global_position = base + Vector3(2.0, 0.0, 0.0)
+	_make_sign(base + Vector3(2.0, 3.8, 0.0), "Sunken Crypt (Key)")
+
+	_make_prop(base + Vector3(6.5, 0.6, 0.0), Vector3(1.1, 1.2, 1.1), Color(0.42, 0.72, 0.48), "[E] Grant Swamp Key + Antler Pickaxe", func() -> void:
+		player.give_item(&"swamp_key", 1)
+		player.give_item(&"antler_pickaxe", 1)
+		EventBus.notification_posted.emit("Granted Swamp Key & Antler Pickaxe!", Color(0.68, 0.96, 0.74))
+	)
+
+	# 2. Ruin Loot Chest & Breakable Crate Gallery
+	var r_chest: RuinLootChest = RuinLootChest.new()
+	r_chest.setup_ruin_chest("gm_zone_h_chest", "Ruin Test Chest", "res://data/loot_tables/ruin_bf_stone_tower.tres", 777)
+	add_child(r_chest)
+	r_chest.global_position = base + Vector3(-8.0, 0.0, 6.0)
+	var crate: BreakableCrate = BreakableCrate.new()
+	crate.setup("gm_zone_h_crate", "gm_h", [&"fine_wood", &"coins", &"amber"])
+	add_child(crate)
+	crate.global_position = base + Vector3(-5.5, 0.0, 6.0)
+
+	# 3. Snow Chill Test Pads
+	_make_prop(base + Vector3(-1.5, 0.25, 6.0), Vector3(2.2, 0.3, 2.2), Color(0.70, 0.88, 1.0), "[E] +45 Chill (COLD 0 DPS)", func() -> void:
+		player.survival_stats.temperature_system.chill_meter = minf(100.0, player.survival_stats.temperature_system.chill_meter + 45.0)
+		EventBus.notification_posted.emit("Chill -> %.0f" % player.survival_stats.temperature_system.chill_meter, Color(0.74, 0.92, 1.0))
+	)
+	_make_prop(base + Vector3(1.5, 0.25, 6.0), Vector3(2.2, 0.3, 2.2), Color(0.32, 0.62, 0.96), "[E] +85 Chill (FREEZING)", func() -> void:
+		player.survival_stats.temperature_system.chill_meter = 85.0
+		EventBus.notification_posted.emit("Chill -> 85 (FREEZING)", Color(0.55, 0.82, 1.0))
+	)
+	_make_prop(base + Vector3(4.5, 0.25, 6.0), Vector3(2.2, 0.3, 2.2), Color(0.95, 0.56, 0.22), "[E] Reset Chill (Warm)", func() -> void:
+		player.survival_stats.temperature_system.reset()
+		EventBus.notification_posted.emit("Chill reset to 0.", Color(0.98, 0.82, 0.44))
+	)
+
+	# 4. Labeled 4/6/8/10/14/22m Fall-Damage Test Platforms
+	var heights: Array[float] = [4.0, 6.0, 8.0, 10.0, 14.0, 22.0]
+	for i: int in range(heights.size()):
+		var h: float = heights[i]
+		var px: float = -7.5 + float(i) * 3.0
+		var plat: StaticBody3D = StaticBody3D.new()
+		plat.collision_layer = 1
+		plat.position = base + Vector3(px, h - 0.2, 13.0)
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		var bs: BoxShape3D = BoxShape3D.new()
+		bs.size = Vector3(2.2, 0.4, 2.2)
+		cs.shape = bs
+		plat.add_child(cs)
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = bs.size
+		mi.mesh = bm
+		mi.material_override = PixelMaterialLibrary.get_material(&"gm_fall_plat", Color(0.62, 0.56, 0.48))
+		plat.add_child(mi)
+		add_child(plat)
+		_make_sign(base + Vector3(px, h + 1.4, 13.0), "%.0fm" % h)
+		var tp_y: float = h + 1.2
+		_make_prop(base + Vector3(px, 0.35, 10.5), Vector3(1.1, 0.6, 1.1), Color(0.86, 0.72, 0.34), "[E] TP %.0fm Drop" % h, func() -> void:
+			player.snap_to_ground(tp_y)
+			player.global_position = base + Vector3(px, tp_y, 13.0)
+		)
+
+	# Water drop pool next to 14m/22m fall platforms (cancels fall damage on deep water check)
+	var drop_pool: MeshInstance3D = MeshInstance3D.new()
+	var dpm: BoxMesh = BoxMesh.new()
+	dpm.size = Vector3(8.5, 0.25, 4.5)
+	drop_pool.mesh = dpm
+	drop_pool.position = base + Vector3(6.0, 0.08, 17.5)
+	drop_pool.material_override = PixelMaterialLibrary.get_material(&"gm_drop_water", Color(0.12, 0.48, 0.78, 0.78))
+	add_child(drop_pool)
+	_make_sign(base + Vector3(6.0, 1.8, 17.5), "Water Drop Pool")
 
 
 func _make_sign(pos: Vector3, text_str: String) -> void:

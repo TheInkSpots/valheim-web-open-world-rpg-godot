@@ -1,361 +1,475 @@
 extends Control
-## Main Menu for Valheim Web Edition:
-## - WebRTC P2P (Cloudflare Tunnel WSS Signaling) ALWAYS visible at the top above the fold
-## - ?ws= / ?room= / ?name= URL query parameter support
-## - Single-Player & Saved Worlds (Seed + Delta persistence)
-## - Direct WebSocket LAN/Dedicated Server option
-## - Unlocks browser AudioServer cleanly on user click gesture.
+## Upgraded V7 Starting Menu for Valheim: Web Edition.
+## - Live 3D Nordic shoreline campfire diorama (SubViewport w/ terrain & ocean shaders)
+## - Landing Overlay: Continue, Play Worlds, Characters, Settings, GM Test Map, Quit (hidden on web)
+## - Compact Quick Co-op WebRTC P2P panel kept visible on Landing (_tunnel_url_input, _room_code_input, _status_label)
+## - CharacterSelectPanel, WorldSelectPanel, SettingsPanel, and Web-safe async LoadingScreen.
 
-var _world_name_input: LineEdit
-var _seed_input: LineEdit
-var _player_name_input: LineEdit
-var _tunnel_url_input: LineEdit
-var _room_code_input: LineEdit
-var _ws_url_input: LineEdit
-var _status_label: Label
-var _saved_worlds_list: ItemList
-var _quick_p2p_btn: Button
-var _host_p2p_btn: Button
-var _join_p2p_btn: Button
-var _cancel_p2p_btn: Button
-var _test_tunnel_btn: Button
-var _is_connecting_p2p: bool = false
+var _backdrop_vp: SubViewport = null
+var _backdrop: MainMenuBackdrop = null
+var _landing_root: Control = null
+var _char_panel: CharacterSelectPanel = null
+var _world_panel: WorldSelectPanel = null
+var _settings_panel: SettingsPanel = null
+var _loading_screen: LoadingScreen = null
+var _fade_rect: ColorRect = null
+
+var _continue_btn: Button = null
+var _play_btn: Button = null
+var _chars_btn: Button = null
+var _settings_btn: Button = null
+var _gm_btn: Button = null
+var _quit_btn: Button = null
+var _mute_btn: Button = null
+
+var _tunnel_url_input: LineEdit = null
+var _room_code_input: LineEdit = null
+var _status_label: Label = null
+var _quick_p2p_btn: Button = null
+var _host_p2p_btn: Button = null
+var _join_p2p_btn: Button = null
+var _cancel_p2p_btn: Button = null
+var _test_tunnel_btn: Button = null
+
+var _active_drawer: Control = null
+var _active_world_name: String = "Midgard"
+var _active_seed_text: String = "ODIN-742"
+var _audio_unlocked: bool = false
+var _is_muted: bool = false
+var _is_transitioning: bool = false
+var _settings_cache: Dictionary = {}
 
 
 func _ready() -> void:
 	WebPlatformBridge.release_pointer_lock()
-	_build_menu_ui()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_settings_cache = ProfileStore.load_settings()
+	ProfileStore.apply_settings(_settings_cache, get_tree())
+	_is_muted = bool((_settings_cache.get("audio", {}) as Dictionary).get("muted", false))
+	_init_active_character()
+
+	_build_backdrop()
+	_build_ui_overlay()
 	_apply_launch_query_params()
-	_refresh_saved_worlds()
-	NetworkManager.connection_status_changed.connect(_on_net_status)
-	NetworkManager.signaling_room_ready.connect(_on_signaling_room_ready)
-	NetworkManager.signaling_failed.connect(_on_signaling_failed)
-	NetworkManager.tunnel_test_completed.connect(_on_tunnel_test_completed)
+	_refresh_continue_state()
+	_wire_network_signals()
+	_show_drawer(null)
+	_fade_from_black(0.55)
 
 
-func _build_menu_ui() -> void:
-	var bg: ColorRect = ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.06, 0.09, 0.12, 1.0)
-	add_child(bg)
+func _exit_tree() -> void:
+	if NetworkManager.connection_status_changed.is_connected(_on_net_status):
+		NetworkManager.connection_status_changed.disconnect(_on_net_status)
+	if NetworkManager.signaling_room_ready.is_connected(_on_signaling_room_ready):
+		NetworkManager.signaling_room_ready.disconnect(_on_signaling_room_ready)
+	if NetworkManager.signaling_failed.is_connected(_on_signaling_failed):
+		NetworkManager.signaling_failed.disconnect(_on_signaling_failed)
+	if NetworkManager.tunnel_test_completed.is_connected(_on_tunnel_test_completed):
+		NetworkManager.tunnel_test_completed.disconnect(_on_tunnel_test_completed)
 
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bg.add_child(scroll)
 
-	var margin: MarginContainer = MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	scroll.add_child(margin)
+func _input(event: InputEvent) -> void:
+	if not _audio_unlocked and (event is InputEventMouseButton or event is InputEventKey):
+		_audio_unlocked = true
+		ProceduralAudio.unlock_audio()
+	if event is InputEventMouseMotion and _backdrop != null:
+		var vp_sz: Vector2 = get_viewport_rect().size
+		if vp_sz.x > 0.0 and vp_sz.y > 0.0:
+			_backdrop.set_mouse_offset(((event as InputEventMouseMotion).position / vp_sz - Vector2(0.5, 0.5)) * 2.0)
+	elif event.is_action_pressed(&"ui_cancel") and _active_drawer != null and not _is_transitioning:
+		_show_drawer(null)
+		get_viewport().set_input_as_handled()
 
-	var center: CenterContainer = CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(center)
 
-	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(900, 0)
-	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.12, 0.16, 0.96), Color(0.62, 0.48, 0.28, 0.85), 10, 18, 2))
-	center.add_child(card)
+func _init_active_character() -> void:
+	var chars: Array[Dictionary] = ProfileStore.list_characters()
+	var def_c: Dictionary = ProfileStore.make_default_character("Bjorn")
+	if chars.is_empty():
+		ProfileStore.save_character(def_c)
+		chars = ProfileStore.list_characters()
+	var last: Dictionary = ProfileStore.load_last_session()
+	var want_id: String = String(last.get("char_id", ""))
+	var picked: Dictionary = def_c if chars.is_empty() else chars[0]
+	for c: Dictionary in chars:
+		if not want_id.is_empty() and String(c.get("id", "")) == want_id:
+			picked = c
+			break
+	ProfileStore.active_character_id = String(picked.get("id", ""))
+	ProfileStore.active_character = picked
+	NetworkManager.local_player_name = String(picked.get("name", "Bjorn"))
 
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	card.add_child(vbox)
 
-	# --- Title ---
+func _build_backdrop() -> void:
+	var vpc: SubViewportContainer = SubViewportContainer.new()
+	vpc.name = "BackdropContainer"
+	vpc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vpc.stretch = true
+	vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vpc)
+
+	_backdrop_vp = SubViewport.new()
+	_backdrop_vp.name = "BackdropViewport"
+	_backdrop_vp.own_world_3d = true
+	_backdrop_vp.handle_input_locally = false
+	_backdrop_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_backdrop_vp.size = Vector2i(1280, 720)
+	vpc.add_child(_backdrop_vp)
+
+	_backdrop = MainMenuBackdrop.new()
+	_backdrop.name = "MainMenuBackdrop"
+	_backdrop_vp.add_child(_backdrop)
+	_backdrop.call_deferred(&"apply_character_appearance", ProfileStore.active_character)
+
+
+func _build_ui_overlay() -> void:
+	var overlay: Control = Control.new()
+	overlay.name = "MenuOverlay"
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+
+	# Soft atmospheric vignette for readability
+	var tint: ColorRect = ColorRect.new()
+	tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tint.color = Color(0.03, 0.05, 0.08, 0.24)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(tint)
+
+	# Top-right Mute & Version bar
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top_bar.offset_left = -220
+	top_bar.offset_top = 14
+	top_bar.offset_right = -16
+	top_bar.offset_bottom = 44
+	top_bar.alignment = BoxContainer.ALIGNMENT_END
+	top_bar.add_theme_constant_override("separation", 8)
+	overlay.add_child(top_bar)
+
+	var ver_lbl: Label = Label.new()
+	ver_lbl.text = "v7.0 WebGL2"
+	ver_lbl.add_theme_font_size_override("font_size", 11)
+	ver_lbl.modulate = Color(0.82, 0.78, 0.68, 0.85)
+	top_bar.add_child(ver_lbl)
+
+	_mute_btn = Button.new()
+	_mute_btn.custom_minimum_size = Vector2(78, 28)
+	_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
+	_mute_btn.pressed.connect(_on_toggle_mute)
+	top_bar.add_child(_mute_btn)
+
+	# Landing Overlay (Left-aligned compact stack + Bottom-right Quick Co-op P2P card)
+	_landing_root = Control.new()
+	_landing_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_landing_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(_landing_root)
+
+	var left_panel: PanelContainer = PanelContainer.new()
+	left_panel.position = Vector2(36, 48)
+	left_panel.custom_minimum_size = Vector2(320, 0)
+	left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.10, 0.82), Color(0.73, 0.55, 0.31, 0.92), 8, 18, 2))
+	_landing_root.add_child(left_panel)
+
+	var lbox: VBoxContainer = VBoxContainer.new()
+	lbox.add_theme_constant_override("separation", 9)
+	left_panel.add_child(lbox)
+
 	var title: Label = Label.new()
-	title.text = "VALHEIM: WEB EDITION"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
-	title.modulate = Color(0.96, 0.80, 0.42)
-	vbox.add_child(title)
+	title.text = "VALHEIM"
+	title.add_theme_font_size_override("font_size", 32)
+	title.modulate = Color(0.96, 0.81, 0.46)
+	lbox.add_child(title)
 
 	var subtitle: Label = Label.new()
-	subtitle.text = "Open-World Norse Survival Action-RPG  |  Godot 4 WebGL 2.0  |  WebRTC P2P (1-10 Players)"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 12)
-	subtitle.modulate = Color(0.74, 0.82, 0.88)
-	vbox.add_child(subtitle)
+	subtitle.text = "WEB EDITION  |  NORSE SURVIVAL RPG"
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.modulate = Color(0.84, 0.82, 0.75)
+	lbox.add_child(subtitle)
 
-	# --- SECTION 1 (ALWAYS VISIBLE AT TOP): WebRTC P2P (Cloudflare Tunnel) ---
-	var p2p_panel: PanelContainer = PanelContainer.new()
-	p2p_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.10, 0.13, 0.95), Color(0.86, 0.66, 0.30, 0.95), 8, 12, 2))
-	vbox.add_child(p2p_panel)
+	lbox.add_child(HSeparator.new())
 
-	var p2p_vbox: VBoxContainer = VBoxContainer.new()
-	p2p_vbox.add_theme_constant_override("separation", 8)
-	p2p_panel.add_child(p2p_vbox)
+	_continue_btn = _make_nav_button("CONTINUE", Color(0.88, 0.96, 0.80))
+	_continue_btn.pressed.connect(_on_continue_pressed)
+	lbox.add_child(_continue_btn)
 
-	var p2p_hdr: Label = Label.new()
-	p2p_hdr.text = "WEBRTC P2P MULTIPLAYER  (Cloudflare Tunnel Signaling Server)"
-	p2p_hdr.add_theme_font_size_override("font_size", 14)
-	p2p_hdr.modulate = Color(0.98, 0.84, 0.46)
-	p2p_vbox.add_child(p2p_hdr)
+	_play_btn = _make_nav_button("PLAY WORLDS", Color(0.95, 0.88, 0.72))
+	_play_btn.pressed.connect(func() -> void: _show_drawer(_world_panel))
+	lbox.add_child(_play_btn)
 
-	# Row 1: Signaling Tunnel URL + Room Code + Random
-	var row1: HBoxContainer = HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 12)
-	p2p_vbox.add_child(row1)
+	_chars_btn = _make_nav_button("CHARACTERS", Color(0.90, 0.88, 0.82))
+	_chars_btn.pressed.connect(func() -> void: _show_drawer(_char_panel))
+	lbox.add_child(_chars_btn)
 
-	var tunnel_col: VBoxContainer = VBoxContainer.new()
-	tunnel_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tunnel_col.size_flags_stretch_ratio = 2.2
-	tunnel_col.add_theme_constant_override("separation", 3)
-	row1.add_child(tunnel_col)
-	tunnel_col.add_child(_make_field_label("Signaling Server Tunnel URL"))
-	var tunnel_input_row: HBoxContainer = HBoxContainer.new()
-	tunnel_input_row.add_theme_constant_override("separation", 6)
-	tunnel_col.add_child(tunnel_input_row)
-	_tunnel_url_input = LineEdit.new()
-	_tunnel_url_input.placeholder_text = "https://testing-web-word.trycloudflare.com or wss://..."
-	_tunnel_url_input.custom_minimum_size = Vector2(0, 32)
-	_tunnel_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tunnel_input_row.add_child(_tunnel_url_input)
-	_test_tunnel_btn = Button.new()
-	_test_tunnel_btn.text = "Test"
-	_test_tunnel_btn.custom_minimum_size = Vector2(68, 32)
-	_test_tunnel_btn.pressed.connect(_on_test_tunnel)
-	tunnel_input_row.add_child(_test_tunnel_btn)
-
-	var room_col: VBoxContainer = VBoxContainer.new()
-	room_col.custom_minimum_size = Vector2(240, 0)
-	room_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room_col.size_flags_stretch_ratio = 1.0
-	room_col.add_theme_constant_override("separation", 3)
-	row1.add_child(room_col)
-	room_col.add_child(_make_field_label("Room Code or Room ID"))
-	var room_input_row: HBoxContainer = HBoxContainer.new()
-	room_input_row.add_theme_constant_override("separation", 6)
-	room_col.add_child(room_input_row)
-	_room_code_input = LineEdit.new()
-	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	_room_code_input.placeholder_text = "MIDGARD or RM-XXXXXX"
-	_room_code_input.custom_minimum_size = Vector2(0, 32)
-	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room_input_row.add_child(_room_code_input)
-	var rnd_btn: Button = Button.new()
-	rnd_btn.text = "Random"
-	rnd_btn.custom_minimum_size = Vector2(72, 32)
-	rnd_btn.pressed.connect(_on_random_room_code)
-	room_input_row.add_child(rnd_btn)
-
-	# Row 2: Quick Co-op / Host / Join / Cancel
-	var p2p_btn_row: HBoxContainer = HBoxContainer.new()
-	p2p_btn_row.add_theme_constant_override("separation", 8)
-	p2p_vbox.add_child(p2p_btn_row)
-
-	_quick_p2p_btn = Button.new()
-	_quick_p2p_btn.text = "Quick Co-op P2P (Auto Join / Host)"
-	_quick_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	_quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_quick_p2p_btn.size_flags_stretch_ratio = 1.5
-	_quick_p2p_btn.modulate = Color(0.75, 1.0, 0.80)
-	_quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
-	p2p_btn_row.add_child(_quick_p2p_btn)
-
-	_host_p2p_btn = Button.new()
-	_host_p2p_btn.text = "Host P2P Room"
-	_host_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	_host_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_host_p2p_btn.pressed.connect(_on_host_webrtc)
-	p2p_btn_row.add_child(_host_p2p_btn)
-
-	_join_p2p_btn = Button.new()
-	_join_p2p_btn.text = "Join P2P Room"
-	_join_p2p_btn.custom_minimum_size = Vector2(0, 36)
-	_join_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_join_p2p_btn.pressed.connect(_on_join_webrtc)
-	p2p_btn_row.add_child(_join_p2p_btn)
-
-	_cancel_p2p_btn = Button.new()
-	_cancel_p2p_btn.text = "Cancel"
-	_cancel_p2p_btn.custom_minimum_size = Vector2(76, 36)
-	_cancel_p2p_btn.visible = false
-	_cancel_p2p_btn.pressed.connect(_on_cancel_p2p)
-	p2p_btn_row.add_child(_cancel_p2p_btn)
-
-	# --- SECTION 2: Compact 2-Column Body ---
-	var columns: HBoxContainer = HBoxContainer.new()
-	columns.add_theme_constant_override("separation", 18)
-	vbox.add_child(columns)
-
-	# Left Column: Viking Profile, World & Saved Worlds
-	var left: VBoxContainer = VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 6)
-	columns.add_child(left)
-
-	var profile_row: HBoxContainer = HBoxContainer.new()
-	profile_row.add_theme_constant_override("separation", 8)
-	left.add_child(profile_row)
-
-	var name_col: VBoxContainer = VBoxContainer.new()
-	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_col.add_theme_constant_override("separation", 2)
-	profile_row.add_child(name_col)
-	name_col.add_child(_make_field_label("Viking Name"))
-	_player_name_input = LineEdit.new()
-	_player_name_input.text = "Bjorn_%d" % randi_range(10, 99)
-	name_col.add_child(_player_name_input)
-
-	var world_col: VBoxContainer = VBoxContainer.new()
-	world_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_col.add_theme_constant_override("separation", 2)
-	profile_row.add_child(world_col)
-	world_col.add_child(_make_field_label("World Name"))
-	_world_name_input = LineEdit.new()
-	_world_name_input.text = "Midgard"
-	world_col.add_child(_world_name_input)
-
-	var seed_col: VBoxContainer = VBoxContainer.new()
-	seed_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_col.add_theme_constant_override("separation", 2)
-	profile_row.add_child(seed_col)
-	seed_col.add_child(_make_field_label("World Seed"))
-	_seed_input = LineEdit.new()
-	_seed_input.text = "ODIN-742"
-	seed_col.add_child(_seed_input)
-
-	var play_btn: Button = Button.new()
-	play_btn.text = "Enter Valheim (Single-Player)"
-	play_btn.custom_minimum_size = Vector2(0, 34)
-	play_btn.pressed.connect(_on_start_single_player)
-	left.add_child(play_btn)
+	_settings_btn = _make_nav_button("SETTINGS", Color(0.88, 0.88, 0.86))
+	_settings_btn.pressed.connect(func() -> void: _show_drawer(_settings_panel))
+	lbox.add_child(_settings_btn)
 
 	if OS.is_debug_build() or GameConfig.gm_console_enabled:
-		var gm_btn: Button = Button.new()
-		gm_btn.text = "GM Test Map (Debug)"
-		gm_btn.custom_minimum_size = Vector2(0, 28)
-		gm_btn.modulate = Color(0.98, 0.84, 0.44)
-		gm_btn.pressed.connect(func() -> void:
+		_gm_btn = _make_nav_button("GM TEST MAP", Color(0.98, 0.82, 0.46))
+		_gm_btn.pressed.connect(func() -> void:
 			ProceduralAudio.unlock_audio()
 			get_tree().change_scene_to_file("res://scenes/debug/gm_test_map.tscn")
 		)
-		left.add_child(gm_btn)
+		lbox.add_child(_gm_btn)
 
-	left.add_child(_make_field_label("Saved Worlds (Delta Persistence)"))
-	_saved_worlds_list = ItemList.new()
-	_saved_worlds_list.custom_minimum_size = Vector2(0, 82)
-	left.add_child(_saved_worlds_list)
+	_quit_btn = _make_nav_button("QUIT", Color(0.94, 0.72, 0.68))
+	_quit_btn.visible = not OS.has_feature("web")
+	_quit_btn.pressed.connect(func() -> void: get_tree().quit())
+	lbox.add_child(_quit_btn)
 
-	var load_btn: Button = Button.new()
-	load_btn.text = "Load Selected World"
-	load_btn.pressed.connect(_on_load_selected_world)
-	left.add_child(load_btn)
+	# Wire vertical keyboard/gamepad focus chain
+	var nav_list: Array[Button] = [_continue_btn, _play_btn, _chars_btn, _settings_btn]
+	if _gm_btn != null:
+		nav_list.append(_gm_btn)
+	if _quit_btn.visible:
+		nav_list.append(_quit_btn)
+	for i: int in range(nav_list.size()):
+		var b: Button = nav_list[i]
+		b.focus_neighbor_top = nav_list[(i - 1 + nav_list.size()) % nav_list.size()].get_path()
+		b.focus_neighbor_bottom = nav_list[(i + 1) % nav_list.size()].get_path()
 
-	# Right Column: Controls & Direct WebSocket Fallback
-	var right: VBoxContainer = VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 6)
-	columns.add_child(right)
+	# Quick Co-op WebRTC P2P Card (ALWAYS visible on Landing for direct URL/room joins)
+	var coop_card: PanelContainer = PanelContainer.new()
+	coop_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	coop_card.offset_left = -456
+	coop_card.offset_top = -198
+	coop_card.offset_right = -24
+	coop_card.offset_bottom = -20
+	coop_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.86), Color(0.73, 0.55, 0.31, 0.90), 8, 12, 2))
+	_landing_root.add_child(coop_card)
 
-	var controls_panel: PanelContainer = PanelContainer.new()
-	controls_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.85), Color(0.38, 0.34, 0.28, 0.65), 6, 10, 1))
-	right.add_child(controls_panel)
+	var cvb: VBoxContainer = VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 6)
+	coop_card.add_child(cvb)
 
-	var controls_box: Label = Label.new()
-	controls_box.add_theme_font_size_override("font_size", 11)
-	controls_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_box.modulate = Color(0.84, 0.86, 0.90)
-	controls_box.text = (
-		"Controls:\n"
-		+ "• WASD Move  |  Shift Sprint  |  Space Jump  |  Ctrl Sneak\n"
-		+ "• LMB Attack / Place  |  RMB Block / Parry (0.25s) / Dismantle\n"
-		+ "• MMB Secondary  |  Block + Space Dodge Roll\n"
-		+ "• 1-8 Hotbar  |  E Interact  |  F Forsaken Power  |  B Build\n"
-		+ "• Tab Inventory/Craft/PvP  |  M World Map  |  Esc Pause\n"
-		+ "• O Online Board & Debug Log  |  Enter Lower-Right Chat"
+	var chdr: Label = Label.new()
+	chdr.text = "QUICK CO-OP  (WebRTC P2P / Tunnel)"
+	chdr.add_theme_font_size_override("font_size", 12)
+	chdr.modulate = Color(0.95, 0.82, 0.46)
+	cvb.add_child(chdr)
+
+	var url_row: HBoxContainer = HBoxContainer.new()
+	url_row.add_theme_constant_override("separation", 6)
+	cvb.add_child(url_row)
+	_tunnel_url_input = LineEdit.new()
+	_tunnel_url_input.placeholder_text = "https://tunnel.trycloudflare.com or wss://..."
+	_tunnel_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	url_row.add_child(_tunnel_url_input)
+	_test_tunnel_btn = Button.new()
+	_test_tunnel_btn.text = "Test"
+	_test_tunnel_btn.custom_minimum_size = Vector2(54, 0)
+	_test_tunnel_btn.pressed.connect(_on_test_tunnel)
+	url_row.add_child(_test_tunnel_btn)
+
+	var room_row: HBoxContainer = HBoxContainer.new()
+	room_row.add_theme_constant_override("separation", 6)
+	cvb.add_child(room_row)
+	_room_code_input = LineEdit.new()
+	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
+	_room_code_input.placeholder_text = "Room Code"
+	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_row.add_child(_room_code_input)
+	var rnd_btn: Button = Button.new()
+	rnd_btn.text = "Rnd"
+	rnd_btn.custom_minimum_size = Vector2(48, 0)
+	rnd_btn.pressed.connect(func() -> void:
+		var pref: PackedStringArray = PackedStringArray(["ODIN", "THOR", "FREYA", "VALK", "TYR"])
+		_room_code_input.text = "%s-%03d" % [pref[randi() % pref.size()], randi_range(100, 999)]
 	)
-	controls_panel.add_child(controls_box)
+	room_row.add_child(rnd_btn)
 
-	right.add_child(_make_field_label("Direct WebSocket Server (LAN / Dedicated Fallback)"))
-	var join_row: HBoxContainer = HBoxContainer.new()
-	join_row.add_theme_constant_override("separation", 6)
-	right.add_child(join_row)
+	var act_row: HBoxContainer = HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 6)
+	cvb.add_child(act_row)
+	_quick_p2p_btn = Button.new()
+	_quick_p2p_btn.text = "Quick Co-op"
+	_quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
+	act_row.add_child(_quick_p2p_btn)
+	_host_p2p_btn = Button.new()
+	_host_p2p_btn.text = "Host"
+	_host_p2p_btn.pressed.connect(_on_host_quick)
+	act_row.add_child(_host_p2p_btn)
+	_join_p2p_btn = Button.new()
+	_join_p2p_btn.text = "Join"
+	_join_p2p_btn.pressed.connect(_on_join_quick)
+	act_row.add_child(_join_p2p_btn)
+	_cancel_p2p_btn = Button.new()
+	_cancel_p2p_btn.text = "Cancel"
+	_cancel_p2p_btn.visible = false
+	_cancel_p2p_btn.pressed.connect(_on_cancel_p2p)
+	act_row.add_child(_cancel_p2p_btn)
 
-	_ws_url_input = LineEdit.new()
-	_ws_url_input.text = "ws://127.0.0.1:8765"
-	_ws_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	join_row.add_child(_ws_url_input)
-
-	var join_btn: Button = Button.new()
-	join_btn.text = "Join WS"
-	join_btn.pressed.connect(_on_join_multiplayer)
-	join_row.add_child(join_btn)
-
-	var host_ws_btn: Button = Button.new()
-	host_ws_btn.text = "Host WS"
-	host_ws_btn.pressed.connect(_on_host_multiplayer)
-	join_row.add_child(host_ws_btn)
-
-	# --- SECTION 3: Footer Status ---
 	_status_label = Label.new()
-	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.modulate = Color(0.65, 0.90, 0.72)
-	_status_label.text = "Enter a Cloudflare Tunnel URL for WebRTC P2P co-op, or play Single-Player."
-	vbox.add_child(_status_label)
+	_status_label.add_theme_font_size_override("font_size", 11)
+	_status_label.modulate = Color(0.76, 0.90, 0.78)
+	_status_label.text = "Ready. Choose a Viking, Realm, or WebRTC co-op room."
+	cvb.add_child(_status_label)
+
+	# Sub-panel Drawers (positioned cleanly inside 1280x720)
+	_char_panel = CharacterSelectPanel.new()
+	_char_panel.position = Vector2(36, 48)
+	_char_panel.visible = false
+	_char_panel.back_requested.connect(func() -> void: _show_drawer(null))
+	_char_panel.character_preview_changed.connect(func(cd: Dictionary) -> void:
+		if _backdrop != null:
+			_backdrop.apply_character_appearance(cd)
+	)
+	_char_panel.character_selected.connect(func(cd: Dictionary) -> void:
+		NetworkManager.local_player_name = String(cd.get("name", "Bjorn"))
+		_refresh_continue_state()
+		_status_label.text = "Active Viking: %s" % NetworkManager.local_player_name
+	)
+	overlay.add_child(_char_panel)
+
+	_world_panel = WorldSelectPanel.new()
+	_world_panel.position = Vector2(36, 48)
+	_world_panel.visible = false
+	_world_panel.back_requested.connect(func() -> void: _show_drawer(null))
+	_world_panel.launch_solo_requested.connect(_on_launch_solo)
+	_world_panel.host_p2p_requested.connect(_on_host_p2p_panel)
+	_world_panel.join_p2p_requested.connect(_on_join_p2p_panel)
+	_world_panel.host_ws_requested.connect(_on_host_ws_panel)
+	_world_panel.join_ws_requested.connect(_on_join_ws_panel)
+	overlay.add_child(_world_panel)
+
+	_settings_panel = SettingsPanel.new()
+	_settings_panel.position = Vector2(36, 48)
+	_settings_panel.visible = false
+	_settings_panel.back_requested.connect(func() -> void: _show_drawer(null))
+	_settings_panel.settings_applied.connect(func(cfg: Dictionary) -> void:
+		_settings_cache = cfg
+		_is_muted = bool((cfg.get("audio", {}) as Dictionary).get("muted", false))
+		_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
+	)
+	overlay.add_child(_settings_panel)
+
+	_loading_screen = LoadingScreen.new()
+	_loading_screen.load_failed.connect(func(reason: String) -> void:
+		_is_transitioning = false
+		_fade_rect.visible = false
+		_status_label.modulate = Color(1.0, 0.44, 0.36)
+		_status_label.text = reason
+	)
+	overlay.add_child(_loading_screen)
+
+	_fade_rect = ColorRect.new()
+	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade_rect.color = Color(0.0, 0.0, 0.0, 1.0)
+	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade_rect.visible = false
+	overlay.add_child(_fade_rect)
 
 
-func _make_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
-	sb.border_color = border_col
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(pad)
-	return sb
+func _show_drawer(target: Control) -> void:
+	_active_drawer = target
+	_landing_root.visible = (target == null)
+	for p: Control in [_char_panel, _world_panel, _settings_panel]:
+		if p == null:
+			continue
+		var is_target: bool = (p == target)
+		p.visible = is_target
+		if is_target:
+			p.modulate.a = 0.0
+			var tw: Tween = create_tween()
+			tw.tween_property(p, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if p == _world_panel:
+				_world_panel.sync_network_defaults(_tunnel_url_input.text, _room_code_input.text)
+				_world_panel.refresh_worlds()
+				_world_panel.focus_default()
+			elif p == _char_panel:
+				_char_panel.refresh_list()
+				_char_panel.focus_default()
+			elif p == _settings_panel:
+				_settings_panel.focus_default()
+	if _backdrop != null:
+		_backdrop.set_focus_character(target == _char_panel)
+	if target == null:
+		if _continue_btn != null and not _continue_btn.disabled:
+			_continue_btn.grab_focus()
+		elif _play_btn != null:
+			_play_btn.grab_focus()
+
+
+func _refresh_continue_state() -> void:
+	if _continue_btn == null:
+		return
+	var saved: PackedStringArray = SaveManager.list_saved_worlds()
+	var can_cont: bool = ProfileStore.has_valid_continue(saved)
+	_continue_btn.disabled = not can_cont
+	if can_cont:
+		var last: Dictionary = ProfileStore.load_last_session()
+		var wn: String = String(last.get("world_name", "Midgard"))
+		var meta: Dictionary = ProfileStore.load_world_meta(wn)
+		_continue_btn.text = "CONTINUE  (%s | D%d)" % [wn.left(12), int(meta.get("day", 1))]
+	else:
+		_continue_btn.text = "CONTINUE  (No Save)"
 
 
 func _apply_launch_query_params() -> void:
 	var url_ws: String = WebPlatformBridge.get_query_param("ws", WebPlatformBridge.get_query_param("signal", ""))
 	var url_room: String = WebPlatformBridge.get_query_param("room", "")
 	var url_name: String = WebPlatformBridge.get_query_param("name", "")
-
 	if not url_name.is_empty():
-		_player_name_input.text = url_name.strip_edges().left(20)
+		NetworkManager.local_player_name = url_name.strip_edges().left(20)
 	if not url_room.is_empty():
 		_room_code_input.text = url_room.strip_edges().to_upper()
 	if not url_ws.is_empty():
 		_tunnel_url_input.text = url_ws
-		_status_label.text = "Cloudflare Tunnel loaded from ?ws= parameter! Click Quick Co-op, Host, or Join."
+		_status_label.text = "Tunnel URL loaded from ?ws= parameter. Ready to connect."
 	elif not NetworkManager.signaling_url.is_empty():
 		_tunnel_url_input.text = NetworkManager.signaling_url
 
 
-func _make_field_label(txt: String) -> Label:
-	var l: Label = Label.new()
-	l.text = txt
-	l.add_theme_font_size_override("font_size", 11)
-	l.modulate = Color(0.88, 0.82, 0.66)
-	return l
+func _wire_network_signals() -> void:
+	NetworkManager.connection_status_changed.connect(_on_net_status)
+	NetworkManager.signaling_room_ready.connect(_on_signaling_room_ready)
+	NetworkManager.signaling_failed.connect(_on_signaling_failed)
+	NetworkManager.tunnel_test_completed.connect(_on_tunnel_test_completed)
 
 
-func _refresh_saved_worlds() -> void:
-	_saved_worlds_list.clear()
-	var saved: PackedStringArray = SaveManager.list_saved_worlds()
-	for w: String in saved:
-		_saved_worlds_list.add_item(w)
+func _on_toggle_mute() -> void:
+	_is_muted = not _is_muted
+	var aud: Dictionary = _settings_cache.get("audio", {})
+	aud["muted"] = _is_muted
+	_settings_cache["audio"] = aud
+	ProfileStore.save_settings(_settings_cache)
+	ProfileStore.apply_settings(_settings_cache, get_tree())
+	_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
 
 
-func _on_random_room_code() -> void:
-	var prefixes: PackedStringArray = PackedStringArray(["ODIN", "THOR", "FREYA", "VALK", "LOKI", "TYR"])
-	_room_code_input.text = "%s-%03d" % [prefixes[randi() % prefixes.size()], randi_range(100, 999)]
+func _on_continue_pressed() -> void:
+	var last: Dictionary = ProfileStore.load_last_session()
+	var wn: String = String(last.get("world_name", ""))
+	if wn.is_empty():
+		return
+	var meta: Dictionary = ProfileStore.load_world_meta(wn)
+	_on_launch_solo(wn, String(meta.get("seed_text", "ODIN-742")), true, meta.get("modifiers", ProfileStore.default_world_modifiers()))
+
+
+func _on_launch_solo(wname: String, seed_txt: String, is_load: bool, modifiers: Dictionary) -> void:
+	ProceduralAudio.unlock_audio()
+	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	var w_seed: int = 0
+	if is_load and SaveManager.load_world(wname):
+		w_seed = SaveManager.active_world_seed
+	else:
+		w_seed = SaveManager.start_new_world(wname, seed_txt)
+		WorldClock.reset_clock(w_seed)
+		ProfileStore.save_world_meta(SaveManager.active_world_name, seed_txt, modifiers, WorldClock.day_number, 0)
+	ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+	NetworkManager.start_single_player()
+	EventBus.game_started.emit(w_seed, SaveManager.active_world_name)
+	_begin_world_transition("res://scenes/main_game.tscn")
 
 
 func _on_test_tunnel() -> void:
 	ProceduralAudio.unlock_audio()
-	if _test_tunnel_btn != null:
-		_test_tunnel_btn.disabled = true
-	if _status_label != null:
-		_status_label.modulate = Color(0.98, 0.84, 0.45)
-		_status_label.text = "Testing signaling tunnel /health..."
+	_test_tunnel_btn.disabled = true
+	_status_label.modulate = Color(0.98, 0.84, 0.45)
+	_status_label.text = "Testing signaling tunnel /health..."
 	NetworkManager.test_signaling_tunnel(_tunnel_url_input.text)
 
 
@@ -367,28 +481,14 @@ func _on_tunnel_test_completed(ok: bool, message: String) -> void:
 		_status_label.text = message
 
 
-func _on_start_single_player() -> void:
-	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
-	WorldClock.reset_clock(world_seed)
-	NetworkManager.start_single_player()
-	EventBus.game_started.emit(world_seed, SaveManager.active_world_name)
-	get_tree().change_scene_to_file("res://scenes/main_game.tscn")
-
-
 func _set_connecting_state(connecting: bool, status_text: String) -> void:
-	_is_connecting_p2p = connecting
-	if _quick_p2p_btn != null:
-		_quick_p2p_btn.disabled = connecting
-	if _host_p2p_btn != null:
-		_host_p2p_btn.disabled = connecting
-	if _join_p2p_btn != null:
-		_join_p2p_btn.disabled = connecting
+	for b: Button in [_quick_p2p_btn, _host_p2p_btn, _join_p2p_btn]:
+		if b != null:
+			b.disabled = connecting
 	if _cancel_p2p_btn != null:
 		_cancel_p2p_btn.visible = connecting
 	if not status_text.is_empty() and _status_label != null:
-		_status_label.modulate = Color(0.98, 0.84, 0.45) if connecting else Color(0.65, 0.90, 0.72)
+		_status_label.modulate = Color(0.98, 0.84, 0.45) if connecting else Color(0.76, 0.90, 0.78)
 		_status_label.text = status_text
 
 
@@ -399,78 +499,119 @@ func _on_cancel_p2p() -> void:
 
 func _on_quick_coop_webrtc() -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var err: Error = NetworkManager.quick_play_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
-	if err == OK:
-		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	if NetworkManager.quick_play_webrtc_room(_tunnel_url_input.text, _room_code_input.text) == OK:
+		_set_connecting_state(true, "Connecting to signaling (%s)..." % NetworkManager.signaling_url)
 
 
-func _on_host_webrtc() -> void:
+func _on_host_quick() -> void:
+	_on_host_p2p_panel(_active_world_name, _active_seed_text, _tunnel_url_input.text, _room_code_input.text, ProfileStore.default_world_modifiers())
+
+
+func _on_join_quick() -> void:
+	_on_join_p2p_panel(_tunnel_url_input.text, _room_code_input.text)
+
+
+func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, room_code: String, modifiers: Dictionary) -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var err: Error = NetworkManager.host_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
-	if err == OK:
-		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
+	_active_world_name = wname
+	_active_seed_text = seed_txt
+	_tunnel_url_input.text = tunnel_url
+	_room_code_input.text = room_code
+	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	if NetworkManager.host_webrtc_room(tunnel_url, room_code) == OK:
+		_set_connecting_state(true, "Hosting room '%s'..." % room_code)
 
 
-func _on_join_webrtc() -> void:
+func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var err: Error = NetworkManager.join_webrtc_room(_tunnel_url_input.text, _room_code_input.text)
-	if err == OK:
-		_set_connecting_state(true, "Connecting to signaling server (%s)..." % NetworkManager.signaling_url)
+	_tunnel_url_input.text = tunnel_url
+	_room_code_input.text = room_code
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	if NetworkManager.join_webrtc_room(tunnel_url, room_code) == OK:
+		_set_connecting_state(true, "Joining room '%s'..." % room_code)
 
 
 func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> void:
-	_is_connecting_p2p = false
 	if is_host:
-		var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
-		WorldClock.reset_clock(world_seed)
-	get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+		var w_seed: int = SaveManager.start_new_world(_active_world_name, _active_seed_text)
+		WorldClock.reset_clock(w_seed)
+		ProfileStore.save_world_meta(SaveManager.active_world_name, _active_seed_text, ProfileStore.active_world_modifiers, 1, 0)
+		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+	_begin_world_transition("res://scenes/main_game.tscn")
 
 
 func _on_signaling_failed(reason: String) -> void:
 	_set_connecting_state(false, "")
-	if _status_label != null:
-		_status_label.modulate = Color(1.0, 0.45, 0.38)
-		_status_label.text = reason
+	_status_label.modulate = Color(1.0, 0.45, 0.38)
+	_status_label.text = reason
 
 
-func _on_host_multiplayer() -> void:
+func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modifiers: Dictionary) -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var world_seed: int = SaveManager.start_new_world(_world_name_input.text, _seed_input.text)
-	WorldClock.reset_clock(world_seed)
-	var err: Error = NetworkManager.host_websocket_server(NetworkManager.DEFAULT_WS_PORT, _room_code_input.text.strip_edges())
-	if err == OK:
-		EventBus.game_started.emit(world_seed, SaveManager.active_world_name)
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
+	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	var w_seed: int = SaveManager.start_new_world(wname, seed_txt)
+	WorldClock.reset_clock(w_seed)
+	ProfileStore.save_world_meta(SaveManager.active_world_name, seed_txt, modifiers, 1, 0)
+	if NetworkManager.host_websocket_server(NetworkManager.DEFAULT_WS_PORT, room_code) == OK:
+		EventBus.game_started.emit(w_seed, SaveManager.active_world_name)
+		_begin_world_transition("res://scenes/main_game.tscn")
 
 
-func _on_join_multiplayer() -> void:
+func _on_join_ws_panel(ws_url: String) -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-	var err: Error = NetworkManager.join_websocket_server(_ws_url_input.text)
-	if err == OK:
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
-
-
-func _on_load_selected_world() -> void:
-	var sel: PackedInt32Array = _saved_worlds_list.get_selected_items()
-	if sel.is_empty():
-		_status_label.text = "Select a saved world first."
-		return
-	ProceduralAudio.unlock_audio()
-	var wname: String = _saved_worlds_list.get_item_text(sel[0])
-	if SaveManager.load_world(wname):
-		NetworkManager.local_player_name = _player_name_input.text.strip_edges()
-		NetworkManager.start_single_player()
-		EventBus.game_started.emit(SaveManager.active_world_seed, SaveManager.active_world_name)
-		get_tree().change_scene_to_file("res://scenes/main_game.tscn")
-	else:
-		_status_label.text = "Failed to load saved world '%s'." % wname
+	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	if NetworkManager.join_websocket_server(ws_url) == OK:
+		_begin_world_transition("res://scenes/main_game.tscn")
 
 
 func _on_net_status(status_text: String, _connected: bool) -> void:
 	if _status_label != null:
 		_status_label.text = status_text
+
+
+func _begin_world_transition(scene_path: String) -> void:
+	if _is_transitioning:
+		return
+	_is_transitioning = true
+	if _backdrop != null:
+		_backdrop.begin_push_in()
+	_fade_rect.visible = true
+	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	var tw: Tween = create_tween()
+	tw.tween_property(_fade_rect, "color:a", 1.0, 0.50).set_trans(Tween.TRANS_SINE)
+	tw.finished.connect(func() -> void:
+		_loading_screen.begin_async_load(scene_path)
+	)
+
+
+func _fade_from_black(duration: float) -> void:
+	_fade_rect.color = Color(0.0, 0.0, 0.0, 1.0)
+	_fade_rect.visible = true
+	var tw: Tween = create_tween()
+	tw.tween_property(_fade_rect, "color:a", 0.0, duration)
+	tw.finished.connect(func() -> void:
+		_fade_rect.visible = false
+	)
+
+
+func _make_nav_button(label_txt: String, col: Color) -> Button:
+	var b: Button = Button.new()
+	b.text = label_txt
+	b.custom_minimum_size = Vector2(0, 38)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 14)
+	b.modulate = col
+	return b
+
+
+func _make_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+	return sb

@@ -272,7 +272,53 @@ static func run_smoke_tests() -> Array[String]:
 		if not ResourceLoader.exists(lib_p):
 			errors.append("Missing AnimationLibrary '%s'" % lib_p)
 
+	# 6. V7 Dungeons, Ruins & Loot Tables validation
+	for dp: String in ["res://data/dungeons/burial_chamber.tres", "res://data/dungeons/sunken_crypt.tres"]:
+		if not ResourceLoader.exists(dp):
+			errors.append("Missing DungeonConfig '%s'" % dp)
+			continue
+		var dcfg: DungeonConfig = load(dp) as DungeonConfig
+		if dcfg == null:
+			errors.append("'%s' is not a DungeonConfig" % dp)
+		elif dcfg.required_key_item != &"" and ItemDatabase.get_item(dcfg.required_key_item) == null:
+			errors.append("Dungeon '%s' missing required_key_item '%s'" % [dp, String(dcfg.required_key_item)])
+		elif not dcfg.loot_table_path.is_empty() and not ResourceLoader.exists(dcfg.loot_table_path):
+			errors.append("Dungeon '%s' missing loot_table '%s'" % [dp, dcfg.loot_table_path])
+
+	for lt_dir_res: String in _list_tres_files("res://data/loot_tables/"):
+		var lt: LootTable = load(lt_dir_res) as LootTable
+		if lt == null:
+			errors.append("'%s' is not a LootTable" % lt_dir_res)
+			continue
+		for ent: Dictionary in lt.entries:
+			var eid: StringName = StringName(String(ent.get("item_id", "")))
+			if ItemDatabase.get_item(eid) == null:
+				errors.append("LootTable '%s' references missing item '%s'" % [lt_dir_res.get_file(), String(eid)])
+
+	for r_path: String in _list_tres_files("res://data/ruins/"):
+		var rc: RuinConfig = load(r_path) as RuinConfig
+		if rc == null:
+			errors.append("'%s' is not a RuinConfig" % r_path)
+			continue
+		if not rc.loot_table_path.is_empty() and not ResourceLoader.exists(rc.loot_table_path):
+			errors.append("RuinConfig '%s' missing loot_table '%s'" % [r_path.get_file(), rc.loot_table_path])
+
 	return errors
+
+
+static func _list_tres_files(dir_path: String) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return out
+	dir.list_dir_begin()
+	var fn: String = dir.get_next()
+	while not fn.is_empty():
+		if not dir.current_is_dir() and fn.ends_with(".tres"):
+			out.append(dir_path + fn)
+		fn = dir.get_next()
+	dir.list_dir_end()
+	return out
 
 
 func _append_log(txt: String) -> void:

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="RuinConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/ruin_config.gd" id="1_rc"]
+
+[resource]
+script = ExtResource("1_rc")
+ruin_id = &"ruin_bf_stone_tower"
+display_name = "Black Forest Stone Tower"
+allowed_biomes = Array[int]([1])
+flatten_radius = 7.0
+max_slope_deg = 28.0
+skirt_depth = 2.0
+loot_table_path = "res://data/loot_tables/ruin_bf_stone_tower.tres"
+crate_drops = Array[StringName]([&"core_wood", &"stone", &"coins"])
+enemy_id = &"skeleton"
+enemy_count = 2

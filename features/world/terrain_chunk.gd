@@ -49,23 +49,42 @@ func apply_remote_harvestable_damage(uid: String, new_hp: float) -> void:
 func _generate_terrain_mesh() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
 
 	var step: float = CHUNK_SIZE / float(SUBDIVISIONS)
 	var origin_x: float = float(chunk_coords.x) * CHUNK_SIZE
 	var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
 
+	var nearby_lms: Array[Dictionary] = []
+	for dz_n: int in range(-1, 2):
+		for dx_n: int in range(-1, 2):
+			var n_lm: Dictionary = _generator.get_landmark_for_chunk(chunk_coords + Vector2i(dx_n, dz_n))
+			if not n_lm.is_empty():
+				nearby_lms.append(n_lm)
+
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	var colors: PackedColorArray = PackedColorArray()
+	var splats: PackedColorArray = PackedColorArray()
 	var verts_per_row: int = SUBDIVISIONS + 1
 	heights.resize(verts_per_row * verts_per_row)
 	colors.resize(verts_per_row * verts_per_row)
+	splats.resize(verts_per_row * verts_per_row)
 
-	# Pass 1: Sample heightfield once per vertex
+	# Pass 1: Sample heightfield once per vertex + cosine foundation apron flattening around ruins
 	for gz: int in range(verts_per_row):
 		for gx: int in range(verts_per_row):
 			var wx: float = origin_x + float(gx) * step
 			var wz: float = origin_z + float(gz) * step
-			heights[gz * verts_per_row + gx] = _generator.get_height(wx, wz)
+			var h: float = _generator.get_height(wx, wz)
+			for n_lm: Dictionary in nearby_lms:
+				var lp: Vector3 = n_lm["pos"] as Vector3
+				var flat_r: float = float(n_lm.get("flatten_radius", 7.0))
+				var d: float = Vector2(wx - lp.x, wz - lp.z).length()
+				if d < flat_r + 4.0:
+					var t: float = clampf((d - flat_r) / 4.0, 0.0, 1.0)
+					var blend: float = 0.5 + 0.5 * cos(t * PI)
+					h = lerpf(h, lp.y, blend)
+			heights[gz * verts_per_row + gx] = h
 
 	# Pass 2: Compute biome colors, slope cliff blending, shorelines, and elevation tint
 	for gz: int in range(verts_per_row):
@@ -103,6 +122,7 @@ func _generate_terrain_mesh() -> void:
 				col = col.lerp(rock_col, rock_t)
 
 			colors[idx] = col
+			splats[idx] = _generator.get_biome_weights(wx, wz, h)
 
 	for gz: int in range(SUBDIVISIONS):
 		for gx: int in range(SUBDIVISIONS):
@@ -122,14 +142,14 @@ func _generate_terrain_mesh() -> void:
 			var uv11: Vector2 = Vector2(float(gx + 1) / float(SUBDIVISIONS), float(gz + 1) / float(SUBDIVISIONS))
 
 			# Triangle 1 (winding CCW facing +Y)
-			st.set_color(colors[i00]); st.set_uv(uv00); st.add_vertex(p00)
-			st.set_color(colors[i10]); st.set_uv(uv10); st.add_vertex(p10)
-			st.set_color(colors[i11]); st.set_uv(uv11); st.add_vertex(p11)
+			st.set_color(colors[i00]); st.set_custom(0, splats[i00]); st.set_uv(uv00); st.add_vertex(p00)
+			st.set_color(colors[i10]); st.set_custom(0, splats[i10]); st.set_uv(uv10); st.add_vertex(p10)
+			st.set_color(colors[i11]); st.set_custom(0, splats[i11]); st.set_uv(uv11); st.add_vertex(p11)
 
 			# Triangle 2
-			st.set_color(colors[i00]); st.set_uv(uv00); st.add_vertex(p00)
-			st.set_color(colors[i11]); st.set_uv(uv11); st.add_vertex(p11)
-			st.set_color(colors[i01]); st.set_uv(uv01); st.add_vertex(p01)
+			st.set_color(colors[i00]); st.set_custom(0, splats[i00]); st.set_uv(uv00); st.add_vertex(p00)
+			st.set_color(colors[i11]); st.set_custom(0, splats[i11]); st.set_uv(uv11); st.add_vertex(p11)
+			st.set_color(colors[i01]); st.set_custom(0, splats[i01]); st.set_uv(uv01); st.add_vertex(p01)
 
 	st.generate_normals()
 	var array_mesh: ArrayMesh = st.commit()
@@ -195,49 +215,21 @@ func _spawn_landmark_prop(parent: Node3D, piece_id: StringName, local_pos: Vecto
 
 func _build_chunk_landmark() -> void:
 	var lm: Dictionary = _generator.get_landmark_for_chunk(chunk_coords)
-	if lm.is_empty():
-		return
-	var wpos: Vector3 = lm["pos"] as Vector3
-	var ltype: StringName = lm["type"] as StringName
-	var rot_y: float = float(lm.get("rot_y", 0.0))
-	var origin_x: float = float(chunk_coords.x) * CHUNK_SIZE
-	var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
-	var lx: float = wpos.x - origin_x
-	var lz: float = wpos.z - origin_z
-	_landmark_local_pos = Vector2(lx, lz)
+	if not lm.is_empty():
+		var wpos: Vector3 = lm["pos"] as Vector3
+		var origin_x: float = float(chunk_coords.x) * CHUNK_SIZE
+		var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
+		_landmark_local_pos = Vector2(wpos.x - origin_x, wpos.z - origin_z)
+		POISpawner.build_ruin(self, lm, _generator.world_seed, chunk_key)
 
-	# Static layer 1 terrain landmark (deliberately excluded from "build_pieces" and SaveManager)
-	var root: StaticBody3D = StaticBody3D.new()
-	root.name = "Landmark_%s" % String(ltype)
-	root.collision_layer = 1
-	root.collision_mask = 0
-	root.position = Vector3(lx, wpos.y, lz)
-	root.rotation.y = rot_y
-	add_child(root)
-
-	match ltype:
-		&"stone_circle":
-			for i: int in range(6):
-				var ang: float = float(i) * (TAU / 6.0)
-				_spawn_landmark_prop(root, &"ore_boulder", Vector3(cos(ang) * 4.2, -0.2, sin(ang) * 4.2), ang, Vector3(0.85, 1.85, 0.65), Vector3(1.1, 2.2, 0.9), Color(0.46, 0.48, 0.52))
-			_spawn_landmark_prop(root, &"campfire", Vector3.ZERO, 0.0, Vector3.ONE, Vector3(1.0, 0.4, 1.0), Color(0.48, 0.40, 0.34))
-		&"viking_ruin":
-			_spawn_landmark_prop(root, &"wood_wall", Vector3(-2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_landmark_prop(root, &"wood_wall", Vector3(2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_landmark_prop(root, &"wood_wall", Vector3(0.0, 0.0, -2.0), 0.0, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_landmark_prop(root, &"wood_post", Vector3(-2.0, 0.0, 2.0), 0.0, Vector3.ONE, Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
-			_spawn_landmark_prop(root, &"wood_post", Vector3(2.0, 0.0, 2.0), 0.0, Vector3.ONE, Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
-			_spawn_landmark_prop(root, &"campfire", Vector3(0.0, 0.0, 0.0), 0.0, Vector3.ONE, Vector3(1.0, 0.4, 1.0), Color(0.48, 0.40, 0.34))
-		&"watchtower_ruin":
-			for ox: float in [-1.6, 1.6]:
-				for oz: float in [-1.6, 1.6]:
-					_spawn_landmark_prop(root, &"stone_wall", Vector3(ox, 0.0, oz), 0.0 if absf(oz) > absf(ox) else PI * 0.5, Vector3(0.85, 1.1, 0.85), Vector3(1.8, 2.0, 0.55), Color(0.50, 0.52, 0.55))
-			_spawn_landmark_prop(root, &"wood_post", Vector3(-1.4, 2.0, -1.4), 0.0, Vector3(1.0, 1.2, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
-			_spawn_landmark_prop(root, &"wood_post", Vector3(1.4, 2.0, 1.4), 0.0, Vector3(1.0, 1.0, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
-		&"mineral_grove":
-			for i: int in range(3):
-				var ang: float = float(i) * (TAU / 3.0)
-				_spawn_landmark_prop(root, &"ore_boulder", Vector3(cos(ang) * 2.6, -0.25, sin(ang) * 2.6), ang * 1.3, Vector3(1.25, 1.15, 1.25), Vector3(1.6, 1.5, 1.6), Color(0.52, 0.54, 0.56))
+	var d_info: Dictionary = _generator.get_dungeon_entrance_for_chunk(chunk_coords)
+	if not d_info.is_empty():
+		var dpos: Vector3 = d_info["pos"] as Vector3
+		var portal: DungeonPortal = DungeonPortal.new()
+		portal.setup(d_info["dungeon_type"] as StringName, int(d_info["zx"]), int(d_info["zz"]), _generator.world_seed)
+		portal.position = Vector3(dpos.x - float(chunk_coords.x) * CHUNK_SIZE, dpos.y, dpos.z - float(chunk_coords.y) * CHUNK_SIZE)
+		portal.rotation.y = float(d_info.get("rot_y", 0.0))
+		add_child(portal)
 
 
 static func _get_grass_tuft_mesh() -> ArrayMesh:

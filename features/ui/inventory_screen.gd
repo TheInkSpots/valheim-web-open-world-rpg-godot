@@ -68,7 +68,7 @@ var _station_filter: StringName = &""
 var _station_title: String = ""
 var _active_station_node: BuildPiece = null
 var _active_station_level: int = 1
-var _active_chest: BuildPiece = null
+var _active_chest: Node = null
 var _supply_title: String = ""
 var _infinite_supply_items: Array[StringName] = []
 
@@ -145,7 +145,7 @@ func open_for_station(station_id: StringName, station_name: String, station_node
 	refresh()
 
 
-func open_chest(chest_piece: BuildPiece) -> void:
+func open_chest(chest_piece: Node) -> void:
 	clear_station_context(false)
 	_active_chest = chest_piece
 	_infinite_supply_items.clear()

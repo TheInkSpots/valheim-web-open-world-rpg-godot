@@ -138,6 +138,81 @@ def make_material(name, base_rgb, roughness=0.85, metallic=0.0, emission_rgb=Non
     return mat
 
 
+def make_normal_texture(name, size=64, pattern="noise", seed=42, strength=2.6):
+    tex_size = min(size, 128)
+    hmap = [[0.0] * tex_size for _ in range(tex_size)]
+    for y in range(tex_size):
+        for x in range(tex_size):
+            n = ((x * 73856093 ^ y * 19349663 ^ seed * 83492791) & 0xFF) / 255.0
+            if pattern == "fur":
+                h = 0.65 * (math.sin(x * 0.8 + (y // 4) * 1.7) * 0.5 + 0.5) + 0.35 * n
+            elif pattern == "chainmail":
+                cx = (x % 8) - 3.5
+                cy = (y % 8) - 3.5
+                ring = max(0.0, 1.0 - abs(math.sqrt(cx * cx + cy * cy) - 2.6) * 0.9)
+                h = ring * 0.82 + n * 0.18
+            elif pattern == "stone":
+                row = y // 16
+                ox = (x + (row % 2) * 16) % 32
+                h = 0.05 if (y % 16 < 1 or ox < 1) else (0.55 + n * 0.45)
+            elif pattern in ("wood", "planks"):
+                h = 0.68 * (math.sin(y * 0.55 + math.sin(x * 0.18) * 2.0) * 0.5 + 0.5) + 0.32 * n
+                if pattern == "planks" and x % 16 < 1:
+                    h = 0.05
+            elif pattern == "bone":
+                h = 0.5 + 0.35 * math.sin(y * 0.45 + n * 1.5) + 0.15 * n
+            else:
+                h = 0.5 * (math.sin(x * 0.4 + y * 0.3) * 0.5 + 0.5) + 0.5 * n
+            hmap[y][x] = h
+
+    def px(x, y, w, h):
+        dx = (hmap[y][(x + 1) % w] - hmap[y][(x - 1) % w]) * strength
+        dy = (hmap[(y + 1) % h][x] - hmap[(y - 1) % h][x]) * strength
+        nx, ny, nz = -dx, -dy, 1.0
+        inv = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
+        return (int((nx * inv * 0.5 + 0.5) * 255), int((ny * inv * 0.5 + 0.5) * 255), int((nz * inv * 0.5 + 0.5) * 255), 255)
+
+    tmp_path = f"/tmp/valheim_nrm_{name}.png"
+    with open(tmp_path, "wb") as f:
+        f.write(make_png_bytes(tex_size, tex_size, px))
+    img = bpy.data.images.load(tmp_path, check_existing=False)
+    img.name = name
+    img.colorspace_settings.name = "Non-Color"
+    img.pack()
+    return img
+
+
+def make_pbr_material(name, base_rgb, roughness=0.82, metallic=0.0, emission_rgb=None, emission_strength=1.4, pattern="noise", size=128, seed=42):
+    """Stylized-realistic low-poly PBR material with packed Albedo + Normal map."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = make_pixel_texture(name + "_tex", base_rgb, size=size, pattern=pattern if pattern != "chainmail" else "stone", seed=seed)
+    tex.interpolation = "Linear"
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+
+    nrm_tex = nt.nodes.new("ShaderNodeTexImage")
+    nrm_tex.image = make_normal_texture(name + "_nrm", size=size, pattern=pattern, seed=seed + 7)
+    nrm_tex.interpolation = "Linear"
+    nrm_map = nt.nodes.new("ShaderNodeNormalMap")
+    nrm_map.inputs["Strength"].default_value = 0.72
+    nt.links.new(nrm_tex.outputs["Color"], nrm_map.inputs["Color"])
+    nt.links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
+
+    if emission_rgb is not None:
+        bsdf.inputs["Emission Color"].default_value = (emission_rgb[0] / 255.0, emission_rgb[1] / 255.0, emission_rgb[2] / 255.0, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
 def _ensure_uv_layer(bm):
     uv_layer = bm.loops.layers.uv.verify()
     for f in bm.faces:
