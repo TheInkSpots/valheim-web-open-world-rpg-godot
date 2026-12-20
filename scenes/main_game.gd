@@ -228,6 +228,7 @@ func _setup_ui() -> void:
 	build_menu = BuildMenu.new()
 	build_menu.name = "BuildMenu"
 	add_child(build_menu)
+	build_menu.bind_player(player)
 	build_menu.piece_selected.connect(func(pid: StringName) -> void: build_system.select_piece(pid))
 	build_menu.closed.connect(_resume_gameplay)
 
@@ -344,6 +345,8 @@ func _toggle_build_menu() -> void:
 		build_menu.close_menu()
 	else:
 		_close_all_modals()
+		if build_system != null:
+			build_menu.set_selected_piece(build_system.selected_piece_id)
 		build_menu.open_menu()
 		_set_ui_mode(true)
 

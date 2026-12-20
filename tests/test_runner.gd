@@ -34,6 +34,7 @@ func _run_all_tests() -> void:
 	await _test_v2_features_and_gm_map()
 	await _test_v3_ranch_blood_magic_and_rigs()
 	await _test_v4_fixes()
+	await _test_v5_features()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -71,7 +72,7 @@ func _test_survival_food_and_skills() -> void:
 	stats.initialize(hc)
 
 	_assert(is_equal_approx(hc.max_hp, 25.0), "Base HP starts at 25")
-	_assert(is_equal_approx(stats.max_stamina, 50.0), "Base Stamina starts at 50")
+	_assert(is_equal_approx(stats.max_stamina, 100.0), "Base Stamina starts at 100")
 	_assert(is_equal_approx(stats.max_eitr, 0.0), "Base Eitr starts at 0")
 
 	var meat: ItemData = ItemDatabase.get_item(&"cooked_boar_meat")
@@ -987,4 +988,139 @@ func _test_v4_fixes() -> void:
 				dock_ok = (640.0 + pc.offset_left) >= 368.0 and (640.0 + pc.offset_right) <= 936.0
 	_assert(bl_ok and dock_ok, "HUD1 bottom-left vitals & center hotbar stay clear of 1280x720 lower-right chatbox")
 	hud.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v5_features() -> void:
+	# 1. All 35 build pieces have emoji metadata & 64x64 Blender-rendered PNG icons
+	var total_pieces: int = ItemDatabase.build_piece_order.size()
+	var missing_emoji: int = 0
+	var bad_icon: int = 0
+	for pid: StringName in ItemDatabase.build_piece_order:
+		var pd: BuildPieceData = ItemDatabase.get_build_piece(pid)
+		if pd == null or pd.emoji_icon.is_empty():
+			missing_emoji += 1
+		var tex: Texture2D = ItemIconLibrary.get_build_icon(pid)
+		if tex == null or tex.get_size() != Vector2(64, 64):
+			bad_icon += 1
+	_assert(total_pieces == 35 and missing_emoji == 0 and bad_icon == 0, "All 35 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
+
+	# 2. BuildMenu UI layout (1280x720), category filter, focus & selection signal
+	var bm: BuildMenu = BuildMenu.new()
+	add_child(bm)
+	await get_tree().process_frame
+	bm.open_menu()
+	await get_tree().process_frame
+	var bm_sz: Vector2 = bm._panel.size
+	_assert(bm_sz.x <= 1280.0 and bm_sz.y <= 720.0, "BuildMenu fits inside 1280x720 (%.0fx%.0f)" % [bm_sz.x, bm_sz.y])
+	var all_count: int = bm._grid.get_child_count()
+	bm.set_category(&"ship")
+	await get_tree().process_frame
+	var ship_count: int = bm._grid.get_child_count()
+	_assert(all_count == 35 and ship_count == 4, "BuildMenu category filter switches All(35) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
+	bm.set_category(&"all")
+	await get_tree().process_frame
+	bm.open_menu()
+	await get_tree().process_frame
+	var picked: Array[StringName] = []
+	bm.piece_selected.connect(func(pid: StringName) -> void: picked.append(pid))
+	var first_btn: Button = bm._grid.get_child(0) as Button
+	_assert(first_btn != null and get_viewport().gui_get_focus_owner() == first_btn, "BuildMenu focuses first piece card on open")
+	if first_btn != null:
+		first_btn.pressed.emit()
+	_assert(picked.size() == 1 and picked[0] == ItemDatabase.build_piece_order[0], "BuildMenu card click emits piece_selected")
+	bm.queue_free()
+
+	# 3. Default stamina = 100 and GameConfig.base_stamina flows through recompute & respawn
+	_assert(is_equal_approx(GameConfig.base_stamina, 100.0), "GameConfig.base_stamina defaults to 100")
+	var prev_cfg_stam: float = GameConfig.base_stamina
+	var hc5: HealthComponent = HealthComponent.new()
+	var st5: SurvivalStatsComponent = SurvivalStatsComponent.new()
+	add_child(hc5)
+	add_child(st5)
+	st5.initialize(hc5)
+	GameConfig.base_stamina = 125.0
+	st5._recompute_max_pools()
+	var recomputed_ok: bool = is_equal_approx(st5.max_stamina, 125.0)
+	st5.on_player_respawned()
+	var respawn_ok: bool = is_equal_approx(st5.stamina, 125.0) and is_equal_approx(st5.max_stamina, 125.0)
+	GameConfig.base_stamina = prev_cfg_stam
+	hc5.queue_free()
+	st5.queue_free()
+	_assert(recomputed_ok and respawn_ok, "SurvivalStatsComponent respects GameConfig.base_stamina on recompute and respawn")
+
+	# 4. Deterministic 30-seed WorldSeedGenerator sweep + terrain complexity check
+	var digests: Dictionary = {}
+	var bad_seeds: int = 0
+	for s_idx: int in range(30):
+		var seed_v: int = 1000 + s_idx * 7919
+		var ga: WorldSeedGenerator = WorldSeedGenerator.new(seed_v)
+		var gb: WorldSeedGenerator = WorldSeedGenerator.new(seed_v)
+		if not is_equal_approx(ga.get_height(240.0, -180.0), gb.get_height(240.0, -180.0)):
+			bad_seeds += 1
+		if not is_equal_approx(ga.get_height(0.0, 0.0), 6.0) or ga.get_biome(0.0, 0.0) != WorldSeedGenerator.Biome.MEADOWS:
+			bad_seeds += 1
+		var sig: String = "%.2f_%.2f_%.2f" % [ga.get_height(320.0, 140.0), ga.get_height(-520.0, 410.0), ga.get_height(900.0, -650.0)]
+		digests[sig] = true
+	_assert(bad_seeds == 0 and digests.size() >= 25, "30-seed WorldSeedGenerator sweep deterministic with %d distinct maps (bad=%d)" % [digests.size(), bad_seeds])
+
+	var gen_c: WorldSeedGenerator = WorldSeedGenerator.new(133742)
+	var has_water: bool = false
+	var has_mountain: bool = false
+	var has_steep: bool = false
+	var seen_biomes: Dictionary = {}
+	for gz: int in range(-12, 13):
+		for gx: int in range(-12, 13):
+			var wx: float = float(gx) * 520.0
+			var wz: float = float(gz) * 520.0
+			var h: float = gen_c.get_height(wx, wz)
+			if h < 0.0:
+				has_water = true
+			if h > 24.0:
+				has_mountain = true
+			var dhx: float = absf(gen_c.get_height(wx + 4.0, wz) - h) / 4.0
+			var dhz: float = absf(gen_c.get_height(wx, wz + 4.0) - h) / 4.0
+			if Vector2(dhx, dhz).length() > 0.5:
+				has_steep = true
+			seen_biomes[int(gen_c.get_biome_at_height(wx, wz, h))] = true
+	var lm_count: int = 0
+	var lm_det_ok: bool = true
+	for cz: int in range(-6, 7):
+		for cx: int in range(-6, 7):
+			var lm1: Dictionary = gen_c.get_landmark_for_chunk(Vector2i(cx, cz))
+			var lm2: Dictionary = gen_c.get_landmark_for_chunk(Vector2i(cx, cz))
+			if lm1 != lm2:
+				lm_det_ok = false
+			if not lm1.is_empty():
+				lm_count += 1
+	_assert(has_water and has_mountain and has_steep and seen_biomes.size() >= 5 and lm_count > 0 and lm_det_ok, "Complex world gen produces water, mountains, steep cliffs, %d biomes & %d deterministic landmarks" % [seen_biomes.size(), lm_count])
+
+	# 5. WorldMapOverlay (zoom/pan/bounds/timing) & HudCircularMinimap (32x32 shaded texture)
+	var streamer: WorldStreamer = WorldStreamer.new()
+	add_child(streamer)
+	streamer.generator = gen_c
+	var dummy_p: Node3D = Node3D.new()
+	add_child(dummy_p)
+	var wmap: WorldMapOverlay = WorldMapOverlay.new()
+	add_child(wmap)
+	wmap.bind_world(streamer, dummy_p)
+	await get_tree().process_frame
+	var t0: int = Time.get_ticks_msec()
+	wmap.toggle_map()
+	var render_ms: int = Time.get_ticks_msec() - t0
+	wmap.set_zoom_level(2) # 4x
+	wmap.set_zoom_level(3) # 8x
+	var map_ok: bool = wmap._map_texture != null and wmap._map_texture.get_size() == Vector2(200, 200) and wmap._panel.size.x <= 1280.0 and wmap._panel.size.y <= 720.0
+	_assert(map_ok and render_ms < 500, "WorldMapOverlay renders 200x200 zoomed map inside 1280x720 (%dms)" % render_ms)
+
+	var minimap: HudCircularMinimap = HudCircularMinimap.new()
+	add_child(minimap)
+	await get_tree().process_frame
+	minimap.update_map(streamer, Vector3.ZERO, 0.0, Vector2(0.7, 0.7), [])
+	_assert(minimap._map_texture != null and minimap._map_texture.get_size() == Vector2(32, 32), "HudCircularMinimap caches 32x32 shaded topographic texture")
+
+	minimap.queue_free()
+	wmap.queue_free()
+	dummy_p.queue_free()
+	streamer.queue_free()
 	await get_tree().process_frame

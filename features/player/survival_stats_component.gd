@@ -1,12 +1,12 @@
 class_name SurvivalStatsComponent
 extends Node
-## Owns player survival state: Health (base 25), Stamina (base 50), Eitr (base 0),
+## Owns player survival state: Health (base 25), Stamina (base 100), Eitr (base 0),
 ## 3-Slot Food System (no duplicates, decays below 50%), Comfort & Rested Buff,
 ## Environmental Status Effects (Wet, Cold, Freezing, Poison, Smoke, No Skill Drain),
 ## PvP toggle, and Forsaken Power activation (F: 5m buff / 20m cooldown).
 
 const BASE_HEALTH: float = 25.0
-const BASE_STAMINA: float = 50.0
+const BASE_STAMINA: float = 100.0
 const BASE_EITR: float = 0.0
 const MAX_FOOD_SLOTS: int = 3
 const FORSAKEN_DURATION: float = 300.0 # 5 minutes
@@ -41,12 +41,22 @@ var _dot_accumulator: float = 0.0
 var _emit_accumulator: float = 0.0
 
 
+func _get_base_health() -> float:
+	return GameConfig.base_health if GameConfig != null else BASE_HEALTH
+
+
+func _get_base_stamina() -> float:
+	return GameConfig.base_stamina if GameConfig != null else BASE_STAMINA
+
+
 func initialize(p_health: HealthComponent) -> void:
 	health_component = p_health
-	health_component.max_hp = GameConfig.base_health
-	health_component.hp = GameConfig.base_health
-	max_stamina = GameConfig.base_stamina
-	stamina = GameConfig.base_stamina
+	var bh: float = _get_base_health()
+	var bs: float = _get_base_stamina()
+	health_component.max_hp = bh
+	health_component.hp = bh
+	max_stamina = bs
+	stamina = bs
 	_recompute_max_pools()
 	_emit_hud_update()
 
@@ -277,8 +287,8 @@ func on_player_respawned() -> void:
 	active_effects.clear()
 	add_status_effect(&"no_skill_drain", NO_SKILL_DRAIN_DURATION)
 	_recompute_max_pools()
-	health_component.revive(BASE_HEALTH)
-	stamina = BASE_STAMINA
+	health_component.revive(_get_base_health())
+	stamina = _get_base_stamina()
 	eitr = 0.0
 	_emit_hud_update()
 
@@ -374,7 +384,7 @@ func _tick_regeneration(delta: float) -> void:
 	if _stamina_pause_timer > 0.0:
 		_stamina_pause_timer -= delta
 	else:
-		stamina = minf(max_stamina, stamina + 14.0 * stam_regen_mult * delta)
+		stamina = minf(max_stamina, stamina + 18.0 * stam_regen_mult * delta)
 
 	if max_eitr > 0.0:
 		if _eitr_pause_timer > 0.0:
@@ -393,8 +403,8 @@ func _recompute_max_pools() -> void:
 		eitr_bonus += slot.get_effective_eitr()
 
 	if health_component != null:
-		health_component.set_max_hp(BASE_HEALTH + hp_bonus, false)
-	max_stamina = BASE_STAMINA + stam_bonus
+		health_component.set_max_hp(_get_base_health() + hp_bonus, false)
+	max_stamina = _get_base_stamina() + stam_bonus
 	stamina = minf(stamina, max_stamina)
 	max_eitr = BASE_EITR + eitr_bonus
 	eitr = minf(eitr, max_eitr)
@@ -424,7 +434,7 @@ func serialize() -> Dictionary:
 	for slot: FoodSlotState in food_slots:
 		foods_arr.append(slot.serialize())
 	return {
-		"hp": health_component.hp if health_component != null else BASE_HEALTH,
+		"hp": health_component.hp if health_component != null else _get_base_health(),
 		"stamina": stamina,
 		"eitr": eitr,
 		"foods": foods_arr,
@@ -444,8 +454,8 @@ func deserialize(data: Dictionary) -> void:
 				food_slots.append(slot)
 	_recompute_max_pools()
 	if health_component != null:
-		health_component.hp = clampf(float(data.get("hp", BASE_HEALTH)), 1.0, health_component.max_hp)
-	stamina = clampf(float(data.get("stamina", BASE_STAMINA)), 0.0, max_stamina)
+		health_component.hp = clampf(float(data.get("hp", _get_base_health())), 1.0, health_component.max_hp)
+	stamina = clampf(float(data.get("stamina", _get_base_stamina())), 0.0, max_stamina)
 	eitr = clampf(float(data.get("eitr", 0.0)), 0.0, max_eitr)
 	equipped_forsaken_power = StringName(data.get("equipped_forsaken", ""))
 	pvp_enabled = bool(data.get("pvp", false))

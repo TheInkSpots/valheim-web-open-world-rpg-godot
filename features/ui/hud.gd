@@ -18,8 +18,8 @@ var _vitals_orb: HudVitalsOrb
 
 var _last_hp: float = 25.0
 var _last_max_hp: float = 25.0
-var _last_stam: float = 50.0
-var _last_max_stam: float = 50.0
+var _last_stam: float = 100.0
+var _last_max_stam: float = 100.0
 var _last_eitr: float = 0.0
 var _last_max_eitr: float = 0.0
 

@@ -7,8 +7,8 @@ extends Control
 var hp: float = 25.0
 var max_hp: float = 25.0
 var blood_shield: float = 0.0
-var stamina: float = 50.0
-var max_stamina: float = 50.0
+var stamina: float = 100.0
+var max_stamina: float = 100.0
 var eitr: float = 0.0
 var max_eitr: float = 0.0
 var armor_val: float = 0.0

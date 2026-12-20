@@ -1,23 +1,25 @@
 class_name HudCircularMinimap
 extends Control
-## Custom-drawn Circular Live Biome Minimap in the top-right HUD corner.
-## Renders sampled biome colors inside a bronze-framed circle, player heading arrow,
-## wind direction rim arrow, Sacrificial Stones marker, and remote co-op Viking dots.
+## Custom-drawn Circular Live Topographic Minimap in the top-right HUD corner.
+## Renders a cached 32x32 shaded biome/elevation ImageTexture inside a bronze bezel,
+## with player heading arrow, wind direction rim arrow, origin cross, and remote Viking dots.
 
 const MAP_WORLD_RADIUS: float = 160.0
-const GRID_STEPS: int = 9 # 9x9 cached biome sample cells (cheap for WebGL 2.0)
+const TEX_SIZE: int = 32
 
 var player_pos: Vector3 = Vector3.ZERO
 var player_yaw: float = 0.0
 var wind_dir: Vector2 = Vector2(0.7, 0.7)
 var remote_positions: Array[Vector3] = []
 var _last_sample_pos: Vector3 = Vector3(999999.0, 0.0, 999999.0)
-var _cached_colors: PackedColorArray = PackedColorArray()
+var _map_image: Image = null
+var _map_texture: ImageTexture = null
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(136, 136)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func update_map(streamer: WorldStreamer, p_pos: Vector3, p_yaw: float, p_wind: Vector2, p_remotes: Array[Vector3]) -> void:
@@ -27,7 +29,7 @@ func update_map(streamer: WorldStreamer, p_pos: Vector3, p_yaw: float, p_wind: V
 	remote_positions = p_remotes
 
 	if streamer != null and streamer.generator != null:
-		if _cached_colors.is_empty() or _last_sample_pos.distance_to(p_pos) >= 4.0:
+		if _map_texture == null or _last_sample_pos.distance_to(p_pos) >= 4.0:
 			_last_sample_pos = p_pos
 			_resample_biomes(streamer)
 	queue_redraw()
@@ -35,15 +37,50 @@ func update_map(streamer: WorldStreamer, p_pos: Vector3, p_yaw: float, p_wind: V
 
 func _resample_biomes(streamer: WorldStreamer) -> void:
 	var gen: WorldSeedGenerator = streamer.generator
-	_cached_colors.resize(GRID_STEPS * GRID_STEPS)
-	var half: float = float(GRID_STEPS - 1) * 0.5
-	for gz: int in range(GRID_STEPS):
-		for gx: int in range(GRID_STEPS):
+	if _map_image == null:
+		_map_image = Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
+
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(TEX_SIZE * TEX_SIZE)
+	var half: float = float(TEX_SIZE - 1) * 0.5
+
+	for gz: int in range(TEX_SIZE):
+		var wz: float = player_pos.z + ((float(gz) - half) / half) * MAP_WORLD_RADIUS
+		for gx: int in range(TEX_SIZE):
 			var wx: float = player_pos.x + ((float(gx) - half) / half) * MAP_WORLD_RADIUS
-			var wz: float = player_pos.z + ((float(gz) - half) / half) * MAP_WORLD_RADIUS
-			var biome: WorldSeedGenerator.Biome = gen.get_biome(wx, wz)
+			heights[gz * TEX_SIZE + gx] = gen.get_height(wx, wz)
+
+	for gz: int in range(TEX_SIZE):
+		var nz: float = (float(gz) - half) / half
+		var wz: float = player_pos.z + nz * MAP_WORLD_RADIUS
+		for gx: int in range(TEX_SIZE):
+			var nx: float = (float(gx) - half) / half
+			if nx * nx + nz * nz > 1.0:
+				_map_image.set_pixel(gx, gz, Color(0.0, 0.0, 0.0, 0.0))
+				continue
+			var wx: float = player_pos.x + nx * MAP_WORLD_RADIUS
+			var h: float = heights[gz * TEX_SIZE + gx]
+			var biome: WorldSeedGenerator.Biome = gen.get_biome_at_height(wx, wz, h)
 			var col: Color = WorldSeedGenerator.get_biome_color(biome)
-			_cached_colors[gz * GRID_STEPS + gx] = col
+			if h < WorldSeedGenerator.SEA_LEVEL - 0.6:
+				var dt: float = clampf((-h - 0.6) / 14.0, 0.0, 1.0)
+				col = Color(0.16, 0.42, 0.64).lerp(Color(0.07, 0.19, 0.36), dt)
+			else:
+				var h_l: float = heights[gz * TEX_SIZE + maxi(0, gx - 1)]
+				var h_r: float = heights[gz * TEX_SIZE + mini(TEX_SIZE - 1, gx + 1)]
+				var h_u: float = heights[maxi(0, gz - 1) * TEX_SIZE + gx]
+				var h_d: float = heights[mini(TEX_SIZE - 1, gz + 1) * TEX_SIZE + gx]
+				var shade: float = clampf((h_l - h_r + h_u - h_d) * 0.032, -0.26, 0.26)
+				col = col.lightened(shade) if shade > 0.0 else col.darkened(-shade)
+				if h < 1.1:
+					col = col.lerp(Color(0.84, 0.76, 0.56), 0.50)
+			col.a = 1.0
+			_map_image.set_pixel(gx, gz, col)
+
+	if _map_texture == null:
+		_map_texture = ImageTexture.create_from_image(_map_image)
+	else:
+		_map_texture.update(_map_image)
 
 
 func _draw() -> void:
@@ -53,21 +90,11 @@ func _draw() -> void:
 	# Base ocean/slate circle backing
 	draw_circle(center, radius, Color(0.08, 0.16, 0.24, 0.94))
 
-	# Draw sampled biome tiles clipped within the radar circle
-	if _cached_colors.size() == GRID_STEPS * GRID_STEPS:
-		var cell_px: float = (radius * 2.0) / float(GRID_STEPS)
-		var half: float = float(GRID_STEPS) * 0.5
-		for gz: int in range(GRID_STEPS):
-			for gx: int in range(GRID_STEPS):
-				var lx: float = (float(gx) + 0.5 - half) * cell_px
-				var lz: float = (float(gz) + 0.5 - half) * cell_px
-				var dist: float = sqrt(lx * lx + lz * lz)
-				if dist <= radius - 2.0:
-					var col: Color = _cached_colors[gz * GRID_STEPS + gx]
-					var tile_r: float = clampf(radius - dist, 2.0, cell_px * 0.72)
-					draw_circle(center + Vector2(lx, lz), tile_r, col)
+	if _map_texture != null:
+		var map_rect: Rect2 = Rect2(center - Vector2(radius, radius), Vector2(radius * 2.0, radius * 2.0))
+		draw_texture_rect(_map_texture, map_rect, false)
 
-	# Subtle radar ring lines
+	# Subtle radar ring lines & bronze bezel
 	draw_arc(center, radius * 0.5, 0.0, TAU, 32, Color(1.0, 1.0, 1.0, 0.12), 1.0)
 	draw_arc(center, radius, 0.0, TAU, 40, Color(0.78, 0.60, 0.30, 0.95), 2.5)
 	draw_arc(center, radius + 2.0, 0.0, TAU, 40, Color(0.05, 0.06, 0.08, 0.85), 1.5)

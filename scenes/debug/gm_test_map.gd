@@ -101,7 +101,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			task_tracker.toggle_tracker()
 			get_viewport().set_input_as_handled()
 		elif kc == KEY_B:
-			build_menu.open_menu() if not build_menu.visible else build_menu.close_menu()
+			if not build_menu.visible:
+				if build_system != null:
+					build_menu.set_selected_piece(build_system.selected_piece_id)
+				build_menu.open_menu()
+			else:
+				build_menu.close_menu()
 			_set_ui_mode(build_menu.visible)
 			get_viewport().set_input_as_handled()
 	if event.is_action_pressed(&"toggle_inventory"):
@@ -191,6 +196,7 @@ func _setup_ui() -> void:
 
 	build_menu = BuildMenu.new()
 	add_child(build_menu)
+	build_menu.bind_player(player)
 	build_menu.piece_selected.connect(func(pid: StringName) -> void: build_system.select_piece(pid))
 	build_menu.closed.connect(func() -> void: _set_ui_mode(false))
 

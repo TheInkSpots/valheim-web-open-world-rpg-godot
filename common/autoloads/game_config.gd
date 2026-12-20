@@ -12,7 +12,7 @@ var start_time_of_day: float = 0.25
 var default_weather: String = "CLEAR"
 var time_scale: float = 1.0
 var base_health: float = 25.0
-var base_stamina: float = 50.0
+var base_stamina: float = 100.0
 var player_damage_multiplier: float = 1.0
 var starter_items: Dictionary = {
 	"stone_axe": 1,

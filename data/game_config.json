@@ -7,7 +7,7 @@
   "default_weather": "CLEAR",
   "time_scale": 1.0,
   "base_health": 25.0,
-  "base_stamina": 50.0,
+  "base_stamina": 100.0,
   "player_damage_multiplier": 1.0,
   "starter_items": {
     "stone_axe": 1,

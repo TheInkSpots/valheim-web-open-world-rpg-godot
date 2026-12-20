@@ -1,16 +1,19 @@
 class_name TerrainChunk
 extends Node3D
 ## 64m x 64m procedural terrain zone (ZDO chunk).
-## Builds low-poly stylized terrain mesh + collision, MultiMeshInstance3D batched grass,
-## and deterministic harvestables respecting SaveManager delta removals.
+## Builds low-poly stylized terrain mesh (20x20) with slope-based cliff rock shading,
+## MultiMeshInstance3D batched grass, clustered harvestables, and deterministic landmarks.
 
 const CHUNK_SIZE: float = 64.0
-const SUBDIVISIONS: int = 16 # 4m grid resolution -> crisp Valheim low-poly look & fast WebGL gen
+const SUBDIVISIONS: int = 20 # 3.2m grid resolution -> crisp rivers/cliffs, 800 tris/chunk
+
+static var _prop_scene_cache: Dictionary = {} # String -> PackedScene or null
 
 var chunk_coords: Vector2i = Vector2i.ZERO
 var chunk_key: String = "0,0"
 var _generator: WorldSeedGenerator
 var _harvestables: Dictionary = {} # uid -> HarvestableNode
+var _landmark_local_pos: Vector2 = Vector2(-9999.0, -9999.0)
 
 
 func build_chunk(coords: Vector2i, generator: WorldSeedGenerator) -> void:
@@ -21,6 +24,7 @@ func build_chunk(coords: Vector2i, generator: WorldSeedGenerator) -> void:
 	position = Vector3(float(coords.x) * CHUNK_SIZE, 0.0, float(coords.y) * CHUNK_SIZE)
 
 	_generate_terrain_mesh()
+	_build_chunk_landmark()
 	_populate_multimesh_grass()
 	_populate_harvestables()
 	_spawn_altars_in_chunk()
@@ -55,22 +59,48 @@ func _generate_terrain_mesh() -> void:
 	heights.resize(verts_per_row * verts_per_row)
 	colors.resize(verts_per_row * verts_per_row)
 
+	# Pass 1: Sample heightfield once per vertex
 	for gz: int in range(verts_per_row):
 		for gx: int in range(verts_per_row):
-			var lx: float = float(gx) * step
-			var lz: float = float(gz) * step
-			var wx: float = origin_x + lx
-			var wz: float = origin_z + lz
-			var h: float = _generator.get_height(wx, wz)
-			var biome: WorldSeedGenerator.Biome = _generator.get_biome(wx, wz)
-			var col: Color = WorldSeedGenerator.get_biome_color(biome)
-			# Beach sand tint near sea level
-			if h > -0.7 and h < 1.3 and biome != WorldSeedGenerator.Biome.SWAMPS and biome != WorldSeedGenerator.Biome.ASHLANDS:
-				col = col.lerp(Color(0.76, 0.68, 0.48), 0.65)
-			elif h < -1.0:
-				col = Color(0.18, 0.24, 0.30)
+			var wx: float = origin_x + float(gx) * step
+			var wz: float = origin_z + float(gz) * step
+			heights[gz * verts_per_row + gx] = _generator.get_height(wx, wz)
+
+	# Pass 2: Compute biome colors, slope cliff blending, shorelines, and elevation tint
+	for gz: int in range(verts_per_row):
+		for gx: int in range(verts_per_row):
 			var idx: int = gz * verts_per_row + gx
-			heights[idx] = h
+			var wx: float = origin_x + float(gx) * step
+			var wz: float = origin_z + float(gz) * step
+			var h: float = heights[idx]
+			var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
+			var col: Color = WorldSeedGenerator.get_biome_color(biome)
+
+			var h_l: float = heights[gz * verts_per_row + (gx - 1)] if gx > 0 else _generator.get_height(wx - step, wz)
+			var h_r: float = heights[gz * verts_per_row + (gx + 1)] if gx < SUBDIVISIONS else _generator.get_height(wx + step, wz)
+			var h_u: float = heights[(gz - 1) * verts_per_row + gx] if gz > 0 else _generator.get_height(wx, wz - step)
+			var h_d: float = heights[(gz + 1) * verts_per_row + gx] if gz < SUBDIVISIONS else _generator.get_height(wx, wz + step)
+			var slope: float = Vector2(h_r - h_l, h_d - h_u).length() / (2.0 * step)
+
+			if h < -1.0:
+				var depth_t: float = clampf((-h - 1.0) / 14.0, 0.0, 1.0)
+				col = Color(0.20, 0.27, 0.34).lerp(Color(0.08, 0.12, 0.18), depth_t)
+			elif h > -0.8 and h < 1.3 and biome != WorldSeedGenerator.Biome.SWAMPS and biome != WorldSeedGenerator.Biome.ASHLANDS:
+				var sand_t: float = clampf(1.0 - absf(h - 0.25) / 1.15, 0.0, 1.0)
+				col = col.lerp(Color(0.76, 0.68, 0.48), sand_t * 0.72)
+			else:
+				var elev_t: float = clampf((h - 4.0) / 40.0, -0.08, 0.14)
+				col = col.lightened(elev_t) if elev_t > 0.0 else col.darkened(-elev_t)
+
+			if slope > 0.46 and h > -0.5:
+				var rock_col: Color = Color(0.36, 0.37, 0.40)
+				if biome == WorldSeedGenerator.Biome.ASHLANDS:
+					rock_col = Color(0.22, 0.16, 0.15)
+				elif biome == WorldSeedGenerator.Biome.DEEP_NORTH:
+					rock_col = Color(0.56, 0.66, 0.74)
+				var rock_t: float = clampf((slope - 0.46) / 0.42, 0.0, 0.92)
+				col = col.lerp(rock_col, rock_t)
+
 			colors[idx] = col
 
 	for gz: int in range(SUBDIVISIONS):
@@ -119,6 +149,96 @@ func _generate_terrain_mesh() -> void:
 	add_child(body)
 
 
+static func _get_cached_prop_scene(path: String) -> PackedScene:
+	if _prop_scene_cache.has(path):
+		return _prop_scene_cache[path] as PackedScene
+	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	_prop_scene_cache[path] = ps
+	return ps
+
+
+func _spawn_landmark_prop(parent: Node3D, piece_id: StringName, local_pos: Vector3, rot_y: float, p_scale: Vector3 = Vector3.ONE, fallback_size: Vector3 = Vector3(1.5, 2.0, 1.5), fallback_col: Color = Color(0.45, 0.46, 0.50)) -> void:
+	var ps: PackedScene = null
+	if piece_id == &"ore_boulder":
+		ps = _get_cached_prop_scene("res://assets/models/world/ores/ore_boulder.glb")
+	else:
+		ps = BuildPiece.preload_piece_scene(piece_id)
+
+	var visual: Node3D = null
+	if ps != null:
+		visual = ps.instantiate() as Node3D
+		if visual != null:
+			VisualRigAdapter.apply_nearest_filter(visual)
+	if visual == null:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = fallback_size
+		mi.mesh = bm
+		mi.position.y = fallback_size.y * 0.5
+		mi.material_override = PixelMaterialLibrary.get_material(piece_id, fallback_col)
+		visual = mi
+
+	visual.position = local_pos
+	visual.rotation.y = rot_y
+	visual.scale = p_scale
+	parent.add_child(visual)
+
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var bs: BoxShape3D = BoxShape3D.new()
+	bs.size = fallback_size * p_scale
+	col.shape = bs
+	col.position = local_pos + Vector3(0.0, bs.size.y * 0.5, 0.0)
+	col.rotation.y = rot_y
+	parent.add_child(col)
+
+
+func _build_chunk_landmark() -> void:
+	var lm: Dictionary = _generator.get_landmark_for_chunk(chunk_coords)
+	if lm.is_empty():
+		return
+	var wpos: Vector3 = lm["pos"] as Vector3
+	var ltype: StringName = lm["type"] as StringName
+	var rot_y: float = float(lm.get("rot_y", 0.0))
+	var origin_x: float = float(chunk_coords.x) * CHUNK_SIZE
+	var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
+	var lx: float = wpos.x - origin_x
+	var lz: float = wpos.z - origin_z
+	_landmark_local_pos = Vector2(lx, lz)
+
+	# Static layer 1 terrain landmark (deliberately excluded from "build_pieces" and SaveManager)
+	var root: StaticBody3D = StaticBody3D.new()
+	root.name = "Landmark_%s" % String(ltype)
+	root.collision_layer = 1
+	root.collision_mask = 0
+	root.position = Vector3(lx, wpos.y, lz)
+	root.rotation.y = rot_y
+	add_child(root)
+
+	match ltype:
+		&"stone_circle":
+			for i: int in range(6):
+				var ang: float = float(i) * (TAU / 6.0)
+				_spawn_landmark_prop(root, &"ore_boulder", Vector3(cos(ang) * 4.2, -0.2, sin(ang) * 4.2), ang, Vector3(0.85, 1.85, 0.65), Vector3(1.1, 2.2, 0.9), Color(0.46, 0.48, 0.52))
+			_spawn_landmark_prop(root, &"campfire", Vector3.ZERO, 0.0, Vector3.ONE, Vector3(1.0, 0.4, 1.0), Color(0.48, 0.40, 0.34))
+		&"viking_ruin":
+			_spawn_landmark_prop(root, &"wood_wall", Vector3(-2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+			_spawn_landmark_prop(root, &"wood_wall", Vector3(2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+			_spawn_landmark_prop(root, &"wood_wall", Vector3(0.0, 0.0, -2.0), 0.0, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+			_spawn_landmark_prop(root, &"wood_post", Vector3(-2.0, 0.0, 2.0), 0.0, Vector3.ONE, Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
+			_spawn_landmark_prop(root, &"wood_post", Vector3(2.0, 0.0, 2.0), 0.0, Vector3.ONE, Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
+			_spawn_landmark_prop(root, &"campfire", Vector3(0.0, 0.0, 0.0), 0.0, Vector3.ONE, Vector3(1.0, 0.4, 1.0), Color(0.48, 0.40, 0.34))
+		&"watchtower_ruin":
+			for ox: float in [-1.6, 1.6]:
+				for oz: float in [-1.6, 1.6]:
+					_spawn_landmark_prop(root, &"stone_wall", Vector3(ox, 0.0, oz), 0.0 if absf(oz) > absf(ox) else PI * 0.5, Vector3(0.85, 1.1, 0.85), Vector3(1.8, 2.0, 0.55), Color(0.50, 0.52, 0.55))
+			_spawn_landmark_prop(root, &"wood_post", Vector3(-1.4, 2.0, -1.4), 0.0, Vector3(1.0, 1.2, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
+			_spawn_landmark_prop(root, &"wood_post", Vector3(1.4, 2.0, 1.4), 0.0, Vector3(1.0, 1.0, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
+		&"mineral_grove":
+			for i: int in range(3):
+				var ang: float = float(i) * (TAU / 3.0)
+				_spawn_landmark_prop(root, &"ore_boulder", Vector3(cos(ang) * 2.6, -0.25, sin(ang) * 2.6), ang * 1.3, Vector3(1.25, 1.15, 1.25), Vector3(1.6, 1.5, 1.6), Color(0.52, 0.54, 0.56))
+
+
 func _populate_multimesh_grass() -> void:
 	# Batch grass tufts into a single MultiMeshInstance3D draw call per chunk
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -132,12 +252,14 @@ func _populate_multimesh_grass() -> void:
 	for _i: int in range(72):
 		var lx: float = rng.randf_range(1.0, CHUNK_SIZE - 1.0)
 		var lz: float = rng.randf_range(1.0, CHUNK_SIZE - 1.0)
+		if Vector2(lx, lz).distance_squared_to(_landmark_local_pos) < 36.0:
+			continue
 		var wx: float = origin_x + lx
 		var wz: float = origin_z + lz
 		var h: float = _generator.get_height(wx, wz)
 		if h < 1.0:
 			continue
-		var biome: WorldSeedGenerator.Biome = _generator.get_biome(wx, wz)
+		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
 		if biome in [WorldSeedGenerator.Biome.OCEAN, WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH]:
 			continue
 		var s: float = rng.randf_range(0.65, 1.35)
@@ -177,15 +299,34 @@ func _populate_harvestables() -> void:
 
 	var origin_x: float = float(chunk_coords.x) * CHUNK_SIZE
 	var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
+	var placed_pts: Array[Vector2] = []
 
-	for i: int in range(18):
+	for i: int in range(22):
 		var lx: float = rng.randf_range(3.0, CHUNK_SIZE - 3.0)
 		var lz: float = rng.randf_range(3.0, CHUNK_SIZE - 3.0)
+		var local_v: Vector2 = Vector2(lx, lz)
+		if local_v.distance_squared_to(_landmark_local_pos) < 64.0:
+			continue
+
 		var wx: float = origin_x + lx
 		var wz: float = origin_z + lz
 
 		# Keep central Sacrificial Stones clearing unobstructed
 		if Vector2(wx, wz).length() < 18.0:
+			continue
+
+		# Subtle grove clustering to form natural clearings and denser woods
+		var cluster: float = sin(wx * 0.08) * cos(wz * 0.08)
+		if cluster < -0.45 and rng.randf() < 0.65:
+			continue
+
+		# Enforce minimum spacing between harvestable props
+		var too_close: bool = false
+		for p: Vector2 in placed_pts:
+			if local_v.distance_squared_to(p) < 10.24: # 3.2m^2
+				too_close = true
+				break
+		if too_close:
 			continue
 
 		var h: float = _generator.get_height(wx, wz)
@@ -196,7 +337,7 @@ func _populate_harvestables() -> void:
 		if SaveManager.is_harvestable_removed(chunk_key, uid):
 			continue
 
-		var biome: WorldSeedGenerator.Biome = _generator.get_biome(wx, wz)
+		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
 		var node: HarvestableNode = _make_biome_harvestable(uid, biome, rng)
 		if node == null:
 			continue
@@ -204,21 +345,23 @@ func _populate_harvestables() -> void:
 		node.position = Vector3(lx, h, lz)
 		node.rotation.y = rng.randf_range(0.0, TAU)
 		_harvestables[uid] = node
+		placed_pts.append(local_v)
 
 	# Chance to place a Vegvisir Runestone POI pointing to the biome's boss altar
 	if (absi(chunk_coords.x) + absi(chunk_coords.y)) % 3 == 1:
 		var vx: float = origin_x + 32.0
 		var vz: float = origin_z + 32.0
-		var vh: float = _generator.get_height(vx, vz)
-		if vh >= 1.2 and Vector2(vx, vz).length() > 26.0:
-			var biome: WorldSeedGenerator.Biome = _generator.get_biome(vx, vz)
-			var boss: BossData = ItemDatabase.get_boss_for_biome(int(biome))
-			if boss != null:
-				var veg: HarvestableNode = HarvestableNode.new()
-				veg.setup("%s_veg" % chunk_key, chunk_key, HarvestableNode.NodeKind.VEGVISIR, "Vegvisir", &"", 0, 9999.0, boss.accent_color)
-				veg.vegvisir_boss_id = boss.id
-				add_child(veg)
-				veg.position = Vector3(32.0, vh, 32.0)
+		if Vector2(32.0, 32.0).distance_squared_to(_landmark_local_pos) >= 64.0:
+			var vh: float = _generator.get_height(vx, vz)
+			if vh >= 1.2 and Vector2(vx, vz).length() > 26.0:
+				var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(vx, vz, vh)
+				var boss: BossData = ItemDatabase.get_boss_for_biome(int(biome))
+				if boss != null:
+					var veg: HarvestableNode = HarvestableNode.new()
+					veg.setup("%s_veg" % chunk_key, chunk_key, HarvestableNode.NodeKind.VEGVISIR, "Vegvisir", &"", 0, 9999.0, boss.accent_color)
+					veg.vegvisir_boss_id = boss.id
+					add_child(veg)
+					veg.position = Vector3(32.0, vh, 32.0)
 
 
 func _make_biome_harvestable(uid: String, biome: WorldSeedGenerator.Biome, rng: RandomNumberGenerator) -> HarvestableNode:

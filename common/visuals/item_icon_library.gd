@@ -4,6 +4,23 @@ extends RefCounted
 ## Renders identically on Web (WebGL 2.0 / single-threaded WASM) and desktop with zero font/emoji dependencies.
 
 static var _icon_cache: Dictionary = {} # StringName -> ImageTexture
+static var _build_icon_cache: Dictionary = {} # StringName -> Texture2D
+
+
+static func get_build_icon(piece_id: StringName) -> Texture2D:
+	if _build_icon_cache.has(piece_id):
+		return _build_icon_cache[piece_id] as Texture2D
+	var path: String = "res://assets/icons/build/%s.png" % String(piece_id)
+	if ResourceLoader.exists(path):
+		var tex: Texture2D = load(path) as Texture2D
+		if tex != null:
+			_build_icon_cache[piece_id] = tex
+			return tex
+	var piece: BuildPieceData = ItemDatabase.get_build_piece(piece_id)
+	var col: Color = piece.color if piece != null else Color(0.68, 0.56, 0.36)
+	var fallback: ImageTexture = _get_or_build(StringName("bp_" + String(piece_id)), &"hammer", col)
+	_build_icon_cache[piece_id] = fallback
+	return fallback
 
 
 static func get_icon_by_id(item_id: StringName) -> ImageTexture:

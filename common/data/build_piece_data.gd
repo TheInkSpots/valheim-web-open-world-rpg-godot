@@ -20,6 +20,7 @@ enum PieceCategory {
 
 @export var id: StringName = &""
 @export var display_name: String = ""
+@export var emoji_icon: String = ""
 @export var category: PieceCategory = PieceCategory.STRUCTURE
 @export var material_tier: MaterialTier = MaterialTier.WOOD
 @export var size: Vector3 = Vector3(2.0, 2.0, 0.25)

@@ -396,7 +396,48 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_dead_raiser", &"dead_raiser", 1, &"black_forge", {&"yggdrasil_wood": 10, &"withered_bone": 10, &"refined_eitr": 16}, &"refined_eitr")
 
 
+const BUILD_PIECE_EMOJIS: Dictionary = {
+	&"workbench": "🔨",
+	&"wood_floor": "🪵",
+	&"wood_wall": "🪵",
+	&"wood_post": "🪵",
+	&"wood_roof": "🏠",
+	&"core_wood_pole": "🪵",
+	&"stone_wall": "🧱",
+	&"wood_iron_beam": "🔩",
+	&"black_marble_block": "🧱",
+	&"campfire": "🔥",
+	&"bed": "🛏️",
+	&"deer_rug": "🦌",
+	&"forge": "⚒️",
+	&"stonecutter": "🪨",
+	&"black_forge": "⚒️",
+	&"wood_chest": "📦",
+	&"cauldron": "🍲",
+	&"artisan_table": "📐",
+	&"chopping_block": "🪓",
+	&"tanning_rack": "🧥",
+	&"forge_cooler": "💧",
+	&"smiths_anvil": "⚒️",
+	&"black_forge_cooler": "💧",
+	&"spice_rack": "🍲",
+	&"charcoal_kiln": "🏭",
+	&"smelter": "🏭",
+	&"blast_furnace": "🏭",
+	&"spinning_wheel": "🧵",
+	&"windmill": "🌬️",
+	&"beehive": "🐝",
+	&"portal": "🌀",
+	&"ship_raft": "🛶",
+	&"ship_karve": "⛵",
+	&"ship_longship": "🚢",
+	&"ship_drakkar": "🚢",
+}
+
+
 func _add_piece(p: BuildPieceData) -> void:
+	if p.emoji_icon.is_empty():
+		p.emoji_icon = String(BUILD_PIECE_EMOJIS.get(p.id, "🔨"))
 	build_pieces[p.id] = p
 	build_piece_order.append(p.id)
 
