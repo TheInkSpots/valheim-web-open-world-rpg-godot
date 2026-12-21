@@ -6058,3 +6058,2426 @@ features/ui/loading_screen.gd:100:	title.text = "ENTERING MIDGARD"
 
 
 ⚠ 5-hour third-party usage limit reached. Switch to Gemini models or wait for your limit to reset. Resets in 4h53m13s.
+
+
+## User
+
+continue your task
+
+## Assistant
+
+<thinking>
+I'm weighing how to handle translations: Godot imports .po files natively as Translation resources, so I'm leaning toward .po for zh_TW, with a .pot template. For fonts, I'm considering subsetting NotoSansTC to the characters actually used and setting it as the default theme fallback, since system fonts won't load on web.
+
+I'm settling on a single project-wide fallback font: the subset NotoSansTC-Subset.otf goes in as the custom theme font, which covers both CJK and Latin, so every UI control picks it up. For the strings, I'll use semantic keys like MENU_CONTINUE rather than English text, with a Python script under tools/i18n/ generating messages.pot, en.po and zh_TW.po from one source table. The covered screens are the main menu, pause, settings, world select, save dialog, loading screen, and possibly HUD notifications.
+
+I'm wiring up the locale handling: mapping any Traditional Chinese variant (TW, HK, MO, Hant) to zh_TW, and registering en.po and zh_TW.po in the project's translation list with English as the fallback. I'm also considering a dev toggle for pseudolocalization through TranslationServer so UI layout can be checked for untranslated or overflowing strings.
+
+Checking how Godot's auto-translate handles the static UI labels and whether tab titles get translated the same way.
+
+Checking whether Godot's tab titles and item lists get auto-translated, since the TabBar label text seems to go through the same translation path; I'm not certain about ItemList, so dynamic list entries will be wrapped in tr() anyway. Headless tests should still be able to exercise tr(). Next I'm looking at wiring a language option into the Settings general tab, so a change calls LocaleManager.set_locale and gets saved, and wondering how ProfileStore could reach the LocaleManager autoload to apply the saved choice.
+
+I'm settling on which screens get translated first: main menu, world select, settings, pause, loading, character select, the save dialog and its notifications, plus the shortcut guard message. Item display names would need a separate key scheme, so I'm leaving those for a later phase.
+
+I'm working through the Ctrl+W problem: Chrome reserves that shortcut, so a page can only catch it in fullscreen through the Keyboard Lock API. The likelier culprit is the default sneak binding on Ctrl, so Ctrl+W ends up as sneak plus forward movement and closes the tab.
+
+I'm going to make the sneak key a plain letter on the web build so Ctrl stops triggering sneak-plus-forward when someone presses Ctrl+W. On desktop I'll keep Ctrl as an option. I'm also considering a JavaScript keydown handler in the capture phase that blocks Ctrl/Meta combinations the game uses.
+
+Checking whether the browser's fullscreen keyboard lock can capture Ctrl+W, since a page can't intercept it otherwise. I'm thinking of making the pause menu or an F11 key toggle fullscreen and requesting the lock right there, though it may need to come from a direct user gesture.
+
+I'm looking at making the web build's beforeunload guard always active while the player is in a world, not only when there are unsaved changes, so that Ctrl+W brings up a "leave site?" prompt instead of closing silently. Chrome only shows that prompt once the page has had user interaction, which the game already has.
+
+I'm weighing whether to patch web/index.html with a capture-phase keydown listener that blocks the Ctrl and Meta combinations the game uses, since that runs synchronously and should be more reliable than handling it from Godot callbacks. I'm also thinking of driving its state from Godot through JavaScriptBridge, and I'll decide later whether the exported docs/index.html needs re-exporting.
+
+I'm adding a ShortcutGuard for the web build that rejects browser-reserved combos and strips modifier keys from the input map, and settings rebinding will refuse modifier keys there with a message. I'm also planning to apply the Observer pattern through EventBus signals like world_saved and language_changed, so the HUD reacts to saves instead of each caller posting its own notification, with GameSession as the facade wired into the main game, test map, inventory and build screens.
+
+I'm moving on to the refactors: turning the GM console's big match statement into a dictionary of command handlers, and replacing the duplicated `_make_style` helpers with a shared UI style factory. I'm leaving out a decorator-based stat modifier stack as too risky for now, and I'm checking whether a shared gameplay UI mode could remove the duplication between the main game and the test map.
+
+Next I'm choosing which patterns to apply here: a strategy for save storage, a facade for game session handling, a command registry for the GM console, cached UI styles, and observer signals for locale and save events. Anything beyond that, like the stat modifier stack, I'll note in the refactor doc as future work. I'm starting with the LocaleManager.
+
+
+</thinking>
+
+Continuing. Next: the localization manager, then wire everything into the UI.
+
+**Tool Call: File common/autoloads/locale\_manager.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/common/autoloads/locale_manager.gd
+```
+extends Node
+## LocaleManager Autoload: thin wrapper around Godot's TranslationServer (single source of
+## truth for the active language). Detects the OS/browser locale on first launch, applies
+## the player's saved override (`user://settings.cfg [general] language`), and broadcasts
+## `EventBus.language_changed` so code-built / formatted labels can refresh live.
+## Translations are gettext catalogs in `res://locale/*.po` (generated by
+## `tools/i18n/build_locale.py`), registered in Project Settings > Localization.
+##
+## Static Label/Button text should be a semantic key (e.g. "MENU_CONTINUE"); Godot's
+## auto-translate swaps it on NOTIFICATION_TRANSLATION_CHANGED. Formatted strings use
+## `tr("KEY") % args` and re-render inside a `language_changed` handler.
+
+signal locale_changed(locale: String)
+
+const SETTINGS_PATH: String = "user://settings.cfg"
+const FALLBACK_LOCALE: String = "en"
+## locale code -> native display name (shown in the language picker, never translated).
+const SUPPORTED_LOCALES: Dictionary = {
+	"en": "English",
+	"zh_TW": "繁體中文",
+}
+
+var current_locale: String = FALLBACK_LOCALE
+
+
+func _ready() -> void:
+	_ensure_translations_loaded()
+	var saved: String = _read_saved_locale()
+	apply_locale(saved if not saved.is_empty() else detect_os_locale(), false)
+
+
+## Maps an OS / browser locale ("zh_TW", "zh-Hant-HK", "zh_Hant_TW", "en_US") onto the
+## closest supported catalog. Simplified Chinese falls back to English until zh_CN ships.
+static func normalize_locale(raw: String) -> String:
+	var s: String = raw.strip_edges().replace("-", "_")
+	if s.is_empty():
+		return FALLBACK_LOCALE
+	if SUPPORTED_LOCALES.has(s):
+		return s
+	var lower: String = s.to_lower()
+	if lower.begins_with("zh"):
+		var traditional: bool = lower.contains("hant") or lower.contains("_tw") or lower.contains("_hk") or lower.contains("_mo")
+		return "zh_TW" if traditional else FALLBACK_LOCALE
+	var lang: String = lower.get_slice("_", 0)
+	if SUPPORTED_LOCALES.has(lang):
+		return lang
+	return FALLBACK_LOCALE
+
+
+func detect_os_locale() -> String:
+	return normalize_locale(OS.get_locale())
+
+
+func get_supported_locales() -> PackedStringArray:
+	return PackedStringArray(SUPPORTED_LOCALES.keys())
+
+
+func get_locale_display_name(locale: String) -> String:
+	return String(SUPPORTED_LOCALES.get(locale, locale))
+
+
+## Switches language live. `persist` writes the choice to settings.cfg.
+func apply_locale(locale: String, persist: bool = true) -> void:
+	var target: String = normalize_locale(locale)
+	TranslationServer.set_locale(target)
+	var changed: bool = target != current_locale
+	current_locale = target
+	if persist:
+		_write_saved_locale(target)
+	if changed:
+		locale_changed.emit(target)
+		EventBus.language_changed.emit(target)
+
+
+func is_cjk() -> bool:
+	return current_locale.begins_with("zh") or current_locale.begins_with("ja") or current_locale.begins_with("ko")
+
+
+## Dev aid: Godot pseudolocalization (accents + expansion) to catch hardcoded / clipped text.
+func set_pseudolocalization(enabled: bool) -> void:
+	TranslationServer.pseudolocalization_enabled = enabled
+	TranslationServer.reload_pseudolocalization()
+	EventBus.language_changed.emit(current_locale)
+
+
+func _ensure_translations_loaded() -> void:
+	# Project Settings already registers the catalogs; this guards against a stripped
+	# project.godot (e.g. tests) so tr() never silently returns raw keys.
+	for path: String in ["res://locale/en.po", "res://locale/zh_TW.po"]:
+		if not ResourceLoader.exists(path):
+			continue
+		var t: Translation = load(path) as Translation
+		if t != null and not _has_translation(t.locale):
+			TranslationServer.add_translation(t)
+
+
+func _has_translation(locale: String) -> bool:
+	return TranslationServer.get_loaded_locales().has(locale)
+
+
+func _read_saved_locale() -> String:
+	var cf: ConfigFile = ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return ""
+	return String(cf.get_value("general", "language", ""))
+
+
+func _write_saved_locale(locale: String) -> void:
+	var cf: ConfigFile = ConfigFile.new()
+	cf.load(SETTINGS_PATH)
+	cf.set_value("general", "language", locale)
+	cf.save(SETTINGS_PATH)
+
+```
+
+
+## Assistant
+
+<thinking>
+Next up is BrowserShortcutGuard, which will be pure static logic that also integrates with WebPlatformBridge.
+
+
+</thinking>
+
+
+
+Now the browser shortcut guard (pure logic class, testable headless):
+
+**Tool Call: File common/platform/browser\_shortcut\_guard.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/common/platform/browser_shortcut_guard.gd
+```
+class_name BrowserShortcutGuard
+extends RefCounted
+## Protects web players from browser-reserved shortcuts (Windows/Linux Ctrl+W closes the
+## tab, Ctrl+T/N/R, F5, Alt+Left, macOS Cmd+W/Q...). Three layers:
+## 1. Default bindings never put gameplay on Ctrl/Cmd/Alt in web builds
+##    (`sanitize_input_map_for_web()` strips modifier keys; Sneak defaults to [C]).
+## 2. The HTML shell (`web/index.html`) preventDefault()s every combo that browsers allow
+##    pages to cancel (Ctrl+S/P/F/D/R/H/J/L/U, F1/F3/F5/F7/F12, Backspace, Alt+arrows, Tab).
+## 3. Combos that browsers never let pages cancel (Ctrl+W/T/N, Cmd+Q) are covered by a
+##    `beforeunload` "Leave site?" guard while in-world, and by the Keyboard Lock API in
+##    fullscreen ([F11] / Pause > Fullscreen) on Chromium browsers.
+
+## Modifier keys that must never be bound to gameplay actions on web.
+const MODIFIER_KEYS: Array[Key] = [KEY_CTRL, KEY_META, KEY_ALT]
+## Letters that, combined with Ctrl/Cmd, trigger un-cancellable browser actions.
+const UNBLOCKABLE_CTRL_KEYS: Array[Key] = [KEY_W, KEY_T, KEY_N, KEY_Q, KEY_TAB]
+## Ctrl/Cmd + key combos browsers let us preventDefault (mirrored in web/index.html).
+const BLOCKABLE_CTRL_KEYS: Array[Key] = [KEY_S, KEY_P, KEY_F, KEY_D, KEY_R, KEY_H, KEY_J, KEY_L, KEY_U, KEY_O, KEY_G, KEY_E, KEY_K, KEY_B, KEY_A, KEY_Z, KEY_Y]
+## Bare keys with a browser default action.
+const BLOCKABLE_BARE_KEYS: Array[Key] = [KEY_F1, KEY_F3, KEY_F5, KEY_F6, KEY_F7, KEY_F12, KEY_BACKSPACE, KEY_TAB]
+## Safe replacement used when a default binding is a modifier key on web.
+const WEB_SNEAK_FALLBACK: Key = KEY_C
+
+
+static func is_modifier_key(kc: Key) -> bool:
+	return MODIFIER_KEYS.has(kc)
+
+
+## True if this key event would trigger a browser action (tab close, reload, print...).
+static func is_browser_reserved(ev: InputEventKey) -> bool:
+	if ev == null:
+		return false
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	var ctrl_like: bool = ev.ctrl_pressed or ev.meta_pressed
+	if ctrl_like and (UNBLOCKABLE_CTRL_KEYS.has(kc) or BLOCKABLE_CTRL_KEYS.has(kc)):
+		return true
+	if ev.alt_pressed and (kc == KEY_LEFT or kc == KEY_RIGHT or kc == KEY_HOME):
+		return true
+	return BLOCKABLE_BARE_KEYS.has(kc) and not ctrl_like and not ev.alt_pressed and kc != KEY_TAB and kc != KEY_F5
+
+
+## True if browsers will close/replace the tab before the page can intervene.
+static func is_unblockable(ev: InputEventKey) -> bool:
+	if ev == null:
+		return false
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	return (ev.ctrl_pressed or ev.meta_pressed) and UNBLOCKABLE_CTRL_KEYS.has(kc)
+
+
+## Human readable label of a combo ("Ctrl+W").
+static func combo_text(ev: InputEventKey) -> String:
+	if ev == null:
+		return ""
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	var parts: PackedStringArray = PackedStringArray()
+	if ev.ctrl_pressed:
+		parts.append("Ctrl")
+	if ev.meta_pressed:
+		parts.append("Cmd")
+	if ev.alt_pressed:
+		parts.append("Alt")
+	if ev.shift_pressed:
+		parts.append("Shift")
+	parts.append(OS.get_keycode_string(kc))
+	return "+".join(parts)
+
+
+## Whether a key may be chosen in the rebind menu. Returns "" if OK, else a translation key.
+static func validate_rebind_key(kc: Key, is_web: bool) -> String:
+	if is_web and is_modifier_key(kc):
+		return "SETTINGS_REBIND_BROWSER_RESERVED"
+	if is_web and (kc == KEY_F5 or kc == KEY_F11 or kc == KEY_F12):
+		return "SETTINGS_REBIND_BROWSER_RESERVED"
+	return ""
+
+
+## Strips Ctrl/Cmd/Alt key events from every InputMap action (web builds). Actions left
+## without any key binding (e.g. Sneak) receive a safe fallback. Returns the changed actions.
+static func sanitize_input_map_for_web() -> PackedStringArray:
+	var changed: PackedStringArray = PackedStringArray()
+	for action: StringName in InputMap.get_actions():
+		if String(action).begins_with("ui_"):
+			continue
+		var had_modifier: bool = false
+		var has_other_key: bool = false
+		for ev: InputEvent in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				var kev: InputEventKey = ev as InputEventKey
+				var kc: Key = kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
+				if is_modifier_key(kc):
+					InputMap.action_erase_event(action, ev)
+					had_modifier = true
+				else:
+					has_other_key = true
+		if had_modifier:
+			if not has_other_key:
+				var fallback: InputEventKey = InputEventKey.new()
+				fallback.physical_keycode = WEB_SNEAK_FALLBACK
+				InputMap.action_add_event(action, fallback)
+			changed.append(String(action))
+	return changed
+
+```
+
+
+## Assistant
+
+<thinking>
+I'm simplifying the reserved-key check down to the blockable bare keys without the Ctrl/Alt cases. Tab looks like the inventory toggle and F5 the GM console, so the shell would need to block both of them as well.
+
+Tab and F5 are browser-reserved, so the shell has to block them too, and Godot should still get them since preventDefault doesn't stop propagation. Next I'm simplifying the function and adding a C sneak binding so web sanitizing can strip Ctrl and keep the key. Settings saved with Ctrl from older versions also need sanitizing again after apply_settings on web.
+
+
+</thinking>
+
+**Tool Call: File common/platform/browser\_shortcut\_guard.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/common/platform/browser_shortcut_guard.gd
+```
+class_name BrowserShortcutGuard
+extends RefCounted
+## Protects web players from browser-reserved shortcuts (Windows/Linux Ctrl+W closes the
+## tab, Ctrl+T/N/R, F5, Alt+Left, macOS Cmd+W/Q...). Three layers:
+## 1. Default bindings never put gameplay on Ctrl/Cmd/Alt in web builds
+##    (`sanitize_input_map_for_web()` strips modifier keys; Sneak defaults to [C]).
+## 2. The HTML shell (`web/index.html`) preventDefault()s every combo that browsers allow
+##    pages to cancel (Ctrl+S/P/F/D/R/H/J/L/U, F1/F3/F5/F7/F12, Backspace, Alt+arrows, Tab).
+## 3. Combos that browsers never let pages cancel (Ctrl+W/T/N, Cmd+Q) are covered by a
+##    `beforeunload` "Leave site?" guard while in-world, and by the Keyboard Lock API in
+##    fullscreen ([F11] / Pause > Fullscreen) on Chromium browsers.
+
+## Modifier keys that must never be bound to gameplay actions on web.
+const MODIFIER_KEYS: Array[Key] = [KEY_CTRL, KEY_META, KEY_ALT]
+## Letters that, combined with Ctrl/Cmd, trigger un-cancellable browser actions.
+const UNBLOCKABLE_CTRL_KEYS: Array[Key] = [KEY_W, KEY_T, KEY_N, KEY_Q, KEY_TAB]
+## Ctrl/Cmd + key combos browsers let us preventDefault (mirrored in web/index.html).
+const BLOCKABLE_CTRL_KEYS: Array[Key] = [KEY_S, KEY_P, KEY_F, KEY_D, KEY_R, KEY_H, KEY_J, KEY_L, KEY_U, KEY_O, KEY_G, KEY_E, KEY_K, KEY_B, KEY_A, KEY_Z, KEY_Y]
+## Bare keys with a browser default action.
+const BLOCKABLE_BARE_KEYS: Array[Key] = [KEY_F1, KEY_F3, KEY_F5, KEY_F6, KEY_F7, KEY_F12, KEY_BACKSPACE, KEY_TAB]
+## Safe replacement used when a default binding is a modifier key on web.
+const WEB_SNEAK_FALLBACK: Key = KEY_C
+
+
+static func is_modifier_key(kc: Key) -> bool:
+	return MODIFIER_KEYS.has(kc)
+
+
+## True if this key event would trigger a browser action (tab close, reload, print...).
+static func is_browser_reserved(ev: InputEventKey) -> bool:
+	if ev == null:
+		return false
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	var ctrl_like: bool = ev.ctrl_pressed or ev.meta_pressed
+	if ctrl_like and (UNBLOCKABLE_CTRL_KEYS.has(kc) or BLOCKABLE_CTRL_KEYS.has(kc)):
+		return true
+	if ev.alt_pressed and (kc == KEY_LEFT or kc == KEY_RIGHT or kc == KEY_HOME):
+		return true
+	return BLOCKABLE_BARE_KEYS.has(kc) and not ctrl_like and not ev.alt_pressed
+
+
+## True if browsers will close/replace the tab before the page can intervene.
+static func is_unblockable(ev: InputEventKey) -> bool:
+	if ev == null:
+		return false
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	return (ev.ctrl_pressed or ev.meta_pressed) and UNBLOCKABLE_CTRL_KEYS.has(kc)
+
+
+## Human readable label of a combo ("Ctrl+W").
+static func combo_text(ev: InputEventKey) -> String:
+	if ev == null:
+		return ""
+	var kc: Key = ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode
+	var parts: PackedStringArray = PackedStringArray()
+	if ev.ctrl_pressed:
+		parts.append("Ctrl")
+	if ev.meta_pressed:
+		parts.append("Cmd")
+	if ev.alt_pressed:
+		parts.append("Alt")
+	if ev.shift_pressed:
+		parts.append("Shift")
+	parts.append(OS.get_keycode_string(kc))
+	return "+".join(parts)
+
+
+## Whether a key may be chosen in the rebind menu. Returns "" if OK, else a translation key.
+static func validate_rebind_key(kc: Key, is_web: bool) -> String:
+	if is_web and is_modifier_key(kc):
+		return "SETTINGS_REBIND_BROWSER_RESERVED"
+	if is_web and (kc == KEY_F5 or kc == KEY_F11 or kc == KEY_F12):
+		return "SETTINGS_REBIND_BROWSER_RESERVED"
+	return ""
+
+
+## Strips Ctrl/Cmd/Alt key events from every InputMap action (web builds). Actions left
+## without any key binding (e.g. Sneak) receive a safe fallback. Returns the changed actions.
+static func sanitize_input_map_for_web() -> PackedStringArray:
+	var changed: PackedStringArray = PackedStringArray()
+	for action: StringName in InputMap.get_actions():
+		if String(action).begins_with("ui_"):
+			continue
+		var had_modifier: bool = false
+		var has_other_key: bool = false
+		for ev: InputEvent in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				var kev: InputEventKey = ev as InputEventKey
+				var kc: Key = kev.physical_keycode if kev.physical_keycode != KEY_NONE else kev.keycode
+				if is_modifier_key(kc):
+					InputMap.action_erase_event(action, ev)
+					had_modifier = true
+				else:
+					has_other_key = true
+		if had_modifier:
+			if not has_other_key:
+				var fallback: InputEventKey = InputEventKey.new()
+				fallback.physical_keycode = WEB_SNEAK_FALLBACK
+				InputMap.action_add_event(action, fallback)
+			changed.append(String(action))
+	return changed
+
+```
+
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && grep -n "^sneak=" -A 22 project.godot | head -25; grep -n "^toggle_inventory\|^pause_menu\|^interact\|^\[internationalization\]\|^\[gui\]" project.godot**
+Status: Completed
+
+A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.
+
+Command exited with code 0.
+
+Command output:
+173:sneak={
+174-"deadzone": 0.2,
+175-"events": [Object(InputEventKey,
+176-"resource_local_to_scene": false,
+177-"resource_name": "",
+178-"device": -1,
+179-"window_id": 0,
+180-"alt_pressed": false,
+181-"shift_pressed": false,
+182-"ctrl_pressed": false,
+183-"meta_pressed": false,
+184-"pressed": false,
+185-"keycode": 0,
+186-"physical_keycode": 4194326,
+187-"key_label": 0,
+188-"unicode": 0,
+189-"location": 0,
+190-"echo": false,
+191-"script": null
+192-)]
+193-}
+194-attack_primary={
+195-"deadzone": 0.2,
+41:[gui]
+260:interact={
+323:toggle_inventory={
+344:pause_menu={
+
+
+## Assistant
+
+<thinking>
+I'm checking whether the project file uses CRLF line endings; the \r\n in the output may just be the terminal showing it. I'll confirm with `file` and then make the edit with Python.
+
+
+</thinking>
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && file project.godot && python3 - <<'EOF'
+p='project.godot'
+s=open(p).read()
+old='''"physical_keycode": 4194326,
+"key_label": 0,
+"unicode": 0,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}'''
+new='''"physical_keycode": 4194326,
+"key_label": 0,
+"unicode": 0,
+"location": 0,
+"echo": false,
+"script": null
+), Object(InputEventKey,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"pressed": false,
+"keycode": 0,
+"physical_keycode": 67,
+"key_label": 0,
+"unicode": 99,
+"location": 0,
+"echo": false,
+"script": null
+)]
+}'''
+assert s.count(old)==1
+s=s.replace(old,new)
+s=s.replace('''[autoload]
+
+EventBus="*res://common/autoloads/event_bus.gd"
+''','''[autoload]
+
+EventBus="*res://common/autoloads/event_bus.gd"
+LocaleManager="*res://common/autoloads/locale_manager.gd"
+''')
+s=s.replace('''[gui]
+
+common/auto_focus_strategy=1
+''','''[gui]
+
+common/auto_focus_strategy=1
+theme/custom_font="res://assets/fonts/NotoSansTC-Subset.otf"
+''')
+s=s.replace('''[layer_names]''','''[internationalization]
+
+locale/translations=PackedStringArray("res://locale/en.po", "res://locale/zh_TW.po")
+locale/fallback="en"
+locale/translations_pot_files=PackedStringArray()
+
+[layer_names]''')
+open(p,'w').write(s)
+EOF
+grep -n "LocaleManager\|custom_font\|internationalization" project.godot**
+Status: Completed
+
+Command exited with code 0.
+
+Command output:
+project.godot: ASCII text
+22:LocaleManager="*res://common/autoloads/locale_manager.gd"
+45:theme/custom_font="res://assets/fonts/NotoSansTC-Subset.otf"
+599:[internationalization]
+
+
+## Assistant
+
+<thinking>
+I'm dropping the empty locale/translations_pot_files line, though leaving it would also be fine. Next I'm turning to WebPlatformBridge, adding a leave guard, a shortcut guard, fullscreen with keyboard lock, and input map sanitizing for web, plus the index.html JavaScript.
+
+
+</thinking>
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && sed -i '' '/locale\/translations_pot_files=PackedStringArray()/d' project.godot && grep -c pot_files project.godot**
+Status: Completed
+
+A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.
+
+Command exited with code 1.
+
+There were sandbox errors that may or may not be related to the failure. If you think the failure is because of running in the sandbox, you can run the command again with `BypassSandbox` set to true to request explicit user permission.
+
+Command output:
+0
+
+
+**Tool Call: File common/autoloads/web\_platform\_bridge.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/common/autoloads/web_platform_bridge.gd
+```
+extends Node
+## WebPlatformBridge Autoload: Handles HTML5 / WebGL 2.0 browser constraints safely.
+## - Pointer Lock management with clean release on UI open & recovery notification
+## - visibilitychange auto-pause for audio/clock
+## - beforeunload guard when unsaved changes exist
+## - Suppresses browser context menu and spacebar scrolling
+## - V8 browser shortcut protection (Ctrl+W tab-close etc., see BrowserShortcutGuard):
+##   web-safe InputMap, in-world "Leave site?" guard, fullscreen + Keyboard Lock ([F11]).
+## Keeps JS callback references alive as required by Godot's JavaScriptBridge.
+
+signal pointer_lock_changed(is_locked: bool)
+signal browser_visibility_changed(is_visible: bool)
+signal fullscreen_changed(is_fullscreen: bool)
+
+var is_pointer_locked: bool = false
+var launch_query_params: Dictionary = {}
+## While true (player is in a world), closing/reloading the tab asks for confirmation.
+var leave_guard_enabled: bool = false
+var _last_blocked_notice_ms: int = -100000
+var _visibility_cb: JavaScriptObject
+var _beforeunload_cb: JavaScriptObject
+var _contextmenu_cb: JavaScriptObject
+
+
+func _ready() -> void:
+	_parse_launch_args()
+	if OS.has_feature("web"):
+		BrowserShortcutGuard.sanitize_input_map_for_web()
+		_read_browser_query_params()
+		_setup_web_listeners()
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var kev: InputEventKey = event as InputEventKey
+	if not kev.pressed or kev.echo:
+		return
+	if kev.physical_keycode == KEY_F11 and not kev.ctrl_pressed and not kev.alt_pressed:
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
+	# Swallow browser-reserved combos so they never double as gameplay input, and tell
+	# the player once in a while why nothing happened.
+	if OS.has_feature("web") and BrowserShortcutGuard.is_browser_reserved(kev) and (kev.ctrl_pressed or kev.meta_pressed or kev.alt_pressed):
+		get_viewport().set_input_as_handled()
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms - _last_blocked_notice_ms > 4000:
+			_last_blocked_notice_ms = now_ms
+			EventBus.browser_shortcut_blocked.emit(BrowserShortcutGuard.combo_text(kev))
+
+
+## Enables/disables the "Leave site?" confirmation (call with true when entering a world).
+func set_leave_guard(enabled: bool) -> void:
+	leave_guard_enabled = enabled
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.valheimGuard && (window.valheimGuard.leaveGuard = %s);" % ("true" if enabled else "false"), true)
+
+
+func is_fullscreen() -> bool:
+	var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+
+
+## Fullscreen toggle. On Chromium web builds this also engages the Keyboard Lock API, which
+## lets the game receive Ctrl+W / Ctrl+T / Ctrl+N instead of the browser closing the tab.
+func toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var going_full: bool = not is_fullscreen()
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if going_full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.valheimGuard && window.valheimGuard.lockKeys(%s);" % ("true" if going_full else "false"), true)
+	fullscreen_changed.emit(going_full)
+
+
+func _parse_launch_args() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--ws="):
+			launch_query_params["ws"] = arg.substr(5)
+		elif arg.begins_with("--room="):
+			launch_query_params["room"] = arg.substr(7)
+		elif arg.begins_with("--name="):
+			launch_query_params["name"] = arg.substr(7)
+
+
+func _read_browser_query_params() -> void:
+	var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	if window != null and window.location != null:
+		var search_val: Variant = window.location.search
+		if search_val is String and not String(search_val).is_empty():
+			var parsed: Dictionary = parse_query_string(String(search_val))
+			for k: Variant in parsed.keys():
+				launch_query_params[String(k)] = parsed[k]
+
+
+static func parse_query_string(query: String) -> Dictionary:
+	var out: Dictionary = {}
+	var cleaned: String = query.strip_edges()
+	if cleaned.begins_with("?"):
+		cleaned = cleaned.substr(1)
+	if cleaned.is_empty():
+		return out
+	var parts: PackedStringArray = cleaned.split("&", false)
+	for seg: String in parts:
+		var eq_idx: int = seg.find("=")
+		if eq_idx < 0:
+			var solo_key: String = seg.uri_decode().strip_edges()
+			if not solo_key.is_empty():
+				out[solo_key] = ""
+			continue
+		var key: String = seg.left(eq_idx).uri_decode().strip_edges()
+		var val: String = seg.substr(eq_idx + 1).uri_decode().strip_edges()
+		if not key.is_empty():
+			out[key] = val
+	return out
+
+
+func get_query_param(key: String, default_val: String = "") -> String:
+	return String(launch_query_params.get(key, default_val))
+
+
+func build_shareable_invite_url(signaling_ws_url: String, room_code: String) -> String:
+	var base_url: String = "https://theinkspots.github.io/valheim-web-open-world-rpg-godot/"
+	if OS.has_feature("web"):
+		var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+		if window != null and window.location != null:
+			var origin_val: Variant = window.location.origin
+			var path_val: Variant = window.location.pathname
+			if origin_val is String and path_val is String:
+				base_url = String(origin_val) + String(path_val)
+	var clean_ws: String = signaling_ws_url.strip_edges()
+	if clean_ws.is_empty():
+		return base_url
+	var clean_room: String = room_code.strip_edges().to_upper()
+	if clean_room.is_empty():
+		return "%s?ws=%s" % [base_url, clean_ws.uri_encode()]
+	return "%s?ws=%s&room=%s" % [base_url, clean_ws.uri_encode(), clean_room.uri_encode()]
+
+
+func copy_to_clipboard(text: String) -> void:
+	DisplayServer.clipboard_set(text)
+	if OS.has_feature("web"):
+		var nav: JavaScriptObject = JavaScriptBridge.get_interface("navigator")
+		if nav != null and nav.clipboard != null:
+			nav.clipboard.writeText(text)
+
+
+func request_pointer_lock() -> void:
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	is_pointer_locked = true
+	pointer_lock_changed.emit(true)
+
+
+func release_pointer_lock() -> void:
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	is_pointer_locked = false
+	pointer_lock_changed.emit(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_pointer_locked:
+			is_pointer_locked = false
+			pointer_lock_changed.emit(false)
+
+
+func _setup_web_listeners() -> void:
+	var document: JavaScriptObject = JavaScriptBridge.get_interface("document")
+	var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+	if document == null or window == null:
+		return
+
+	_visibility_cb = JavaScriptBridge.create_callback(_on_web_visibility_change)
+	document.addEventListener("visibilitychange", _visibility_cb)
+
+	_beforeunload_cb = JavaScriptBridge.create_callback(_on_web_beforeunload)
+	window.addEventListener("beforeunload", _beforeunload_cb)
+
+	_contextmenu_cb = JavaScriptBridge.create_callback(_on_web_contextmenu)
+	document.addEventListener("contextmenu", _contextmenu_cb)
+
+	if JavaScriptBridge.has_signal(&"pwa_update_available"):
+		JavaScriptBridge.pwa_update_available.connect(_on_pwa_update_available)
+
+
+func _on_web_visibility_change(_args: Array) -> void:
+	var document: JavaScriptObject = JavaScriptBridge.get_interface("document")
+	if document == null:
+		return
+	var hidden: bool = bool(document.hidden)
+	AudioServer.set_bus_mute(0, hidden)
+	browser_visibility_changed.emit(not hidden)
+
+
+func _on_web_beforeunload(args: Array) -> void:
+	if (SaveManager.has_unsaved_changes or leave_guard_enabled) and args.size() > 0:
+		var ev: Variant = args[0]
+		if ev is JavaScriptObject:
+			ev.preventDefault()
+			ev.returnValue = ""
+
+
+func _on_web_contextmenu(args: Array) -> void:
+	if args.size() > 0:
+		var ev: Variant = args[0]
+		if ev is JavaScriptObject:
+			ev.preventDefault()
+
+
+func _on_pwa_update_available() -> void:
+	if JavaScriptBridge.pwa_needs_update():
+		JavaScriptBridge.pwa_update()
+
+```
+
+
+## Assistant
+
+<thinking>
+I'm checking that grep -c returning exit 1 on zero matches is fine as is. I also want to see whether the WebPlatformBridge autoload's _input runs before the scene nodes, since that determines whether input reaches the player. Player probably polls Input.is_action_pressed, so swallowing input wouldn't stop that, which is acceptable.
+
+Next I'm moving on to the JavaScript guard in index.html.
+
+
+</thinking>
+
+**Tool Call: File web/index.html**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/web/index.html
+```
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Valheim: Web Edition</title>
+	<style>
+		html, body, #canvas {
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: #0f151b;
+			font-family: system-ui, -apple-system, sans-serif;
+			color: #f0e6d2;
+		}
+		#canvas { display: block; }
+		#loading-screen {
+			position: fixed;
+			inset: 0;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			background: radial-gradient(circle at center, #1c2833 0%, #0b1015 100%);
+			z-index: 10;
+		}
+		h1 { letter-spacing: 0.14em; color: #f5cc6b; margin-bottom: 12px; }
+		.progress-bar {
+			width: 340px;
+			height: 14px;
+			background: #1c242d;
+			border: 1px solid #4a5562;
+			border-radius: 4px;
+			overflow: hidden;
+		}
+		#progress {
+			width: 0%;
+			height: 100%;
+			background: linear-gradient(90deg, #b86e28, #f5cc6b);
+			transition: width 0.12s linear;
+		}
+		#status-text { margin-top: 10px; font-size: 13px; color: #b5c3d1; }
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas"></canvas>
+	<div id="loading-screen">
+		<h1>VALHEIM: WEB EDITION</h1>
+		<div class="progress-bar"><div id="progress"></div></div>
+		<p id="status-text">Forging the Tenth World...</p>
+	</div>
+	<script>
+		// V8 browser shortcut guard (mirrors common/platform/browser_shortcut_guard.gd).
+		// Runs in the capture phase before Godot, so default browser actions are cancelled
+		// while the key event still reaches the game canvas.
+		(function () {
+			const CTRL_BLOCK = new Set(['KeyS','KeyP','KeyF','KeyD','KeyR','KeyH','KeyJ','KeyL','KeyU','KeyO','KeyG','KeyE','KeyK','KeyB','KeyA','KeyZ','KeyY','KeyW','KeyT','KeyN']);
+			const BARE_BLOCK = new Set(['F1','F3','F5','F6','F7','F12','Backspace','Tab','Space','ArrowUp','ArrowDown','PageUp','PageDown','Home','End']);
+			const guard = window.valheimGuard = {
+				enabled: true,
+				leaveGuard: false,
+				lockKeys: function (on) {
+					// Keyboard Lock (Chromium, fullscreen only) lets Ctrl+W/T/N reach the game.
+					if (!navigator.keyboard || !navigator.keyboard.lock) return;
+					if (on) {
+						navigator.keyboard.lock().catch(function () {});
+					} else {
+						navigator.keyboard.unlock();
+					}
+				}
+			};
+			function isTyping(ev) {
+				const t = ev.target;
+				return t && t !== document.getElementById('canvas') && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+			}
+			window.addEventListener('keydown', function (ev) {
+				if (!guard.enabled || isTyping(ev)) return;
+				const ctrlLike = ev.ctrlKey || ev.metaKey;
+				// Keep clipboard shortcuts working for Godot LineEdits (Ctrl+C / Ctrl+V / Ctrl+X).
+				if (ctrlLike && (ev.code === 'KeyC' || ev.code === 'KeyV' || ev.code === 'KeyX')) return;
+				if ((ctrlLike && CTRL_BLOCK.has(ev.code)) || (!ctrlLike && !ev.altKey && BARE_BLOCK.has(ev.code)) ||
+						(ev.altKey && (ev.code === 'ArrowLeft' || ev.code === 'ArrowRight' || ev.code === 'Home'))) {
+					ev.preventDefault();
+				}
+			}, { capture: true });
+			window.addEventListener('beforeunload', function (ev) {
+				// Un-cancellable combos (Ctrl+W, Cmd+Q) still get a "Leave site?" prompt in-world.
+				if (guard.leaveGuard) {
+					ev.preventDefault();
+					ev.returnValue = '';
+				}
+			});
+			document.addEventListener('fullscreenchange', function () {
+				guard.lockKeys(!!document.fullscreenElement);
+			});
+		})();
+	</script>
+	<script src="$GODOT_URL"></script>
+	<script>
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.getRegistrations().then((regs) => {
+				for (const reg of regs) reg.unregister();
+			}).catch(() => {});
+		}
+		const GODOT_CONFIG = $GODOT_CONFIG;
+		const engine = new Engine(GODOT_CONFIG);
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (total > 0) {
+					const pct = Math.floor((current / total) * 100);
+					document.getElementById('progress').style.width = pct + '%';
+					document.getElementById('status-text').innerText = `Loading Valheim WebGL 2.0 (${pct}%)`;
+				}
+			}
+		}).then(() => {
+			document.getElementById('loading-screen').style.display = 'none';
+		}).catch((err) => {
+			document.getElementById('status-text').innerText = 'Error: ' + err.message;
+		});
+	</script>
+</body>
+</html>
+
+```
+
+
+## Assistant
+
+<thinking>
+I'm checking whether Godot's web build handles Ctrl+V paste itself, since it uses paste events that we already allow, and that Godot's keydown listeners already call preventDefault on the canvas for many keys. Next I'm moving to the i18n work: a generator script with a string table, and I need to settle the key names and how the UI gets wired to them. I'm starting by listing the strings for the main menu, world select, settings, pause overlay, and loading screens.
+
+I'm now going through the remaining string groups for the en locale: the character select panel, the save dialog, and the notifications. I'll check the loading screen and character select panel for their strings before deciding whether the HUD hints are worth covering.
+
+
+</thinking>
+
+
+
+Now let me look at the remaining menu screens' strings before writing the translation catalog.
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && sed -n 1,60p features/ui/loading_screen.gd; grep -n '"' features/ui/loading_screen.gd | sed -n '1,200p' | grep -v "^ *[0-9]*:\s*#" | awk 'NR>0' | grep -n "text\|TIPS\|\"[A-Z]" | head -40; sed -n 60,275p features/ui/character_select_panel.gd**
+Status: Completed
+
+The tool's output was truncated due to being too long. You can find the full output in a file at file:///Users/momo1971/.gemini/antigravity-cli/brain/0e8931d5-d685-422d-b761-5f536fd67901/.system_generated/steps/80/output.txt.
+
+Here is a preview with the middle of the output truncated:
+Command exited with code 0.
+
+Command output:
+class_name LoadingScreen
+extends ColorRect
+## Web-safe async ResourceLoader transition screen with progress bar, stages, and Norse tips.
+
+signal load_failed(reason: String)
+
+const TIPS: Array[String] = [
+	"Warm by a campfire to banish mountain chill before entering the snowline.",
+	"A Shield Parry right as an enemy strikes exposes them for bonus crit damage.",
+	"Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.",
+	"Ruin chests lock their loot on first discovery; mark rich sites on your map.",
+	"Rest beneath a roof near a lit fire to earn longer stamina regeneration.",
+]
+const STAGES: Array[String] = [
+	"Carving coastlines and fjord basins...",
+	"Raising ruins and ancient shrines...",
+	"Stirring winds across the Midgard sea...",
+	"Waking Eikthyr in the deep woods...",
+]
+
+var _bar: ProgressBar = null
+var _stage_lbl: Label = null
+var _tip_lbl: Label = null
+var _error_lbl: Label = null
+var _target_path: String = ""
+var _loading: bool = false
+var _shown_pct: float = 0.0
+var _progress_arr: Array = []
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	color = Color(0.04, 0.06, 0.08, 0.98)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_build_ui()
+
+
+func begin_async_load(scene_path: String) -> void:
+	_target_path = scene_path
+	_shown_pct = 0.05
+	_error_lbl.visible = false
+	_tip_lbl.text = "Tip: %s" % TIPS[randi() % TIPS.size()]
+	_stage_lbl.text = STAGES[0]
+	_bar.value = 5.0
+	visible = true
+
+	var err: Error = ResourceLoader.load_threaded_request(scene_path, "PackedScene")
+	if err != OK:
+		# Fallback to synchronous load if threaded request isn't available
+		var ps: PackedScene = load(scene_path) as PackedScene
+		if ps != null:
+			get_tree().change_scene_to_packed(ps)
+		else:
+			_show_error("Failed to load world scene '%s'." % scene_path)
+		return
+	_loading = true
+
+
+func _process(delta: float) -> void:
+1:8:	"Warm by a campfire to banish mountain chill before entering the snowline.",
+2:9:	"A Shield Parry right as an enemy strikes exposes them for bonus crit damage.",
+3:10:	"Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.",
+4:11:	"Ruin chests lock their loot on first discovery; mark rich sites on your map.",
+5:12:	"Rest beneath a roof near a lit fire to earn longer stamina regeneration.",
+6:15:	"Carving coastlines and fjord basins...",
+7:16:	"Raising ruins and ancient shrines...",
+8:17:	"Stirring winds across the Midgard sea...",
+9:18:	"Waking Eikthyr in the deep woods...",
+11:43:	_tip_lbl.text = "Tip: %s" % TIPS[randi() % TIPS.size()]
+12:48:	var err: Error = ResourceLoader.load_threaded_request(scene_path, "PackedScene")
+13:55:			_show_error("Failed to load world scene '%s'." % scene_path)
+14:77:			_show_error("Loaded resource was not a valid scene.")
+15:80:		_show_error("World load failed. Returning to menu.")
+17:100:	title.text = "ENTERING MIDGARD"
+	return ProfileStore.make_default_character("Bjorn")
+
+
+func _build_ui() -> void:
+	custom_minimum_size = Vector2(460, 0)
+	add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.10, 0.88), Color(0.73, 0.55, 0.31, 0.95), 8, 16, 2))
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	add_child(vb)
+
+	var hdr: HBoxContainer = HBoxContainer.new()
+	vb.add_child(hdr)
+	var title: Label = Label.new()
+	title.text = "VIKING ROSTER"
+	title.add_theme_font_size_override("font_size", 20)
+	title.modulate = Color(0.93, 0.86, 0.72)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(title)
+	var back_btn: Button = Button.new()
+	back_btn.text = "< Back"
+	back_btn.pressed.connect(func() -> void: back_requested.emit())
+	hdr.add_child(back_btn)
+
+	_list = ItemList.new()
+	_list.custom_minimum_size = Vector2(0, 118)
+	_list.item_selected.connect(_select_index)
+	vb.add_child(_list)
+
+	var action_row: HBoxContainer = HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 6)
+	vb.add_child(action_row)
+	var new_btn: Button = Button.new()
+	new_btn.text = "+ New Viking"
+	new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	new_btn.pressed.connect(_on_new_viking)
+	action_row.add_child(new_btn)
+	_delete_btn = Button.new()
+	_delete_btn.text = "Delete"
+	_delete_btn.pressed.connect(_on_delete_pressed)
+	action_row.add_child(_delete_btn)
+
+	var sep: HSeparator = HSeparator.new()
+	vb.add_child(sep)
+
+	var name_row: HBoxContainer = HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	vb.add_child(name_row)
+	var nl: Label = Label.new()
+	nl.text = "Name:"
+	nl.custom_minimum_size = Vector2(64, 0)
+	nl.modulate = Color(0.88, 0.80, 0.64)
+	name_row.add_child(nl)
+	_name_input = LineEdit.new()
+	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_input.max_length = 20
+	_name_input.text_chang
+<truncated 988 of 10878 bytes from the middle of the output>
+	character_preview_changed.emit(_editing)
+	)
+	opts_row.add_child(_beard_check)
+
+	vb.add_child(_make_swatch_row("Skin", "skin_hex", SKIN_SWATCHES))
+	vb.add_child(_make_swatch_row("Hair", "hair_hex", HAIR_SWATCHES))
+	vb.add_child(_make_swatch_row("Tunic", "tunic_hex", TUNIC_SWATCHES))
+	vb.add_child(_make_swatch_row("Cape", "cape_hex", CAPE_SWATCHES))
+
+	var foot_row: HBoxContainer = HBoxContainer.new()
+	foot_row.add_theme_constant_override("separation", 8)
+	vb.add_child(foot_row)
+	var rnd_btn: Button = Button.new()
+	rnd_btn.text = "Randomize"
+	rnd_btn.pressed.connect(_on_randomize)
+	foot_row.add_child(rnd_btn)
+	var save_btn: Button = Button.new()
+	save_btn.text = "Save & Select"
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_btn.modulate = Color(0.84, 0.96, 0.78)
+	save_btn.pressed.connect(_on_save_and_select)
+	foot_row.add_child(save_btn)
+
+	_status = Label.new()
+	_status.add_theme_font_size_override("font_size", 11)
+	_status.modulate = Color(0.82, 0.78, 0.68)
+	vb.add_child(_status)
+
+
+func _make_swatch_row(lbl_txt: String, field: String, hexes: Array[String]) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var lbl: Label = Label.new()
+	lbl.text = lbl_txt + ":"
+	lbl.custom_minimum_size = Vector2(64, 0)
+	lbl.modulate = Color(0.86, 0.78, 0.62)
+	row.add_child(lbl)
+	for hx: String in hexes:
+		var sw: Button = Button.new()
+		sw.custom_minimum_size = Vector2(30, 24)
+		var col: Color = Color.from_string(hx, Color.WHITE)
+		sw.add_theme_stylebox_override("normal", _make_style(col, Color(0.85, 0.72, 0.45, 0.7), 3, 2, 1))
+		sw.add_theme_stylebox_override("hover", _make_style(col.lightened(0.14), Color(1.0, 0.88, 0.56), 3, 2, 2))
+		sw.pressed.connect(func() -> void:
+			_editing[field] = hx
+			character_preview_changed.emit(_editing)
+		)
+		row.add_child(sw)
+	return row
+
+
+func _select_index(idx: int) -> void:
+	_delete_confirm = false
+	_delete_btn.text = "Delete"
+	if idx < 0 or idx >= _chars.size():
+		return
+	_selected_idx = idx
+	_editing = _chars[idx].duplicate(true)
+	_sync_creator_controls()
+	character_preview_changed.emit(_editing)
+
+
+func _sync_creator_controls() -> void:
+	if _name_input != null:
+		_name_input.text = String(_editing.get("name", "Bjorn"))
+	if _body_btn != null:
+		_body_btn.text = "Build: %s" % ("Broad" if int(_editing.get("body_type", 0)) == 0 else "Lithe")
+	if _hair_btn != null:
+		var styles: PackedStringArray = PackedStringArray(["Braid", "Swept", "Shaved"])
+		_hair_btn.text = "Hair: %s" % styles[clampi(int(_editing.get("hair_style", 0)), 0, styles.size() - 1)]
+	if _beard_check != null:
+		_beard_check.button_pressed = bool(_editing.get("beard", true))
+
+
+func _on_new_viking() -> void:
+	var names: PackedStringArray = PackedStringArray(["Astrid", "Eirik", "Freya", "Ragnar", "Sigrid", "Leif", "Torsten"])
+	_editing = ProfileStore.make_default_character(names[randi() % names.size()])
+	_selected_idx = -1
+	_sync_creator_controls()
+	character_preview_changed.emit(_editing)
+	_status.text = "Drafting new Viking. Click Save & Select."
+
+
+func _on_randomize() -> void:
+	_editing["hair_style"] = randi() % 3
+	_editing["body_type"] = randi() % 2
+	_editing["beard"] = randf() > 0.35
+	_editing["skin_hex"] = SKIN_SWATCHES[randi() % SKIN_SWATCHES.size()]
+	_editing["hair_hex"] = HAIR_SWATCHES[randi() % HAIR_SWATCHES.size()]
+	_editing["tunic_hex"] = TUNIC_SWATCHES[randi() % TUNIC_SWATCHES.size()]
+	_editing["cape_hex"] = CAPE_SWATCHES[randi() % CAPE_SWATCHES.size()]
+	_sync_creator_controls()
+	character_preview_changed.emit(_editing)
+
+
+func _on_save_and_select() -> void:
+	var cid: String = ProfileStore.save_character(_editing)
+	if cid.is_empty():
+		_status.text = "Failed to save character."
+		return
+	ProfileStore.active_character_id = cid
+	ProfileStore.active_character = ProfileStore.load_character(cid)
+	refresh_list()
+	_status.text = "Selected %s." % String(ProfileStore.active_character.get("name", "Bjorn"))
+	character_selected.emit(ProfileStore.active_character)
+
+
+func _on_delete_pressed() -> void:
+	if _selected_idx < 0 or _selected_idx >= _chars.size():
+		return
+	if _chars.size() <= 1:
+		_status.text = "Keep at least one Viking in your roster."
+		return
+	if not _delete_confirm:
+		_delete_confirm = true
+		_delete_btn.text = "Confirm?"
+		_status.text = "Click Confirm? to delete this Viking."
+		return
+	var cid: String = String(_chars[_selected_idx].get("id", ""))
+	ProfileStore.delete_character(cid)
+	_delete_confirm = false
+	_delete_btn.text = "Delete"
+	refresh_list()
+
+
+func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+
+
+## Assistant
+
+<thinking>
+I'm scoping the first pass to the main menu, world select, settings, pause menu, loading screen, character select, the save dialog, and a few key notifications. For static text I'll set the key and let Godot translate it, and use tr() for dynamic strings, switching to TranslationServer.translate() in RefCounted contexts.
+
+I'm caveating how the auto-translate mode interacts with code that reads `.text` back, and the delete confirmation's bool flag avoids that. Buttons, labels, and line-edit placeholders all translate at draw time, and per-item auto-translate on ItemList arrived in 4.3.
+
+I'm sizing the font subset: the catalog characters plus the 5,401 common Big5 Level-1 ideographs, which Python can decode offline, so typed Chinese names will still render. I estimate it lands around 1.5 to 2 MB, and I'm considering WOFF2 output since Godot imports it.
+
+Now I'm settling on the font plan: a subset Noto Sans TC with the catalog characters plus the common Big5 ideographs, so typed Chinese names still render, and I'm weighing whether to set it globally or keep the default font as a fallback.
+
+I'm listing out the remaining strings to wire up, starting with the main menu: the version label moves to v8.0, and the audio toggle and subtitle will get their own keys.
+
+I'm moving on to the menu strings that carry dynamic values, like the continue button showing the save name and day, along with the co-op section: its labels, placeholders, and status messages.
+
+I'm wiring the main menu's dynamic text next: the language button, the mute toggle, and the status line all need refreshing when the language changes, while static keys translate on their own. After that I'll move on to the world select panel, starting with its "REALMS & MULTIPLAYER" header, the back button, and the tabs.
+
+I'm moving through the world select panel's remaining strings: the solo, host, join, and direct tabs, the saved worlds header, the load, backup, and delete buttons with their confirm state, and the seed and name placeholders. I'm also working out how to handle the mod chips, translating the "Combat" prefix while leaving stored values alone, then the create button and the P2P room fields.
+
+I'm now covering the save location row: a "Save Location" label showing the current path, with Open Folder, Change, and Reset Default buttons on desktop, and a browser-storage note on web where I'm skipping the import option.
+
+I'm now covering the settings panel's remaining strings: the gameplay tab's preset label and its low, medium, and high options, plus the render scale, draw distance, shadow, and fog controls. I'm also wiring the FPS cap, the four audio sliders, mouse sensitivity, and the invert Y toggle, then the eleven action names and the key-rebind prompts. After that come the guided task list and HUD toggles, the revert and apply-and-save buttons with their countdown, and the general tab's language picker, with the save location row moving there too.
+
+I'm putting the save location controls in the settings General tab, since the pause menu reuses that panel, and world select will just show the current path. I'm also applying the language change immediately when it's picked and storing it in the draft so Apply saves it, and refreshing the tab titles by hand on language change so I don't rely on auto-translation.
+
+I'm moving through the pause menu next, covering its resume, settings, and save options, plus a new Save As dialog with a name field, location label, and overwrite warning. After that I'll handle the loading screen tips and stages, then the character select strings.
+
+I'm wiring the save notifications next: the world-saved message will include the save location, and the blocked browser-shortcut message will explain that Ctrl+W is protected under fullscreen. I'm checking how the HUD currently displays notifications so the browser-shortcut alert can reuse that path.
+
+I'm going to write the generator script first, since the translations will need to be produced from it, and I'll handle the zh_TW strings carefully as I go.
+
+
+</thinking>
+
+
+
+Now the translation catalog generator (single source table → `.pot`/`.po` + CJK font subset):
+
+**Tool Call: File tools/i18n/build\_locale.py**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/tools/i18n/build_locale.py
+```
+#!/usr/bin/env python3
+"""Deterministic localization build for Valheim: Web Edition.
+
+Single source table (STRINGS) -> gettext catalogs Godot imports natively:
+  locale/messages.pot   template for translators (Poedit / Weblate)
+  locale/en.po          English (source language, fallback)
+  locale/zh_TW.po       Traditional Chinese
+and (optionally) a web-friendly CJK font subset:
+  assets/fonts/NotoSansTC-Subset.otf  = ASCII + Latin-1 + punctuation
+                                       + every glyph used in zh_TW.po
+                                       + Big5 level-1 common hanzi (5,401 chars, so players can
+                                         type Chinese world / Viking names without tofu boxes)
+
+Usage:
+  python3 tools/i18n/build_locale.py                       # catalogs only
+  python3 tools/i18n/build_locale.py --font /path/NotoSansTC-Regular.otf   # + font subset (needs fonttools)
+
+Keys are stable semantic IDs (MENU_CONTINUE) so English wording can change without
+breaking lookups. Add a row, rerun, then reimport in Godot (--headless --import).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+# (key, English, Traditional Chinese). Keep %s / %d placeholders identical in both columns.
+STRINGS: list[tuple[str, str, str]] = [
+    # --- Common ---
+    ("UI_BACK", "< Back", "< 返回"),
+    ("UI_DELETE", "Delete", "刪除"),
+    ("UI_CONFIRM_Q", "Confirm?", "確定?"),
+    ("UI_CANCEL", "Cancel", "取消"),
+    ("UI_SAVE", "Save", "儲存"),
+    ("UI_UNBOUND", "Unbound", "未設定"),
+    ("UI_ON", "ON", "開"),
+    ("UI_OFF", "OFF", "關"),
+    # --- Main menu ---
+    ("MENU_SUBTITLE", "WEB EDITION  |  NORSE SURVIVAL RPG", "網頁版  |  北歐神話生存 RPG"),
+    ("MENU_CONTINUE", "CONTINUE", "繼續遊戲"),
+    ("MENU_CONTINUE_FMT", "CONTINUE  (%s | Day %d)", "繼續遊戲  (%s | 第 %d 天)"),
+    ("MENU_CONTINUE_NONE", "CONTINUE  (No Save)", "繼續遊戲  (無存檔)"),
+    ("MENU_PLAY_WORLDS", "PLAY WORLDS", "遊玩世界"),
+    ("MENU_CHARACTERS", "CHARACTERS", "角色"),
+    ("MENU_SETTINGS", "SETTINGS", "設定"),
+    ("MENU_GM_TEST_MAP", "GM TEST MAP", "GM 測試地圖"),
+    ("MENU_QUIT", "QUIT", "離開遊戲"),
+    ("MENU_AUDIO_ON", "Audio: ON", "音效: 開"),
+    ("MENU_AUDIO_OFF", "Audio: OFF", "音效: 關"),
+    ("MENU_LANGUAGE_FMT", "Lang: %s", "語言: %s"),
+    ("MENU_COOP_HEADER", "QUICK CO-OP  (WebRTC P2P / Tunnel)", "快速連線合作  (WebRTC P2P / 通道)"),
+    ("MENU_TUNNEL_PLACEHOLDER", "https://tunnel.trycloudflare.com or wss://...", "https://tunnel.trycloudflare.com 或 wss://..."),
+    ("MENU_TEST", "Test", "測試"),
+    ("MENU_ROOM_CODE", "Room Code", "房間代碼"),
+    ("MENU_RANDOM_SHORT", "Rnd", "隨機"),
+    ("MENU_QUICK_COOP", "Quick Co-op", "快速合作"),
+    ("MENU_HOST", "Host", "開房"),
+    ("MENU_JOIN", "Join", "加入"),
+    ("MENU_STATUS_READY", "Ready. Choose a Viking, Realm, or WebRTC co-op room.", "準備就緒。請選擇維京人、世界或 WebRTC 合作房間。"),
+    ("MENU_STATUS_ACTIVE_VIKING_FMT", "Active Viking: %s", "目前維京人: %s"),
+    ("MENU_STATUS_TUNNEL_LOADED", "Tunnel URL loaded from ?ws= parameter. Ready to connect.", "已從 ?ws= 參數載入通道網址，可以連線。"),
+    ("MENU_STATUS_TESTING_TUNNEL", "Testing signaling tunnel /health...", "正在測試信令通道 /health..."),
+    ("MENU_STATUS_CONNECTING_FMT", "Connecting to signaling (%s)...", "正在連線至信令伺服器 (%s)..."),
+    ("MENU_STATUS_HOSTING_FMT", "Hosting room '%s'...", "正在建立房間「%s」..."),
+    ("MENU_STATUS_JOINING_FMT", "Joining room '%s'...", "正在加入房間「%s」..."),
+    ("MENU_STATUS_CANCELLED", "Cancelled.", "已取消。"),
+    # --- World select ---
+    ("WORLD_TITLE", "REALMS & MULTIPLAYER", "世界與多人連線"),
+    ("WORLD_TAB_SOLO", "Solo", "單人"),
+    ("WORLD_TAB_HOST", "Host P2P", "P2P 開房"),
+    ("WORLD_TAB_JOIN", "Join P2P", "P2P 加入"),
+    ("WORLD_TAB_WS", "Direct WS", "直連 WS"),
+    ("WORLD_SAVED_LIST", "Saved Worlds (Seed + Delta Persistence)", "已儲存的世界 (種子 + 差異存檔)"),
+    ("WORLD_LIST_ITEM_FMT", "%s  |  Seed: %s  |  Day %d  |  Bosses %d/8  |  %.1f KB", "%s  |  種子: %s  |  第 %d 天  |  頭目 %d/8  |  %.1f KB"),
+    ("WORLD_LOAD_SELECTED", "Load Selected", "載入所選"),
+    ("WORLD_BACKUP", "Backup (.bak)", "備份 (.bak)"),
+    ("WORLD_NEW_NAME", "New World Name", "新世界名稱"),
+    ("WORLD_SEED", "World Seed", "世界種子"),
+    ("WORLD_RANDOM_SEED", "Random Seed", "隨機種子"),
+    ("WORLD_MOD_COMBAT", "Combat", "戰鬥"),
+    ("WORLD_MOD_DEATH", "Death", "死亡"),
+    ("WORLD_MOD_DROPS", "Drops", "掉落"),
+    ("WORLD_MOD_PORTALS", "Portals", "傳送門"),
+    ("WORLD_MOD_RAIDS", "Raids", "襲擊"),
+    ("WORLD_MOD_CASUAL", "Casual", "休閒"),
+    ("WORLD_MOD_NORMAL", "Normal", "普通"),
+    ("WORLD_MOD_HARD", "Hard", "困難"),
+    ("WORLD_MOD_SOFT", "Soft", "寬鬆"),
+    ("WORLD_MOD_HARDCORE", "Hardcore", "硬派"),
+    ("WORLD_MOD_ALL", "All", "全部"),
+    ("WORLD_MOD_NONE", "None", "無"),
+    ("WORLD_MOD_FREQUENT", "Frequent", "頻繁"),
+    ("WORLD_CREATE_ENTER", "+ Create & Enter World", "+ 建立並進入世界"),
+    ("WORLD_SIGNALING_URL", "Signaling Server URL", "信令伺服器網址"),
+    ("WORLD_ROOM_CODE_PLAYERS", "Room Code (1-10 Players)", "房間代碼 (1-10 位玩家)"),
+    ("WORLD_HOST_ROOM", "Host P2P Room", "建立 P2P 房間"),
+    ("WORLD_JOIN_ROOM", "Join P2P Room", "加入 P2P 房間"),
+    ("WORLD_RECENT_ROOMS", "Recent Rooms", "最近的房間"),
+    ("WORLD_DIRECT_WS", "Direct WebSocket Server (LAN / Dedicated)", "直連 WebSocket 伺服器 (區網 / 專用伺服器)"),
+    ("WORLD_JOIN_WS", "Join WS", "加入 WS"),
+    ("WORLD_HOST_WS", "Host WS", "建立 WS"),
+    ("WORLD_STATUS_SELECT_FIRST", "Select a saved world first.", "請先選擇一個已儲存的世界。"),
+    ("WORLD_STATUS_BACKUP_OK", "Backup saved.", "備份已儲存。"),
+    ("WORLD_STATUS_BACKUP_NONE", "No save file to back up yet.", "尚無可備份的存檔。"),
+    ("WORLD_STATUS_ROOM_INVALID", "Enter a valid room code first.", "請先輸入有效的房間代碼。"),
+    ("WORLD_STATUS_DELETE_CONFIRM_FMT", "Click Confirm? to permanently delete '%s'.", "再按一次「確定?」即永久刪除「%s」。"),
+    ("WORLD_STATUS_DELETED_FMT", "Deleted '%s'.", "已刪除「%s」。"),
+    ("WORLD_STATUS_SELECTED_FMT", "'%s' is saved at: %s", "「%s」存檔位置: %s"),
+    # --- Save name & location ---
+    ("SAVE_LOCATION_FMT", "Save Location: %s", "存檔位置: %s"),
+    ("SAVE_LOCATION_HEADER", "Save Files", "存檔"),
+    ("SAVE_OPEN_FOLDER", "Open Folder", "開啟資料夾"),
+    ("SAVE_CHANGE_FOLDER", "Change Folder...", "變更資料夾..."),
+    ("SAVE_RESET_FOLDER", "Reset Default", "恢復預設"),
+    ("SAVE_PICK_FOLDER_TITLE", "Choose Save Folder", "選擇存檔資料夾"),
+    ("SAVE_LOCATION_CHANGED_FMT", "Saves now go to: %s (existing saves copied).", "存檔改存到: %s (既有存檔已複製)。"),
+    ("SAVE_LOCATION_WEB_HINT", "Browser saves live in localStorage. Use Download .vweb to keep a file copy.", "瀏覽器存檔位於 localStorage，可使用「下載 .vweb」保留檔案副本。"),
+    ("SAVE_ERR_LOCATION_UNSUPPORTED", "Changing the save folder is not supported on this platform.", "此平台不支援變更存檔資料夾。"),
+    ("SAVE_ERR_LOCATION_NOT_WRITABLE", "That folder is not writable. Choose another folder.", "該資料夾無法寫入，請選擇其他資料夾。"),
+    ("SAVE_AS_TITLE", "SAVE WORLD AS", "另存世界"),
+    ("SAVE_AS_NAME", "Save Name", "存檔名稱"),
+    ("SAVE_AS_NAME_PLACEHOLDER", "e.g. Midgard_Base_Day12", "例如: 米德加德_基地_第12天"),
+    ("SAVE_AS_PREVIEW_FMT", "Will be saved as '%s' at: %s", "將儲存為「%s」，位置: %s"),
+    ("SAVE_AS_OVERWRITE_FMT", "A save named '%s' already exists. Press Save again to overwrite.", "已有名為「%s」的存檔，再按一次「儲存」即覆蓋。"),
+    ("SAVE_DOWNLOAD_VWEB", "Download .vweb", "下載 .vweb"),
+    ("SAVE_OK_FMT", "World '%s' saved to: %s", "世界「%s」已儲存至: %s"),
+    ("SAVE_FAILED", "Save failed! Check the save folder in Settings > General.", "儲存失敗！請到「設定 > 一般」檢查存檔資料夾。"),
+    # --- Pause menu ---
+    ("PAUSE_TITLE", "PAUSED - MENU", "暫停 - 選單"),
+    ("PAUSE_RESUME", "Resume Game", "繼續遊戲"),
+    ("PAUSE_SETTINGS", "Settings", "設定"),
+    ("PAUSE_SOCIAL", "Online Players & Chat [O]", "線上玩家與聊天 [O]"),
+    ("PAUSE_TASKS", "Toggle Guided Tasks [J]", "切換任務指引 [J]"),
+    ("PAUSE_SAVE_NOW", "Save World Now", "立即儲存世界"),
+    ("PAUSE_SAVE_AS", "Save World As...", "另存世界..."),
+    ("PAUSE_FULLSCREEN", "Fullscreen + Key Lock [F11]", "全螢幕 + 鎖定按鍵 [F11]"),
+    ("PAUSE_SAVE_EXIT", "Save & Exit to Main Menu", "儲存並返回主選單"),
+    ("PAUSE_QUIT", "Quit Game", "離開遊戲"),
+    # --- Notifications ---
+    ("NOTIFY_WELCOME_FMT", "Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat.", "歡迎來到英靈神殿 (%s，種子 %d)！按 [O] 查看玩家，按 [Enter] 聊天。"),
+    ("NOTIFY_SHORTCUT_BLOCKED_FMT", "%s is a browser shortcut and was ignored. Press [F11] for fullscreen key lock.", "%s 是瀏覽器快捷鍵，已忽略。按 [F11] 進入全螢幕以鎖定按鍵。"),
+    ("NOTIFY_LANGUAGE_FMT", "Language: %s", "語言: %s"),
+    # --- Settings ---
+    ("SETTINGS_TITLE", "SETTINGS", "設定"),
+    ("SETTINGS_TAB_GENERAL", "General", "一般"),
+    ("SETTINGS_TAB_GRAPHICS", "Graphics", "畫面"),
+    ("SETTINGS_TAB_AUDIO", "Audio", "音效"),
+    ("SETTINGS_TAB_CONTROLS", "Controls", "操作"),
+    ("SETTINGS_TAB_GAMEPLAY", "Gameplay", "遊戲性"),
+    ("SETTINGS_LANGUAGE", "Language", "語言"),
+    ("SETTINGS_PSEUDO", "Pseudolocalization (dev: find untranslated text)", "偽在地化 (開發用: 找出未翻譯文字)"),
+    ("SETTINGS_PRESET_FMT", "Preset: %s", "預設品質: %s"),
+    ("SETTINGS_PRESET_LOW", "Low", "低"),
+    ("SETTINGS_PRESET_MEDIUM", "Medium", "中"),
+    ("SETTINGS_PRESET_HIGH", "High", "高"),
+    ("SETTINGS_RENDER_SCALE", "Render Scale", "渲染比例"),
+    ("SETTINGS_DRAW_DISTANCE", "Draw Distance", "可視距離"),
+    ("SETTINGS_SHADOWS", "Sun Shadows (2-split WebGL)", "日光陰影 (WebGL 2 分割)"),
+    ("SETTINGS_FOG", "Atmospheric Fog", "大氣霧效"),
+    ("SETTINGS_FPS_FMT", "FPS Cap: %s", "FPS 上限: %s"),
+    ("SETTINGS_FPS_UNLIMITED", "Unlimited", "無上限"),
+    ("SETTINGS_MASTER", "Master", "主音量"),
+    ("SETTINGS_MUSIC", "Music", "音樂"),
+    ("SETTINGS_SFX", "SFX", "音效"),
+    ("SETTINGS_AMBIENT", "Ambient", "環境音"),
+    ("SETTINGS_MOUSE_SENS", "Mouse Sens", "滑鼠靈敏度"),
+    ("SETTINGS_INVERT_Y", "Invert Y Axis", "反轉 Y 軸"),
+    ("SETTINGS_SHOW_TASKS", "Show Guided Task List", "顯示任務指引清單"),
+    ("SETTINGS_HUD_SCALE", "HUD Scale", "HUD 縮放"),
+    ("SETTINGS_CAM_SHAKE", "Camera Shake", "鏡頭晃動"),
+    ("SETTINGS_REVERT", "Revert", "還原"),
+    ("SETTINGS_REVERT_FMT", "Revert (%ds)", "還原 (%d 秒)"),
+    ("SETTINGS_APPLY", "Apply & Save", "套用並儲存"),
+    ("SETTINGS_KEEP", "Keep Changes", "保留變更"),
+    ("SETTINGS_PRESS_KEY", "Press key...", "請按鍵..."),
+    ("SETTINGS_PRESS_KEY_FMT", "Press a key for %s (Esc cancels).", "請為「%s」按下按鍵 (Esc 取消)。"),
+    ("SETTINGS_REBIND_CANCELLED", "Rebind cancelled.", "已取消重新綁定。"),
+    ("SETTINGS_REBIND_CONFLICT_FMT", "Conflict: key %s is already bound to %s.", "衝突: 按鍵 %s 已綁定至「%s」。"),
+    ("SETTINGS_REBIND_BOUND_FMT", "Bound %s to %s.", "已將「%s」綁定至 %s。"),
+    ("SETTINGS_REBIND_BROWSER_RESERVED", "That key is reserved by the browser (e.g. Ctrl+W closes the tab). Pick another key.", "此按鍵被瀏覽器保留 (例如 Ctrl+W 會關閉分頁)，請選擇其他按鍵。"),
+    ("SETTINGS_STATUS_DISPLAY_CONFIRMED", "Display settings confirmed.", "畫面設定已確認。"),
+    ("SETTINGS_STATUS_APPLIED_REVERT", "Applied! Click Keep Changes or wait 10s to revert display changes.", "已套用！請按「保留變更」，或等待 10 秒自動還原畫面設定。"),
+    ("SETTINGS_STATUS_SAVED", "Settings saved.", "設定已儲存。"),
+    ("SETTINGS_STATUS_REVERTED", "Reverted to previous settings.", "已還原為先前的設定。"),
+    ("ACTION_MOVE_FORWARD", "Move Forward", "前進"),
+    ("ACTION_MOVE_BACK", "Move Back", "後退"),
+    ("ACTION_MOVE_LEFT", "Move Left", "左移"),
+    ("ACTION_MOVE_RIGHT", "Move Right", "右移"),
+    ("ACTION_JUMP", "Jump", "跳躍"),
+    ("ACTION_SPRINT", "Sprint", "衝刺"),
+    ("ACTION_SNEAK", "Sneak / Crouch", "潛行 / 蹲下"),
+    ("ACTION_INTERACT", "Interact", "互動"),
+    ("ACTION_FORSAKEN_POWER", "Forsaken Power", "遺棄者之力"),
+    ("ACTION_TOGGLE_MAP", "World Map", "世界地圖"),
+    ("ACTION_TOGGLE_INVENTORY", "Inventory", "背包"),
+    # --- Loading screen ---
+    ("LOADING_TITLE", "ENTERING MIDGARD", "進入米德加德"),
+    ("LOADING_TIP_FMT", "Tip: %s", "提示: %s"),
+    ("LOADING_TIP_1", "Warm by a campfire to banish mountain chill before entering the snowline.", "進入雪線前，先在營火旁取暖以驅散山中寒氣。"),
+    ("LOADING_TIP_2", "A Shield Parry right as an enemy strikes exposes them for bonus crit damage.", "在敵人攻擊瞬間以盾牌格擋，可使其破綻百出並造成額外爆擊傷害。"),
+    ("LOADING_TIP_3", "Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.", "攜帶沼澤鑰匙即可開啟沉沒墓穴並開採泥濘廢鐵堆。"),
+    ("LOADING_TIP_4", "Ruin chests lock their loot on first discovery; mark rich sites on your map.", "遺跡寶箱的戰利品在首次發現時即固定，記得在地圖上標記豐富的地點。"),
+    ("LOADING_TIP_5", "Rest beneath a roof near a lit fire to earn longer stamina regeneration.", "在屋頂下靠近燃燒的火堆休息，可獲得更長的耐力恢復效果。"),
+    ("LOADING_TIP_6", "Playing in a browser? Press [F11] for fullscreen so Ctrl+W cannot close your tab.", "在瀏覽器中遊玩？按 [F11] 進入全螢幕，Ctrl+W 就不會關閉分頁。"),
+    ("LOADING_STAGE_1", "Carving coastlines and fjord basins...", "正在雕刻海岸線與峽灣盆地..."),
+    ("LOADING_STAGE_2", "Raising ruins and ancient shrines...", "正在豎立遺跡與古老神殿..."),
+    ("LOADING_STAGE_3", "Stirring winds across the Midgard sea...", "正在掀起米德加德海上的風..."),
+    ("LOADING_STAGE_4", "Waking Eikthyr in the deep woods...", "正在喚醒深林中的艾克瑟..."),
+    ("LOADING_ERR_SCENE_FMT", "Failed to load world scene '%s'.", "無法載入世界場景「%s」。"),
+    ("LOADING_ERR_INVALID", "Loaded resource was not a valid scene.", "載入的資源不是有效的場景。"),
+    ("LOADING_ERR_FAILED", "World load failed. Returning to menu.", "世界載入失敗，返回主選單。"),
+    # --- Character select ---
+    ("CHAR_TITLE", "VIKING ROSTER", "維京人名冊"),
+    ("CHAR_NEW", "+ New Viking", "+ 新增維京人"),
+    ("CHAR_NAME", "Name:", "名稱:"),
+    ("CHAR_BUILD_FMT", "Build: %s", "體型: %s"),
+    ("CHAR_BUILD_BROAD", "Broad", "壯碩"),
+    ("CHAR_BUILD_LITHE", "Lithe", "精瘦"),
+    ("CHAR_HAIR_FMT", "Hair: %s", "髮型: %s"),
+    ("CHAR_HAIR_BRAID", "Braid", "辮子"),
+    ("CHAR_HAIR_SWEPT", "Swept", "後梳"),
+    ("CHAR_HAIR_SHAVED", "Shaved", "光頭"),
+    ("CHAR_BEARD", "Beard", "鬍子"),
+    ("CHAR_SKIN", "Skin:", "膚色:"),
+    ("CHAR_HAIR_COLOR", "Hair:", "髮色:"),
+    ("CHAR_TUNIC", "Tunic:", "上衣:"),
+    ("CHAR_CAPE", "Cape:", "披風:"),
+    ("CHAR_RANDOMIZE", "Randomize", "隨機"),
+    ("CHAR_SAVE_SELECT", "Save & Select", "儲存並選擇"),
+    ("CHAR_LIST_ITEM_FMT", "%s  [%s | %dm]", "%s  [%s | %d 分鐘]"),
+    ("CHAR_STATUS_DRAFT", "Drafting new Viking. Click Save & Select.", "正在建立新維京人，請按「儲存並選擇」。"),
+    ("CHAR_STATUS_SAVE_FAILED", "Failed to save character.", "角色儲存失敗。"),
+    ("CHAR_STATUS_SELECTED_FMT", "Selected %s.", "已選擇 %s。"),
+    ("CHAR_STATUS_KEEP_ONE", "Keep at least one Viking in your roster.", "名冊中至少需保留一位維京人。"),
+    ("CHAR_STATUS_DELETE_CONFIRM", "Click Confirm? to delete this Viking.", "再按一次「確定?」即刪除此維京人。"),
+    # --- Inventory ---
+    ("INV_SAVED_FMT", "Saved world '%s' (Seed %d)!", "已儲存世界「%s」(種子 %d)！"),
+]
+
+HEADER = (
+    'msgid ""\n'
+    'msgstr ""\n'
+    '"Project-Id-Version: Valheim Web Edition\\n"\n'
+    '"MIME-Version: 1.0\\n"\n'
+    '"Content-Type: text/plain; charset=UTF-8\\n"\n'
+    '"Content-Transfer-Encoding: 8bit\\n"\n'
+    '"Language: {lang}\\n"\n'
+    '"Plural-Forms: {plural}\\n"\n'
+    '"X-Generator: tools/i18n/build_locale.py\\n"\n'
+)
+
+
+def _esc(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _write_po(path: str, lang: str, plural: str, column: int | None) -> None:
+    lines = [HEADER.format(lang=lang, plural=plural)]
+    for row in STRINGS:
+        key = row[0]
+        lines.append(f"#. {_esc(row[1])}")
+        lines.append(f'msgid "{_esc(key)}"')
+        lines.append(f'msgstr "{_esc(row[column]) if column is not None else ""}"')
+        lines.append("")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
+
+
+def _validate() -> None:
+    seen: set[str] = set()
+    for key, en, zh in STRINGS:
+        if key in seen:
+            sys.exit(f"duplicate key {key}")
+        seen.add(key)
+        for ph in ("%s", "%d", "%.1f"):
+            if en.count(ph) != zh.count(ph):
+                sys.exit(f"placeholder mismatch in {key}: {ph}")
+
+
+def _subset_font(src: str, dst: str) -> None:
+    from fontTools import subset  # type: ignore
+
+    chars: set[int] = set(range(0x20, 0x7F)) | set(range(0xA0, 0x100))
+    chars |= set(range(0x2000, 0x2070))  # general punctuation (— … “ ” ‘ ’)
+    chars |= set(range(0x3000, 0x3040))  # CJK symbols & punctuation (「」、。)
+    chars |= set(range(0xFF01, 0xFF5F))  # full-width forms (，！？：)
+    chars |= {0x2190, 0x2191, 0x2192, 0x2193, 0x2605, 0x2606, 0x2022, 0x00B7}
+    for _key, _en, zh in STRINGS:
+        chars |= {ord(c) for c in zh}
+    chars |= {ord(c) for c in "繁體中文英靈神殿米德加德"}
+    # Big5 level-1 "frequently used" hanzi: lead bytes 0xA4-0xC6.
+    for lead in range(0xA4, 0xC7):
+        for trail in list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)):
+            try:
+                ch = bytes([lead, trail]).decode("big5")
+            except UnicodeDecodeError:
+                continue
+            chars.add(ord(ch))
+    opts = subset.Options()
+    opts.layout_features = ["*"]
+    opts.name_IDs = ["*"]
+    opts.notdef_outline = True
+    opts.hinting = False
+    opts.desubroutinize = False
+    font = subset.load_font(src, opts)
+    sub = subset.Subsetter(opts)
+    sub.populate(unicodes=sorted(chars))
+    sub.subset(font)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    subset.save_font(font, dst, opts)
+    print(f"font subset: {len(chars)} codepoints -> {dst} ({os.path.getsize(dst) // 1024} KB)")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--font", help="path to NotoSansTC-Regular.otf to subset")
+    args = ap.parse_args()
+    _validate()
+    out_dir = os.path.join(ROOT, "locale")
+    os.makedirs(out_dir, exist_ok=True)
+    _write_po(os.path.join(out_dir, "messages.pot"), "", "nplurals=2; plural=(n != 1);", None)
+    _write_po(os.path.join(out_dir, "en.po"), "en", "nplurals=2; plural=(n != 1);", 1)
+    _write_po(os.path.join(out_dir, "zh_TW.po"), "zh_TW", "nplurals=1; plural=0;", 2)
+    print(f"wrote {len(STRINGS)} keys to {out_dir}")
+    if args.font:
+        _subset_font(args.font, os.path.join(ROOT, "assets", "fonts", "NotoSansTC-Subset.otf"))
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+
+## Assistant
+
+<thinking>
+I'm wondering whether Godot will try to import the .pot file in res://, since it imports .po files and I'm not sure .pot is handled. A .gdignore can't target a single file, so I'm considering moving it to tools/i18n/messages.pot, though tools/ also sits under res://. I'll check how it behaves after the next import.
+
+
+</thinking>
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && /tmp/fontenv/bin/python tools/i18n/build_locale.py --font /tmp/cjkfont/NotoSansTC-Regular.otf && mkdir -p assets/fonts && cp /tmp/cjkfont/LICENSE assets/fonts/NotoSansTC-LICENSE.txt && ls -la assets/fonts locale && head -20 locale/zh_TW.po**
+Status: Completed
+
+A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.
+
+Command exited with code 0.
+
+Command output:
+wrote 199 keys to /Users/momo1971/valheim-web-open-world-rpg-godot/locale
+font subset: 5961 codepoints -> /Users/momo1971/valheim-web-open-world-rpg-godot/assets/fonts/NotoSansTC-Subset.otf (1390 KB)
+644  NotoSansTC-LICENSE.txt  4.2K
+644  NotoSansTC-Subset.otf  1.4M
+644  en.po  15.7K
+644  messages.pot  12.0K
+644  zh_TW.po  16.2K
+... (2 filtered)
+msgid ""
+msgstr ""
+"Project-Id-Version: Valheim Web Edition\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_TW\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: tools/i18n/build_locale.py\n"
+
+#. < Back
+msgid "UI_BACK"
+msgstr "< 返回"
+
+#. Delete
+msgid "UI_DELETE"
+msgstr "刪除"
+
+#. Confirm?
+msgid "UI_CONFIRM_Q"
+
+
+## Assistant
+
+<thinking>
+The 1.4 MB OTF file is an acceptable size, so I'll go with it. Next I'm writing a UiStyle flyweight helper, and after that I'll rewrite the UI files to use it.
+
+
+</thinking>
+
+
+
+Catalogs and 1.4 MB font subset built. Now the shared `UiStyle` flyweight, then wire the UI screens.
+
+**Tool Call: File features/ui/ui\_style.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/features/ui/ui_style.gd
+```
+class_name UiStyle
+extends RefCounted
+## Flyweight factory for the Nordic panel StyleBoxFlat used by every menu / HUD panel.
+## Identical parameter sets share ONE StyleBoxFlat instance (previously 9 UI scripts each
+## carried a private copy-pasted `_make_style()` that allocated a new box per call).
+## Returned boxes are shared — never mutate them; call `panel_unique()` if you must.
+
+static var _cache: Dictionary = {}
+
+
+static func panel(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var key: String = "%s|%s|%d|%d|%d" % [bg_col.to_html(), border_col.to_html(), radius, pad, border_w]
+	var cached: StyleBoxFlat = _cache.get(key, null) as StyleBoxFlat
+	if cached != null:
+		return cached
+	var sb: StyleBoxFlat = panel_unique(bg_col, border_col, radius, pad, border_w)
+	_cache[key] = sb
+	return sb
+
+
+static func panel_unique(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.set_content_margin_all(pad)
+	return sb
+
+
+static func cache_size() -> int:
+	return _cache.size()
+
+```
+
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && for f in features/ui/*.gd; do grep -q "func _make_style" $f && { echo "== $f"; grep -n -A8 "func _make_style" $f | head -10; grep -n "_make_style(.*)\.\|\.bg_color\s*=" $f | grep -v "func _make_style" | head; }; done 2>/dev/null | head -120**
+Status: Completed
+
+Command exited with code 0.
+
+Command output:
+== features/ui/build_menu.gd
+308:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+309-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+310-	sb.bg_color = bg_col
+311-	sb.border_color = border_col
+312-	sb.set_border_width_all(border_w)
+313-	sb.set_corner_radius_all(radius)
+314-	sb.set_content_margin_all(pad)
+315-	return sb
+310:	sb.bg_color = bg_col
+== features/ui/character_select_panel.gd
+269:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+270-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+271-	sb.bg_color = bg_col
+272-	sb.border_color = border_col
+273-	sb.set_border_width_all(border_w)
+274-	sb.set_corner_radius_all(radius)
+275-	sb.set_content_margin_all(pad)
+276-	return sb
+271:	sb.bg_color = bg_col
+== features/ui/inventory_screen.gd
+1141:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+1142-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+1143-	sb.bg_color = bg_col
+1144-	sb.border_color = border_col
+1145-	sb.set_border_width_all(border_w)
+1146-	sb.set_corner_radius_all(radius)
+1147-	sb.set_content_margin_all(pad)
+1148-	return sb
+1143:	sb.bg_color = bg_col
+== features/ui/item_slot.gd
+221:func _make_style(bg_col: Color, border_col: Color, border_w: int) -> StyleBoxFlat:
+222-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+223-	sb.bg_color = bg_col
+224-	sb.border_color = border_col
+225-	sb.set_border_width_all(border_w)
+226-	sb.set_corner_radius_all(5)
+227-	sb.set_content_margin_all(3)
+228-	return sb
+223:	sb.bg_color = bg_col
+== features/ui/multiplayer_social_panel.gd
+247:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+248-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+249-	sb.bg_color = bg_col
+250-	sb.border_color = border_col
+251-	sb.set_border_width_all(border_w)
+252-	sb.set_corner_radius_all(radius)
+253-	sb.set_content_margin_all(pad)
+254-	return sb
+255-
+249:	sb.bg_color = bg_col
+== features/ui/pause_menu_overlay.gd
+134:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+135-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+136-	sb.bg_color = bg_col
+137-	sb.border_color = border_col
+138-	sb.set_border_width_all(border_w)
+139-	sb.set_corner_radius_all(radius)
+140-	sb.set_content_margin_all(pad)
+141-	return sb
+136:	sb.bg_color = bg_col
+== features/ui/settings_panel.gd
+331:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+332-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+333-	sb.bg_color = bg_col
+334-	sb.border_color = border_col
+335-	sb.set_border_width_all(border_w)
+336-	sb.set_corner_radius_all(radius)
+337-	sb.set_content_margin_all(pad)
+338-	return sb
+333:	sb.bg_color = bg_col
+== features/ui/task_tracker.gd
+410:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+411-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+412-	sb.bg_color = bg_col
+413-	sb.border_color = border_col
+414-	sb.set_border_width_all(border_w)
+415-	sb.set_corner_radius_all(radius)
+416-	sb.set_content_margin_all(pad)
+417-	return sb
+412:	sb.bg_color = bg_col
+== features/ui/world_select_panel.gd
+335:func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+336-	var sb: StyleBoxFlat = StyleBoxFlat.new()
+337-	sb.bg_color = bg_col
+338-	sb.border_color = border_col
+339-	sb.set_border_width_all(border_w)
+340-	sb.set_corner_radius_all(radius)
+341-	sb.set_content_margin_all(pad)
+342-	return sb
+337:	sb.bg_color = bg_col
+
+
+## Assistant
+
+<thinking>
+I need to make sure no caller changes the returned style afterward. I'll check for spots where the result of `_make_style` gets stored in a variable and modified later, such as an item slot whose border color changes on highlight. Searching for that assignment pattern should show it.
+
+
+</thinking>
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && grep -n "= _make_style\|_make_style(.*)\.[a-z]" features/ui/*.gd; grep -n "get_theme_stylebox\|as StyleBoxFlat" features/ui/build_menu.gd features/ui/character_select_panel.gd features/ui/inventory_screen.gd features/ui/multiplayer_social_panel.gd features/ui/task_tracker.gd features/ui/item_slot.gd**
+Status: Completed
+
+A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.
+
+Command exited with code 1.
+
+There were sandbox errors that may or may not be related to the failure. If you think the failure is because of running in the sandbox, you can run the command again with `BypassSandbox` set to true to request explicit user permission.
+
+Command output:
+features/ui/build_menu.gd:37:	_card_normal = _make_style(Color(0.11, 0.08, 0.06, 0.92), Color(0.50, 0.38, 0.24, 0.80), 6, 6, 1)
+features/ui/build_menu.gd:38:	_card_hover = _make_style(Color(0.16, 0.12, 0.08, 0.96), Color(0.84, 0.66, 0.34, 0.92), 6, 6, 1)
+features/ui/build_menu.gd:39:	_card_selected = _make_style(Color(0.20, 0.15, 0.09, 0.98), Color(0.98, 0.80, 0.34, 1.0), 6, 6, 2)
+features/ui/build_menu.gd:40:	_tab_normal = _make_style(Color(0.10, 0.08, 0.06, 0.88), Color(0.46, 0.36, 0.22, 0.72), 4, 6, 1)
+features/ui/build_menu.gd:41:	_tab_active = _make_style(Color(0.22, 0.16, 0.09, 0.96), Color(0.98, 0.80, 0.34, 0.98), 4, 6, 2)
+features/ui/item_slot.gd:33:	_normal_style = _make_style(Color(0.09, 0.07, 0.05, 0.90), Color(0.56, 0.44, 0.26, 0.82), 1)
+features/ui/item_slot.gd:34:	_valid_style = _make_style(Color(0.10, 0.16, 0.12, 0.95), Color(0.32, 0.92, 0.45, 0.98), 2)
+features/ui/item_slot.gd:35:	_merge_style = _make_style(Color(0.17, 0.14, 0.08, 0.95), Color(0.98, 0.78, 0.25, 0.98), 2)
+features/ui/item_slot.gd:36:	_invalid_style = _make_style(Color(0.18, 0.08, 0.08, 0.95), Color(0.95, 0.30, 0.25, 0.98), 2)
+features/ui/multiplayer_social_panel.gd:32:	_passive_style = _make_style(Color(0.05, 0.07, 0.10, 0.62), Color(0.55, 0.45, 0.28, 0.55), 6, 8, 1)
+features/ui/multiplayer_social_panel.gd:33:	_active_style = _make_style(Color(0.06, 0.08, 0.12, 0.92), Color(0.95, 0.78, 0.36, 0.95), 6, 8, 2)
+features/ui/task_tracker.gd:250:	var sb: StyleBoxFlat = _make_style(Color(0.09, 0.07, 0.05, 0.78), Color(0.68, 0.52, 0.28, 0.80), 6, 6, 1)
+
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && sed -n 245,262p features/ui/task_tracker.gd; grep -n "_card_normal\.\|_card_hover\.\|_card_selected\.\|_tab_normal\.\|_tab_active\.\|_normal_style\.\|_valid_style\.\|_merge_style\.\|_invalid_style\.\|_passive_style\.\|_active_style\." features/ui/*.gd**
+Status: Completed
+
+A pre-tool hook changed the arguments of this tool call before it ran. Changed: CommandLine.
+
+Command exited with code 1.
+
+There were sandbox errors that may or may not be related to the failure. If you think the failure is because of running in the sandbox, you can run the command again with `BypassSandbox` set to true to request explicit user permission.
+
+Command output:
+	_panel.offset_left = -244
+	_panel.offset_top = 318
+	_panel.offset_right = -16
+	_panel.offset_bottom = 524
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBoxFlat = _make_style(Color(0.09, 0.07, 0.05, 0.78), Color(0.68, 0.52, 0.28, 0.80), 6, 6, 1)
+	_panel.add_theme_stylebox_override("panel", sb)
+	_root.add_child(_panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(vb)
+
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 4)
+	vb.add_child(hdr)
+
+
+
+## Assistant
+
+<thinking>
+I've confirmed there's no mutation involved, so it's safe to swap out every `_make_style` body for a delegation. For the three-argument item_slot version, I'll have it return a panel with the matching background and border. I plan to do the replacement with a Python regex that rewrites each function body.
+
+
+</thinking>
+
+
+
+No mutations — safe to share. Replace all 9 duplicated bodies:
+
+**Tool Call: cd /Users/momo1971/valheim-web-open-world-rpg-godot && python3 - <<'EOF'
+import re,glob
+pat5=re.compile(r'func _make_style\(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int\) -> StyleBoxFlat:\n\tvar sb: StyleBoxFlat = StyleBoxFlat.new\(\)\n\tsb.bg_color = bg_col\n\tsb.border_color = border_col\n\tsb.set_border_width_all\(border_w\)\n\tsb.set_corner_radius_all\(radius\)\n\tsb.set_content_margin_all\(pad\)\n\treturn sb\n')
+pat3=re.compile(r'func _make_style\(bg_col: Color, border_col: Color, border_w: int\) -> StyleBoxFlat:\n\tvar sb: StyleBoxFlat = StyleBoxFlat.new\(\)\n\tsb.bg_color = bg_col\n\tsb.border_color = border_col\n\tsb.set_border_width_all\(border_w\)\n\tsb.set_corner_radius_all\(5\)\n\tsb.set_content_margin_all\(3\)\n\treturn sb\n')
+for f in glob.glob('features/ui/*.gd'):
+    s=open(f).read(); o=s
+    s=pat5.sub('func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:\n\treturn UiStyle.panel(bg_col, border_col, radius, pad, border_w)\n',s)
+    s=pat3.sub('func _make_style(bg_col: Color, border_col: Color, border_w: int) -> StyleBoxFlat:\n\treturn UiStyle.panel(bg_col, border_col, 5, 3, border_w)\n',s)
+    if s!=o: open(f,'w').write(s); print('updated',f)
+EOF
+grep -rn "_make_panel_style" features/ui/main_menu.gd | head -3**
+Status: Completed
+
+Command exited with code 0.
+
+Command output:
+updated features/ui/build_menu.gd
+updated features/ui/settings_panel.gd
+updated features/ui/inventory_screen.gd
+updated features/ui/task_tracker.gd
+updated features/ui/world_select_panel.gd
+updated features/ui/pause_menu_overlay.gd
+updated features/ui/multiplayer_social_panel.gd
+updated features/ui/item_slot.gd
+updated features/ui/character_select_panel.gd
+features/ui/main_menu.gd:170:	left_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.10, 0.82), Color(0.73, 0.55, 0.31, 0.92), 8, 18, 2))
+features/ui/main_menu.gd:238:	coop_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.86), Color(0.73, 0.55, 0.31, 0.90), 8, 12, 2))
+features/ui/main_menu.gd:610:func _make_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
+
+
+## Assistant
+
+<thinking>
+I'm now rewriting the pause menu overlay as a complete new file, adding a Save As dialog, fullscreen support, and keyboard shortcuts.
+
+
+</thinking>
+
+
+
+Now rewrite the pause menu with Save As dialog, fullscreen, and localization keys:
+
+**Tool Call: File features/ui/pause\_menu\_overlay.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/features/ui/pause_menu_overlay.gd
+```
+class_name PauseMenuOverlay
+extends CanvasLayer
+## In-game Pause / Exit menu with embedded SettingsPanel (shared by MainGame & GM Test Map).
+## V8: "Save World As..." dialog (save name + resolved save location preview, overwrite
+## confirmation, web .vweb download), Fullscreen + Keyboard Lock button, localized labels.
+## View only (MVP): it emits intent signals; the owning scene performs the actual save.
+
+signal resume_requested()
+signal social_requested()
+signal tasks_toggled()
+signal save_requested()
+signal save_as_requested(save_name: String)
+signal download_requested()
+signal exit_to_menu_requested()
+signal quit_requested()
+signal settings_changed(cfg_data: Dictionary)
+
+var _main_card: PanelContainer = null
+var _settings_panel: SettingsPanel = null
+var _save_as_card: PanelContainer = null
+var _resume_btn: Button = null
+var _save_name_input: LineEdit = null
+var _save_preview_lbl: Label = null
+var _save_status_lbl: Label = null
+var _pending_overwrite: String = ""
+
+
+func _ready() -> void:
+	layer = 20
+	visible = false
+	_build_ui()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func is_settings_open() -> bool:
+	return visible and _settings_panel != null and _settings_panel.visible
+
+
+func is_save_as_open() -> bool:
+	return visible and _save_as_card != null and _save_as_card.visible
+
+
+func open_menu() -> void:
+	visible = true
+	_show_card(_main_card)
+	if _resume_btn != null:
+		_resume_btn.grab_focus()
+
+
+func close_menu() -> void:
+	_show_card(_main_card)
+	visible = false
+
+
+func open_settings() -> void:
+	visible = true
+	_show_card(_settings_panel)
+	_settings_panel.focus_default()
+
+
+func open_save_as() -> void:
+	visible = true
+	_pending_overwrite = ""
+	_save_name_input.text = SaveManager.active_world_name
+	_save_status_lbl.text = ""
+	_refresh_save_preview()
+	_show_card(_save_as_card)
+	_save_name_input.grab_focus()
+	_save_name_input.select_all()
+
+
+## Shows the outcome of a Save As request (called back by the owning scene).
+func report_save_result(ok: bool) -> void:
+	if _save_status_lbl == null:
+		return
+	if ok:
+		_save_status_lbl.modulate = Color(0.62, 0.96, 0.66)
+		_save_status_lbl.text = tr("SAVE_OK_FMT") % [SaveManager.active_world_name, SaveManager.last_save_location]
+		_pending_overwrite = ""
+	else:
+		_save_status_lbl.modulate = Color(1.0, 0.48, 0.40)
+		_save_status_lbl.text = tr("SAVE_FAILED")
+
+
+func handle_escape() -> bool:
+	if is_settings_open() or is_save_as_open():
+		_show_card(_main_card)
+		if _resume_btn != null:
+			_resume_btn.grab_focus()
+		return true
+	close_menu()
+	return false
+
+
+func _show_card(card: Control) -> void:
+	for c: Control in [_main_card, _settings_panel, _save_as_card]:
+		if c != null:
+			c.visible = (c == card)
+
+
+func _build_ui() -> void:
+	var bg: ColorRect = ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.03, 0.04, 0.06, 0.66)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(bg)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(center)
+
+	_main_card = PanelContainer.new()
+	_main_card.custom_minimum_size = Vector2(380, 0)
+	_main_card.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.06, 0.08, 0.10, 0.94), Color(0.73, 0.55, 0.31, 0.95), 8, 18, 2))
+	center.add_child(_main_card)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 9)
+	_main_card.add_child(vbox)
+
+	var title: Label = Label.new()
+	title.text = "PAUSE_TITLE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.modulate = Color(0.96, 0.81, 0.46)
+	vbox.add_child(title)
+
+	vbox.add_child(HSeparator.new())
+
+	_resume_btn = _make_btn("PAUSE_RESUME", Color(0.86, 0.96, 0.80), func() -> void: resume_requested.emit())
+	vbox.add_child(_resume_btn)
+	vbox.add_child(_make_btn("PAUSE_SETTINGS", Color(0.94, 0.88, 0.72), open_settings))
+	vbox.add_child(_make_btn("PAUSE_SOCIAL", Color(0.88, 0.90, 0.94), func() -> void: social_requested.emit()))
+	vbox.add_child(_make_btn("PAUSE_TASKS", Color(0.88, 0.90, 0.94), func() -> void: tasks_toggled.emit()))
+	vbox.add_child(_make_btn("PAUSE_SAVE_NOW", Color(0.84, 0.92, 0.82), func() -> void: save_requested.emit()))
+	vbox.add_child(_make_btn("PAUSE_SAVE_AS", Color(0.84, 0.92, 0.82), open_save_as))
+	if DisplayServer.get_name() != "headless":
+		vbox.add_child(_make_btn("PAUSE_FULLSCREEN", Color(0.86, 0.88, 0.96), WebPlatformBridge.toggle_fullscreen))
+	vbox.add_child(_make_btn("PAUSE_SAVE_EXIT", Color(0.96, 0.80, 0.58), func() -> void: exit_to_menu_requested.emit()))
+	var quit_btn: Button = _make_btn("PAUSE_QUIT", Color(0.94, 0.70, 0.66), func() -> void: quit_requested.emit())
+	quit_btn.visible = not OS.has_feature("web")
+	vbox.add_child(quit_btn)
+
+	_settings_panel = SettingsPanel.new()
+	_settings_panel.visible = false
+	_settings_panel.back_requested.connect(func() -> void:
+		_show_card(_main_card)
+		_resume_btn.grab_focus()
+	)
+	_settings_panel.settings_applied.connect(func(cfg: Dictionary) -> void:
+		settings_changed.emit(cfg)
+	)
+	center.add_child(_settings_panel)
+
+	_build_save_as_card(center)
+
+
+func _build_save_as_card(parent: Control) -> void:
+	_save_as_card = PanelContainer.new()
+	_save_as_card.custom_minimum_size = Vector2(520, 0)
+	_save_as_card.visible = false
+	_save_as_card.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.06, 0.08, 0.10, 0.96), Color(0.73, 0.55, 0.31, 0.95), 8, 18, 2))
+	parent.add_child(_save_as_card)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_save_as_card.add_child(vb)
+
+	var title: Label = Label.new()
+	title.text = "SAVE_AS_TITLE"
+	title.add_theme_font_size_override("font_size", 20)
+	title.modulate = Color(0.96, 0.81, 0.46)
+	vb.add_child(title)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = "SAVE_AS_NAME"
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.modulate = Color(0.88, 0.80, 0.64)
+	vb.add_child(name_lbl)
+
+	_save_name_input = LineEdit.new()
+	_save_name_input.max_length = SaveNamePolicy.MAX_LENGTH
+	_save_name_input.placeholder_text = "SAVE_AS_NAME_PLACEHOLDER"
+	_save_name_input.text_changed.connect(func(_t: String) -> void:
+		_pending_overwrite = ""
+		_refresh_save_preview()
+	)
+	_save_name_input.text_submitted.connect(func(_t: String) -> void: _on_save_as_pressed())
+	vb.add_child(_save_name_input)
+
+	_save_preview_lbl = Label.new()
+	_save_preview_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_preview_lbl.add_theme_font_size_override("font_size", 11)
+	_save_preview_lbl.modulate = Color(0.80, 0.84, 0.88)
+	vb.add_child(_save_preview_lbl)
+
+	_save_status_lbl = Label.new()
+	_save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_status_lbl.add_theme_font_size_override("font_size", 11)
+	vb.add_child(_save_status_lbl)
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	var cancel_btn: Button = _make_btn("UI_CANCEL", Color(0.94, 0.80, 0.72), func() -> void:
+		_show_card(_main_card)
+		_resume_btn.grab_focus()
+	)
+	row.add_child(cancel_btn)
+	if OS.has_feature("web"):
+		row.add_child(_make_btn("SAVE_DOWNLOAD_VWEB", Color(0.86, 0.88, 0.96), func() -> void: download_requested.emit()))
+	var save_btn: Button = _make_btn("UI_SAVE", Color(0.84, 0.96, 0.78), _on_save_as_pressed)
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(save_btn)
+
+	EventBus.language_changed.connect(func(_loc: String) -> void:
+		if is_save_as_open():
+			_refresh_save_preview()
+	)
+
+
+func _refresh_save_preview() -> void:
+	var clean: String = SaveNamePolicy.sanitize(_save_name_input.text, SaveManager.active_world_name)
+	_save_preview_lbl.text = tr("SAVE_AS_PREVIEW_FMT") % [clean, SaveManager.get_save_path_display(clean)]
+
+
+func _on_save_as_pressed() -> void:
+	var clean: String = SaveNamePolicy.sanitize(_save_name_input.text, SaveManager.active_world_name)
+	var exists: bool = clean != SaveManager.active_world_name and SaveManager.has_saved_world(clean)
+	if exists and _pending_overwrite != clean:
+		_pending_overwrite = clean
+		_save_status_lbl.modulate = Color(0.98, 0.84, 0.45)
+		_save_status_lbl.text = tr("SAVE_AS_OVERWRITE_FMT") % clean
+		return
+	save_as_requested.emit(clean)
+
+
+func _make_btn(txt: String, col: Color, cb: Callable) -> Button:
+	var b: Button = Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(0, 36)
+	b.modulate = col
+	b.pressed.connect(cb)
+	return b
+
+```
+
+
+## Assistant
+
+<thinking>
+I'm checking whether the SaveManager display path sanitizes the name a second time, and it does, which is fine. For the pause overlay, I'm wondering whether the lambda connected to EventBus gets dropped automatically when its node is freed, or whether I need to guard the connection with an is_valid() check.
+
+I'm weighing whether a lambda connected to EventBus is safe once its node is freed, since I'm not sure Godot cleans that connection up the way it does for named methods. Named methods auto-disconnect when their target is freed, so I'm leaning toward replacing the lambda with a named handler like _on_language_changed in the pause menu.
+
+
+</thinking>
+
+**Tool Call: File features/ui/pause\_menu\_overlay.gd**
+Status: Completed
+
+Diff: /Users/momo1971/valheim-web-open-world-rpg-godot/features/ui/pause_menu_overlay.gd
+```
+class_name PauseMenuOverlay
+extends CanvasLayer
+## In-game Pause / Exit menu with embedded SettingsPanel (shared by MainGame & GM Test Map).
+## V8: "Save World As..." dialog (save name + resolved save location preview, overwrite
+## confirmation, web .vweb download), Fullscreen + Keyboard Lock button, localized labels.
+## View only (MVP): it emits intent signals; the owning scene performs the actual save.
+
+signal resume_requested()
+signal social_requested()
+signal tasks_toggled()
+signal save_requested()
+signal save_as_requested(save_name: String)
+signal download_requested()
+signal exit_to_menu_requested()
+signal quit_requested()
+signal settings_changed(cfg_data: Dictionary)
+
+var _main_card: PanelContainer = null
+var _settings_panel: SettingsPanel = null
+var _save_as_card: PanelContainer = null
+var _resume_btn: Button = null
+var _save_name_input: LineEdit = null
+var _save_preview_lbl: Label = null
+var _save_status_lbl: Label = null
+var _pending_overwrite: String = ""
+
+
+func _ready() -> void:
+	layer = 20
+	visible = false
+	_build_ui()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func is_settings_open() -> bool:
+	return visible and _settings_panel != null and _settings_panel.visible
+
+
+func is_save_as_open() -> bool:
+	return visible and _save_as_card != null and _save_as_card.visible
+
+
+func open_menu() -> void:
+	visible = true
+	_show_card(_main_card)
+	if _resume_btn != null:
+		_resume_btn.grab_focus()
+
+
+func close_menu() -> void:
+	_show_card(_main_card)
+	visible = false
+
+
+func open_settings() -> void:
+	visible = true
+	_show_card(_settings_panel)
+	_settings_panel.focus_default()
+
+
+func open_save_as() -> void:
+	visible = true
+	_pending_overwrite = ""
+	_save_name_input.text = SaveManager.active_world_name
+	_save_status_lbl.text = ""
+	_refresh_save_preview()
+	_show_card(_save_as_card)
+	_save_name_input.grab_focus()
+	_save_name_input.select_all()
+
+
+## Shows the outcome of a Save As request (called back by the owning scene).
+func report_save_result(ok: bool) -> void:
+	if _save_status_lbl == null:
+		return
+	if ok:
+		_save_status_lbl.modulate = Color(0.62, 0.96, 0.66)
+		_save_status_lbl.text = tr("SAVE_OK_FMT") % [SaveManager.active_world_name, SaveManager.last_save_location]
+		_pending_overwrite = ""
+	else:
+		_save_status_lbl.modulate = Color(1.0, 0.48, 0.40)
+		_save_status_lbl.text = tr("SAVE_FAILED")
+
+
+func handle_escape() -> bool:
+	if is_settings_open() or is_save_as_open():
+		_show_card(_main_card)
+		if _resume_btn != null:
+			_resume_btn.grab_focus()
+		return true
+	close_menu()
+	return false
+
+
+func _show_card(card: Control) -> void:
+	for c: Control in [_main_card, _settings_panel, _save_as_card]:
+		if c != null:
+			c.visible = (c == card)
+
+
+func _build_ui() -> void:
+	var bg: ColorRect = ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.03, 0.04, 0.06, 0.66)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(bg)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(center)
+
+	_main_card = PanelContainer.new()
+	_main_card.custom_minimum_size = Vector2(380, 0)
+	_main_card.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.06, 0.08, 0.10, 0.94), Color(0.73, 0.55, 0.31, 0.95), 8, 18, 2))
+	center.add_child(_main_card)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 9)
+	_main_card.add_child(vbox)
+
+	var title: Label = Label.new()
+	title.text = "PAUSE_TITLE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	title.modulate = Color(0.96, 0.81, 0.46)
+	vbox.add_child(title)
+
+	vbox.add_child(HSeparator.new())
+
+	_resume_btn = _make_btn("PAUSE_RESUME", Color(0.86, 0.96, 0.80), func() -> void: resume_requested.emit())
+	vbox.add_child(_resume_btn)
+	vbox.add_child(_make_btn("PAUSE_SETTINGS", Color(0.94, 0.88, 0.72), open_settings))
+	vbox.add_child(_make_btn("PAUSE_SOCIAL", Color(0.88, 0.90, 0.94), func() -> void: social_requested.emit()))
+	vbox.add_child(_make_btn("PAUSE_TASKS", Color(0.88, 0.90, 0.94), func() -> void: tasks_toggled.emit()))
+	vbox.add_child(_make_btn("PAUSE_SAVE_NOW", Color(0.84, 0.92, 0.82), func() -> void: save_requested.emit()))
+	vbox.add_child(_make_btn("PAUSE_SAVE_AS", Color(0.84, 0.92, 0.82), open_save_as))
+	if DisplayServer.get_name() != "headless":
+		vbox.add_child(_make_btn("PAUSE_FULLSCREEN", Color(0.86, 0.88, 0.96), WebPlatformBridge.toggle_fullscreen))
+	vbox.add_child(_make_btn("PAUSE_SAVE_EXIT", Color(0.96, 0.80, 0.58), func() -> void: exit_to_menu_requested.emit()))
+	var quit_btn: Button = _make_btn("PAUSE_QUIT", Color(0.94, 0.70, 0.66), func() -> void: quit_requested.emit())
+	quit_btn.visible = not OS.has_feature("web")
+	vbox.add_child(quit_btn)
+
+	_settings_panel = SettingsPanel.new()
+	_settings_panel.visible = false
+	_settings_panel.back_requested.connect(func() -> void:
+		_show_card(_main_card)
+		_resume_btn.grab_focus()
+	)
+	_settings_panel.settings_applied.connect(func(cfg: Dictionary) -> void:
+		settings_changed.emit(cfg)
+	)
+	center.add_child(_settings_panel)
+
+	_build_save_as_card(center)
+
+
+func _build_save_as_card(parent: Control) -> void:
+	_save_as_card = PanelContainer.new()
+	_save_as_card.custom_minimum_size = Vector2(520, 0)
+	_save_as_card.visible = false
+	_save_as_card.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.06, 0.08, 0.10, 0.96), Color(0.73, 0.55, 0.31, 0.95), 8, 18, 2))
+	parent.add_child(_save_as_card)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_save_as_card.add_child(vb)
+
+	var title: Label = Label.new()
+	title.text = "SAVE_AS_TITLE"
+	title.add_theme_font_size_override("font_size", 20)
+	title.modulate = Color(0.96, 0.81, 0.46)
+	vb.add_child(title)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = "SAVE_AS_NAME"
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.modulate = Color(0.88, 0.80, 0.64)
+	vb.add_child(name_lbl)
+
+	_save_name_input = LineEdit.new()
+	_save_name_input.max_length = SaveNamePolicy.MAX_LENGTH
+	_save_name_input.placeholder_text = "SAVE_AS_NAME_PLACEHOLDER"
+	_save_name_input.text_changed.connect(func(_t: String) -> void:
+		_pending_overwrite = ""
+		_refresh_save_preview()
+	)
+	_save_name_input.text_submitted.connect(func(_t: String) -> void: _on_save_as_pressed())
+	vb.add_child(_save_name_input)
+
+	_save_preview_lbl = Label.new()
+	_save_preview_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_preview_lbl.add_theme_font_size_override("font_size", 11)
+	_save_preview_lbl.modulate = Color(0.80, 0.84, 0.88)
+	vb.add_child(_save_preview_lbl)
+
+	_save_status_lbl = Label.new()
+	_save_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_save_status_lbl.add_theme_font_size_override("font_size", 11)
+	vb.add_child(_save_status_lbl)
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	var cancel_btn: Button = _make_btn("UI_CANCEL", Color(0.94, 0.80, 0.72), func() -> void:
+		_show_card(_main_card)
+		_resume_btn.grab_focus()
+	)
+	row.add_child(cancel_btn)
+	if OS.has_feature("web"):
+		row.add_child(_make_btn("SAVE_DOWNLOAD_VWEB", Color(0.86, 0.88, 0.96), func() -> void: download_requested.emit()))
+	var save_btn: Button = _make_btn("UI_SAVE", Color(0.84, 0.96, 0.78), _on_save_as_pressed)
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(save_btn)
+
+	EventBus.language_changed.connect(_on_language_changed)
+
+
+func _on_language_changed(_locale: String) -> void:
+	if is_save_as_open():
+		_refresh_save_preview()
+
+
+func _refresh_save_preview() -> void:
+	var clean: String = SaveNamePolicy.sanitize(_save_name_input.text, SaveManager.active_world_name)
+	_save_preview_lbl.text = tr("SAVE_AS_PREVIEW_FMT") % [clean, SaveManager.get_save_path_display(clean)]
+
+
+func _on_save_as_pressed() -> void:
+	var clean: String = SaveNamePolicy.sanitize(_save_name_input.text, SaveManager.active_world_name)
+	var exists: bool = clean != SaveManager.active_world_name and SaveManager.has_saved_world(clean)
+	if exists and _pending_overwrite != clean:
+		_pending_overwrite = clean
+		_save_status_lbl.modulate = Color(0.98, 0.84, 0.45)
+		_save_status_lbl.text = tr("SAVE_AS_OVERWRITE_FMT") % clean
+		return
+	save_as_requested.emit(clean)
+
+
+func _make_btn(txt: String, col: Color, cb: Callable) -> Button:
+	var b: Button = Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(0, 36)
+	b.modulate = col
+	b.pressed.connect(cb)
+	return b
+
+```
+
+
+## Assistant
+
+
+⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 160h41m21s.

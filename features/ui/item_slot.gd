@@ -219,10 +219,4 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _make_style(bg_col: Color, border_col: Color, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
-	sb.border_color = border_col
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(5)
-	sb.set_content_margin_all(3)
-	return sb
+	return UiStyle.panel(bg_col, border_col, 5, 3, border_w)

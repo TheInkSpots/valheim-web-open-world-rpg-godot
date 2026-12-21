@@ -4,13 +4,19 @@ extends Node
 ## - visibilitychange auto-pause for audio/clock
 ## - beforeunload guard when unsaved changes exist
 ## - Suppresses browser context menu and spacebar scrolling
+## - V8 browser shortcut protection (Ctrl+W tab-close etc., see BrowserShortcutGuard):
+##   web-safe InputMap, in-world "Leave site?" guard, fullscreen + Keyboard Lock ([F11]).
 ## Keeps JS callback references alive as required by Godot's JavaScriptBridge.
 
 signal pointer_lock_changed(is_locked: bool)
 signal browser_visibility_changed(is_visible: bool)
+signal fullscreen_changed(is_fullscreen: bool)
 
 var is_pointer_locked: bool = false
 var launch_query_params: Dictionary = {}
+## While true (player is in a world), closing/reloading the tab asks for confirmation.
+var leave_guard_enabled: bool = false
+var _last_blocked_notice_ms: int = -100000
 var _visibility_cb: JavaScriptObject
 var _beforeunload_cb: JavaScriptObject
 var _contextmenu_cb: JavaScriptObject
@@ -19,8 +25,53 @@ var _contextmenu_cb: JavaScriptObject
 func _ready() -> void:
 	_parse_launch_args()
 	if OS.has_feature("web"):
+		BrowserShortcutGuard.sanitize_input_map_for_web()
 		_read_browser_query_params()
 		_setup_web_listeners()
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var kev: InputEventKey = event as InputEventKey
+	if not kev.pressed or kev.echo:
+		return
+	if kev.physical_keycode == KEY_F11 and not kev.ctrl_pressed and not kev.alt_pressed:
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
+	# Swallow browser-reserved combos so they never double as gameplay input, and tell
+	# the player once in a while why nothing happened.
+	if OS.has_feature("web") and BrowserShortcutGuard.is_browser_reserved(kev) and (kev.ctrl_pressed or kev.meta_pressed or kev.alt_pressed):
+		get_viewport().set_input_as_handled()
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms - _last_blocked_notice_ms > 4000:
+			_last_blocked_notice_ms = now_ms
+			EventBus.browser_shortcut_blocked.emit(BrowserShortcutGuard.combo_text(kev))
+
+
+## Enables/disables the "Leave site?" confirmation (call with true when entering a world).
+func set_leave_guard(enabled: bool) -> void:
+	leave_guard_enabled = enabled
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.valheimGuard && (window.valheimGuard.leaveGuard = %s);" % ("true" if enabled else "false"), true)
+
+
+func is_fullscreen() -> bool:
+	var mode: DisplayServer.WindowMode = DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+
+
+## Fullscreen toggle. On Chromium web builds this also engages the Keyboard Lock API, which
+## lets the game receive Ctrl+W / Ctrl+T / Ctrl+N instead of the browser closing the tab.
+func toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var going_full: bool = not is_fullscreen()
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if going_full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.valheimGuard && window.valheimGuard.lockKeys(%s);" % ("true" if going_full else "false"), true)
+	fullscreen_changed.emit(going_full)
 
 
 func _parse_launch_args() -> void:
@@ -143,7 +194,7 @@ func _on_web_visibility_change(_args: Array) -> void:
 
 
 func _on_web_beforeunload(args: Array) -> void:
-	if SaveManager.has_unsaved_changes and args.size() > 0:
+	if (SaveManager.has_unsaved_changes or leave_guard_enabled) and args.size() > 0:
 		var ev: Variant = args[0]
 		if ev is JavaScriptObject:
 			ev.preventDefault()

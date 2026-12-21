@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -52,6 +52,52 @@
 		<div class="progress-bar"><div id="progress"></div></div>
 		<p id="status-text">Forging the Tenth World...</p>
 	</div>
+	<script>
+		// V8 browser shortcut guard (mirrors common/platform/browser_shortcut_guard.gd).
+		// Runs in the capture phase before Godot, so default browser actions are cancelled
+		// while the key event still reaches the game canvas.
+		(function () {
+			const CTRL_BLOCK = new Set(['KeyS','KeyP','KeyF','KeyD','KeyR','KeyH','KeyJ','KeyL','KeyU','KeyO','KeyG','KeyE','KeyK','KeyB','KeyA','KeyZ','KeyY','KeyW','KeyT','KeyN']);
+			const BARE_BLOCK = new Set(['F1','F3','F5','F6','F7','F12','Backspace','Tab','Space','ArrowUp','ArrowDown','PageUp','PageDown','Home','End']);
+			const guard = window.valheimGuard = {
+				enabled: true,
+				leaveGuard: false,
+				lockKeys: function (on) {
+					// Keyboard Lock (Chromium, fullscreen only) lets Ctrl+W/T/N reach the game.
+					if (!navigator.keyboard || !navigator.keyboard.lock) return;
+					if (on) {
+						navigator.keyboard.lock().catch(function () {});
+					} else {
+						navigator.keyboard.unlock();
+					}
+				}
+			};
+			function isTyping(ev) {
+				const t = ev.target;
+				return t && t !== document.getElementById('canvas') && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+			}
+			window.addEventListener('keydown', function (ev) {
+				if (!guard.enabled || isTyping(ev)) return;
+				const ctrlLike = ev.ctrlKey || ev.metaKey;
+				// Keep clipboard shortcuts working for Godot LineEdits (Ctrl+C / Ctrl+V / Ctrl+X).
+				if (ctrlLike && (ev.code === 'KeyC' || ev.code === 'KeyV' || ev.code === 'KeyX')) return;
+				if ((ctrlLike && CTRL_BLOCK.has(ev.code)) || (!ctrlLike && !ev.altKey && BARE_BLOCK.has(ev.code)) ||
+						(ev.altKey && (ev.code === 'ArrowLeft' || ev.code === 'ArrowRight' || ev.code === 'Home'))) {
+					ev.preventDefault();
+				}
+			}, { capture: true });
+			window.addEventListener('beforeunload', function (ev) {
+				// Un-cancellable combos (Ctrl+W, Cmd+Q) still get a "Leave site?" prompt in-world.
+				if (guard.leaveGuard) {
+					ev.preventDefault();
+					ev.returnValue = '';
+				}
+			});
+			document.addEventListener('fullscreenchange', function () {
+				guard.lockKeys(!!document.fullscreenElement);
+			});
+		})();
+	</script>
 	<script src="$GODOT_URL"></script>
 	<script>
 		if ('serviceWorker' in navigator) {

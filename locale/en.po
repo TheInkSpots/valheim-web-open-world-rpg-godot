@@ -1,0 +1,805 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Valheim Web Edition\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: tools/i18n/build_locale.py\n"
+
+#. < Back
+msgid "UI_BACK"
+msgstr "< Back"
+
+#. Delete
+msgid "UI_DELETE"
+msgstr "Delete"
+
+#. Confirm?
+msgid "UI_CONFIRM_Q"
+msgstr "Confirm?"
+
+#. Cancel
+msgid "UI_CANCEL"
+msgstr "Cancel"
+
+#. Save
+msgid "UI_SAVE"
+msgstr "Save"
+
+#. Unbound
+msgid "UI_UNBOUND"
+msgstr "Unbound"
+
+#. ON
+msgid "UI_ON"
+msgstr "ON"
+
+#. OFF
+msgid "UI_OFF"
+msgstr "OFF"
+
+#. WEB EDITION  |  NORSE SURVIVAL RPG
+msgid "MENU_SUBTITLE"
+msgstr "WEB EDITION  |  NORSE SURVIVAL RPG"
+
+#. CONTINUE
+msgid "MENU_CONTINUE"
+msgstr "CONTINUE"
+
+#. CONTINUE  (%s | Day %d)
+msgid "MENU_CONTINUE_FMT"
+msgstr "CONTINUE  (%s | Day %d)"
+
+#. CONTINUE  (No Save)
+msgid "MENU_CONTINUE_NONE"
+msgstr "CONTINUE  (No Save)"
+
+#. PLAY WORLDS
+msgid "MENU_PLAY_WORLDS"
+msgstr "PLAY WORLDS"
+
+#. CHARACTERS
+msgid "MENU_CHARACTERS"
+msgstr "CHARACTERS"
+
+#. SETTINGS
+msgid "MENU_SETTINGS"
+msgstr "SETTINGS"
+
+#. GM TEST MAP
+msgid "MENU_GM_TEST_MAP"
+msgstr "GM TEST MAP"
+
+#. QUIT
+msgid "MENU_QUIT"
+msgstr "QUIT"
+
+#. Audio: ON
+msgid "MENU_AUDIO_ON"
+msgstr "Audio: ON"
+
+#. Audio: OFF
+msgid "MENU_AUDIO_OFF"
+msgstr "Audio: OFF"
+
+#. Lang: %s
+msgid "MENU_LANGUAGE_FMT"
+msgstr "Lang: %s"
+
+#. QUICK CO-OP  (WebRTC P2P / Tunnel)
+msgid "MENU_COOP_HEADER"
+msgstr "QUICK CO-OP  (WebRTC P2P / Tunnel)"
+
+#. https://tunnel.trycloudflare.com or wss://...
+msgid "MENU_TUNNEL_PLACEHOLDER"
+msgstr "https://tunnel.trycloudflare.com or wss://..."
+
+#. Test
+msgid "MENU_TEST"
+msgstr "Test"
+
+#. Room Code
+msgid "MENU_ROOM_CODE"
+msgstr "Room Code"
+
+#. Rnd
+msgid "MENU_RANDOM_SHORT"
+msgstr "Rnd"
+
+#. Quick Co-op
+msgid "MENU_QUICK_COOP"
+msgstr "Quick Co-op"
+
+#. Host
+msgid "MENU_HOST"
+msgstr "Host"
+
+#. Join
+msgid "MENU_JOIN"
+msgstr "Join"
+
+#. Ready. Choose a Viking, Realm, or WebRTC co-op room.
+msgid "MENU_STATUS_READY"
+msgstr "Ready. Choose a Viking, Realm, or WebRTC co-op room."
+
+#. Active Viking: %s
+msgid "MENU_STATUS_ACTIVE_VIKING_FMT"
+msgstr "Active Viking: %s"
+
+#. Tunnel URL loaded from ?ws= parameter. Ready to connect.
+msgid "MENU_STATUS_TUNNEL_LOADED"
+msgstr "Tunnel URL loaded from ?ws= parameter. Ready to connect."
+
+#. Testing signaling tunnel /health...
+msgid "MENU_STATUS_TESTING_TUNNEL"
+msgstr "Testing signaling tunnel /health..."
+
+#. Connecting to signaling (%s)...
+msgid "MENU_STATUS_CONNECTING_FMT"
+msgstr "Connecting to signaling (%s)..."
+
+#. Hosting room '%s'...
+msgid "MENU_STATUS_HOSTING_FMT"
+msgstr "Hosting room '%s'..."
+
+#. Joining room '%s'...
+msgid "MENU_STATUS_JOINING_FMT"
+msgstr "Joining room '%s'..."
+
+#. Cancelled.
+msgid "MENU_STATUS_CANCELLED"
+msgstr "Cancelled."
+
+#. REALMS & MULTIPLAYER
+msgid "WORLD_TITLE"
+msgstr "REALMS & MULTIPLAYER"
+
+#. Solo
+msgid "WORLD_TAB_SOLO"
+msgstr "Solo"
+
+#. Host P2P
+msgid "WORLD_TAB_HOST"
+msgstr "Host P2P"
+
+#. Join P2P
+msgid "WORLD_TAB_JOIN"
+msgstr "Join P2P"
+
+#. Direct WS
+msgid "WORLD_TAB_WS"
+msgstr "Direct WS"
+
+#. Saved Worlds (Seed + Delta Persistence)
+msgid "WORLD_SAVED_LIST"
+msgstr "Saved Worlds (Seed + Delta Persistence)"
+
+#. %s  |  Seed: %s  |  Day %d  |  Bosses %d/8  |  %.1f KB
+msgid "WORLD_LIST_ITEM_FMT"
+msgstr "%s  |  Seed: %s  |  Day %d  |  Bosses %d/8  |  %.1f KB"
+
+#. Load Selected
+msgid "WORLD_LOAD_SELECTED"
+msgstr "Load Selected"
+
+#. Backup (.bak)
+msgid "WORLD_BACKUP"
+msgstr "Backup (.bak)"
+
+#. New World Name
+msgid "WORLD_NEW_NAME"
+msgstr "New World Name"
+
+#. World Seed
+msgid "WORLD_SEED"
+msgstr "World Seed"
+
+#. Random Seed
+msgid "WORLD_RANDOM_SEED"
+msgstr "Random Seed"
+
+#. Combat
+msgid "WORLD_MOD_COMBAT"
+msgstr "Combat"
+
+#. Death
+msgid "WORLD_MOD_DEATH"
+msgstr "Death"
+
+#. Drops
+msgid "WORLD_MOD_DROPS"
+msgstr "Drops"
+
+#. Portals
+msgid "WORLD_MOD_PORTALS"
+msgstr "Portals"
+
+#. Raids
+msgid "WORLD_MOD_RAIDS"
+msgstr "Raids"
+
+#. Casual
+msgid "WORLD_MOD_CASUAL"
+msgstr "Casual"
+
+#. Normal
+msgid "WORLD_MOD_NORMAL"
+msgstr "Normal"
+
+#. Hard
+msgid "WORLD_MOD_HARD"
+msgstr "Hard"
+
+#. Soft
+msgid "WORLD_MOD_SOFT"
+msgstr "Soft"
+
+#. Hardcore
+msgid "WORLD_MOD_HARDCORE"
+msgstr "Hardcore"
+
+#. All
+msgid "WORLD_MOD_ALL"
+msgstr "All"
+
+#. None
+msgid "WORLD_MOD_NONE"
+msgstr "None"
+
+#. Frequent
+msgid "WORLD_MOD_FREQUENT"
+msgstr "Frequent"
+
+#. + Create & Enter World
+msgid "WORLD_CREATE_ENTER"
+msgstr "+ Create & Enter World"
+
+#. Signaling Server URL
+msgid "WORLD_SIGNALING_URL"
+msgstr "Signaling Server URL"
+
+#. Room Code (1-10 Players)
+msgid "WORLD_ROOM_CODE_PLAYERS"
+msgstr "Room Code (1-10 Players)"
+
+#. Host P2P Room
+msgid "WORLD_HOST_ROOM"
+msgstr "Host P2P Room"
+
+#. Join P2P Room
+msgid "WORLD_JOIN_ROOM"
+msgstr "Join P2P Room"
+
+#. Recent Rooms
+msgid "WORLD_RECENT_ROOMS"
+msgstr "Recent Rooms"
+
+#. Direct WebSocket Server (LAN / Dedicated)
+msgid "WORLD_DIRECT_WS"
+msgstr "Direct WebSocket Server (LAN / Dedicated)"
+
+#. Join WS
+msgid "WORLD_JOIN_WS"
+msgstr "Join WS"
+
+#. Host WS
+msgid "WORLD_HOST_WS"
+msgstr "Host WS"
+
+#. Select a saved world first.
+msgid "WORLD_STATUS_SELECT_FIRST"
+msgstr "Select a saved world first."
+
+#. Backup saved.
+msgid "WORLD_STATUS_BACKUP_OK"
+msgstr "Backup saved."
+
+#. No save file to back up yet.
+msgid "WORLD_STATUS_BACKUP_NONE"
+msgstr "No save file to back up yet."
+
+#. Enter a valid room code first.
+msgid "WORLD_STATUS_ROOM_INVALID"
+msgstr "Enter a valid room code first."
+
+#. Click Confirm? to permanently delete '%s'.
+msgid "WORLD_STATUS_DELETE_CONFIRM_FMT"
+msgstr "Click Confirm? to permanently delete '%s'."
+
+#. Deleted '%s'.
+msgid "WORLD_STATUS_DELETED_FMT"
+msgstr "Deleted '%s'."
+
+#. '%s' is saved at: %s
+msgid "WORLD_STATUS_SELECTED_FMT"
+msgstr "'%s' is saved at: %s"
+
+#. Save Location: %s
+msgid "SAVE_LOCATION_FMT"
+msgstr "Save Location: %s"
+
+#. Save Files
+msgid "SAVE_LOCATION_HEADER"
+msgstr "Save Files"
+
+#. Open Folder
+msgid "SAVE_OPEN_FOLDER"
+msgstr "Open Folder"
+
+#. Change Folder...
+msgid "SAVE_CHANGE_FOLDER"
+msgstr "Change Folder..."
+
+#. Reset Default
+msgid "SAVE_RESET_FOLDER"
+msgstr "Reset Default"
+
+#. Choose Save Folder
+msgid "SAVE_PICK_FOLDER_TITLE"
+msgstr "Choose Save Folder"
+
+#. Saves now go to: %s (existing saves copied).
+msgid "SAVE_LOCATION_CHANGED_FMT"
+msgstr "Saves now go to: %s (existing saves copied)."
+
+#. Browser saves live in localStorage. Use Download .vweb to keep a file copy.
+msgid "SAVE_LOCATION_WEB_HINT"
+msgstr "Browser saves live in localStorage. Use Download .vweb to keep a file copy."
+
+#. Changing the save folder is not supported on this platform.
+msgid "SAVE_ERR_LOCATION_UNSUPPORTED"
+msgstr "Changing the save folder is not supported on this platform."
+
+#. That folder is not writable. Choose another folder.
+msgid "SAVE_ERR_LOCATION_NOT_WRITABLE"
+msgstr "That folder is not writable. Choose another folder."
+
+#. SAVE WORLD AS
+msgid "SAVE_AS_TITLE"
+msgstr "SAVE WORLD AS"
+
+#. Save Name
+msgid "SAVE_AS_NAME"
+msgstr "Save Name"
+
+#. e.g. Midgard_Base_Day12
+msgid "SAVE_AS_NAME_PLACEHOLDER"
+msgstr "e.g. Midgard_Base_Day12"
+
+#. Will be saved as '%s' at: %s
+msgid "SAVE_AS_PREVIEW_FMT"
+msgstr "Will be saved as '%s' at: %s"
+
+#. A save named '%s' already exists. Press Save again to overwrite.
+msgid "SAVE_AS_OVERWRITE_FMT"
+msgstr "A save named '%s' already exists. Press Save again to overwrite."
+
+#. Download .vweb
+msgid "SAVE_DOWNLOAD_VWEB"
+msgstr "Download .vweb"
+
+#. World '%s' saved to: %s
+msgid "SAVE_OK_FMT"
+msgstr "World '%s' saved to: %s"
+
+#. Save failed! Check the save folder in Settings > General.
+msgid "SAVE_FAILED"
+msgstr "Save failed! Check the save folder in Settings > General."
+
+#. PAUSED - MENU
+msgid "PAUSE_TITLE"
+msgstr "PAUSED - MENU"
+
+#. Resume Game
+msgid "PAUSE_RESUME"
+msgstr "Resume Game"
+
+#. Settings
+msgid "PAUSE_SETTINGS"
+msgstr "Settings"
+
+#. Online Players & Chat [O]
+msgid "PAUSE_SOCIAL"
+msgstr "Online Players & Chat [O]"
+
+#. Toggle Guided Tasks [J]
+msgid "PAUSE_TASKS"
+msgstr "Toggle Guided Tasks [J]"
+
+#. Save World Now
+msgid "PAUSE_SAVE_NOW"
+msgstr "Save World Now"
+
+#. Save World As...
+msgid "PAUSE_SAVE_AS"
+msgstr "Save World As..."
+
+#. Fullscreen + Key Lock [F11]
+msgid "PAUSE_FULLSCREEN"
+msgstr "Fullscreen + Key Lock [F11]"
+
+#. Save & Exit to Main Menu
+msgid "PAUSE_SAVE_EXIT"
+msgstr "Save & Exit to Main Menu"
+
+#. Quit Game
+msgid "PAUSE_QUIT"
+msgstr "Quit Game"
+
+#. Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat.
+msgid "NOTIFY_WELCOME_FMT"
+msgstr "Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat."
+
+#. %s is a browser shortcut and was ignored. Press [F11] for fullscreen key lock.
+msgid "NOTIFY_SHORTCUT_BLOCKED_FMT"
+msgstr "%s is a browser shortcut and was ignored. Press [F11] for fullscreen key lock."
+
+#. Language: %s
+msgid "NOTIFY_LANGUAGE_FMT"
+msgstr "Language: %s"
+
+#. SETTINGS
+msgid "SETTINGS_TITLE"
+msgstr "SETTINGS"
+
+#. General
+msgid "SETTINGS_TAB_GENERAL"
+msgstr "General"
+
+#. Graphics
+msgid "SETTINGS_TAB_GRAPHICS"
+msgstr "Graphics"
+
+#. Audio
+msgid "SETTINGS_TAB_AUDIO"
+msgstr "Audio"
+
+#. Controls
+msgid "SETTINGS_TAB_CONTROLS"
+msgstr "Controls"
+
+#. Gameplay
+msgid "SETTINGS_TAB_GAMEPLAY"
+msgstr "Gameplay"
+
+#. Language
+msgid "SETTINGS_LANGUAGE"
+msgstr "Language"
+
+#. Pseudolocalization (dev: find untranslated text)
+msgid "SETTINGS_PSEUDO"
+msgstr "Pseudolocalization (dev: find untranslated text)"
+
+#. Preset: %s
+msgid "SETTINGS_PRESET_FMT"
+msgstr "Preset: %s"
+
+#. Low
+msgid "SETTINGS_PRESET_LOW"
+msgstr "Low"
+
+#. Medium
+msgid "SETTINGS_PRESET_MEDIUM"
+msgstr "Medium"
+
+#. High
+msgid "SETTINGS_PRESET_HIGH"
+msgstr "High"
+
+#. Render Scale
+msgid "SETTINGS_RENDER_SCALE"
+msgstr "Render Scale"
+
+#. Draw Distance
+msgid "SETTINGS_DRAW_DISTANCE"
+msgstr "Draw Distance"
+
+#. Sun Shadows (2-split WebGL)
+msgid "SETTINGS_SHADOWS"
+msgstr "Sun Shadows (2-split WebGL)"
+
+#. Atmospheric Fog
+msgid "SETTINGS_FOG"
+msgstr "Atmospheric Fog"
+
+#. FPS Cap: %s
+msgid "SETTINGS_FPS_FMT"
+msgstr "FPS Cap: %s"
+
+#. Unlimited
+msgid "SETTINGS_FPS_UNLIMITED"
+msgstr "Unlimited"
+
+#. Master
+msgid "SETTINGS_MASTER"
+msgstr "Master"
+
+#. Music
+msgid "SETTINGS_MUSIC"
+msgstr "Music"
+
+#. SFX
+msgid "SETTINGS_SFX"
+msgstr "SFX"
+
+#. Ambient
+msgid "SETTINGS_AMBIENT"
+msgstr "Ambient"
+
+#. Mouse Sens
+msgid "SETTINGS_MOUSE_SENS"
+msgstr "Mouse Sens"
+
+#. Invert Y Axis
+msgid "SETTINGS_INVERT_Y"
+msgstr "Invert Y Axis"
+
+#. Show Guided Task List
+msgid "SETTINGS_SHOW_TASKS"
+msgstr "Show Guided Task List"
+
+#. HUD Scale
+msgid "SETTINGS_HUD_SCALE"
+msgstr "HUD Scale"
+
+#. Camera Shake
+msgid "SETTINGS_CAM_SHAKE"
+msgstr "Camera Shake"
+
+#. Revert
+msgid "SETTINGS_REVERT"
+msgstr "Revert"
+
+#. Revert (%ds)
+msgid "SETTINGS_REVERT_FMT"
+msgstr "Revert (%ds)"
+
+#. Apply & Save
+msgid "SETTINGS_APPLY"
+msgstr "Apply & Save"
+
+#. Keep Changes
+msgid "SETTINGS_KEEP"
+msgstr "Keep Changes"
+
+#. Press key...
+msgid "SETTINGS_PRESS_KEY"
+msgstr "Press key..."
+
+#. Press a key for %s (Esc cancels).
+msgid "SETTINGS_PRESS_KEY_FMT"
+msgstr "Press a key for %s (Esc cancels)."
+
+#. Rebind cancelled.
+msgid "SETTINGS_REBIND_CANCELLED"
+msgstr "Rebind cancelled."
+
+#. Conflict: key %s is already bound to %s.
+msgid "SETTINGS_REBIND_CONFLICT_FMT"
+msgstr "Conflict: key %s is already bound to %s."
+
+#. Bound %s to %s.
+msgid "SETTINGS_REBIND_BOUND_FMT"
+msgstr "Bound %s to %s."
+
+#. That key is reserved by the browser (e.g. Ctrl+W closes the tab). Pick another key.
+msgid "SETTINGS_REBIND_BROWSER_RESERVED"
+msgstr "That key is reserved by the browser (e.g. Ctrl+W closes the tab). Pick another key."
+
+#. Display settings confirmed.
+msgid "SETTINGS_STATUS_DISPLAY_CONFIRMED"
+msgstr "Display settings confirmed."
+
+#. Applied! Click Keep Changes or wait 10s to revert display changes.
+msgid "SETTINGS_STATUS_APPLIED_REVERT"
+msgstr "Applied! Click Keep Changes or wait 10s to revert display changes."
+
+#. Settings saved.
+msgid "SETTINGS_STATUS_SAVED"
+msgstr "Settings saved."
+
+#. Reverted to previous settings.
+msgid "SETTINGS_STATUS_REVERTED"
+msgstr "Reverted to previous settings."
+
+#. Move Forward
+msgid "ACTION_MOVE_FORWARD"
+msgstr "Move Forward"
+
+#. Move Back
+msgid "ACTION_MOVE_BACK"
+msgstr "Move Back"
+
+#. Move Left
+msgid "ACTION_MOVE_LEFT"
+msgstr "Move Left"
+
+#. Move Right
+msgid "ACTION_MOVE_RIGHT"
+msgstr "Move Right"
+
+#. Jump
+msgid "ACTION_JUMP"
+msgstr "Jump"
+
+#. Sprint
+msgid "ACTION_SPRINT"
+msgstr "Sprint"
+
+#. Sneak / Crouch
+msgid "ACTION_SNEAK"
+msgstr "Sneak / Crouch"
+
+#. Interact
+msgid "ACTION_INTERACT"
+msgstr "Interact"
+
+#. Forsaken Power
+msgid "ACTION_FORSAKEN_POWER"
+msgstr "Forsaken Power"
+
+#. World Map
+msgid "ACTION_TOGGLE_MAP"
+msgstr "World Map"
+
+#. Inventory
+msgid "ACTION_TOGGLE_INVENTORY"
+msgstr "Inventory"
+
+#. ENTERING MIDGARD
+msgid "LOADING_TITLE"
+msgstr "ENTERING MIDGARD"
+
+#. Tip: %s
+msgid "LOADING_TIP_FMT"
+msgstr "Tip: %s"
+
+#. Warm by a campfire to banish mountain chill before entering the snowline.
+msgid "LOADING_TIP_1"
+msgstr "Warm by a campfire to banish mountain chill before entering the snowline."
+
+#. A Shield Parry right as an enemy strikes exposes them for bonus crit damage.
+msgid "LOADING_TIP_2"
+msgstr "A Shield Parry right as an enemy strikes exposes them for bonus crit damage."
+
+#. Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.
+msgid "LOADING_TIP_3"
+msgstr "Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles."
+
+#. Ruin chests lock their loot on first discovery; mark rich sites on your map.
+msgid "LOADING_TIP_4"
+msgstr "Ruin chests lock their loot on first discovery; mark rich sites on your map."
+
+#. Rest beneath a roof near a lit fire to earn longer stamina regeneration.
+msgid "LOADING_TIP_5"
+msgstr "Rest beneath a roof near a lit fire to earn longer stamina regeneration."
+
+#. Playing in a browser? Press [F11] for fullscreen so Ctrl+W cannot close your tab.
+msgid "LOADING_TIP_6"
+msgstr "Playing in a browser? Press [F11] for fullscreen so Ctrl+W cannot close your tab."
+
+#. Carving coastlines and fjord basins...
+msgid "LOADING_STAGE_1"
+msgstr "Carving coastlines and fjord basins..."
+
+#. Raising ruins and ancient shrines...
+msgid "LOADING_STAGE_2"
+msgstr "Raising ruins and ancient shrines..."
+
+#. Stirring winds across the Midgard sea...
+msgid "LOADING_STAGE_3"
+msgstr "Stirring winds across the Midgard sea..."
+
+#. Waking Eikthyr in the deep woods...
+msgid "LOADING_STAGE_4"
+msgstr "Waking Eikthyr in the deep woods..."
+
+#. Failed to load world scene '%s'.
+msgid "LOADING_ERR_SCENE_FMT"
+msgstr "Failed to load world scene '%s'."
+
+#. Loaded resource was not a valid scene.
+msgid "LOADING_ERR_INVALID"
+msgstr "Loaded resource was not a valid scene."
+
+#. World load failed. Returning to menu.
+msgid "LOADING_ERR_FAILED"
+msgstr "World load failed. Returning to menu."
+
+#. VIKING ROSTER
+msgid "CHAR_TITLE"
+msgstr "VIKING ROSTER"
+
+#. + New Viking
+msgid "CHAR_NEW"
+msgstr "+ New Viking"
+
+#. Name:
+msgid "CHAR_NAME"
+msgstr "Name:"
+
+#. Build: %s
+msgid "CHAR_BUILD_FMT"
+msgstr "Build: %s"
+
+#. Broad
+msgid "CHAR_BUILD_BROAD"
+msgstr "Broad"
+
+#. Lithe
+msgid "CHAR_BUILD_LITHE"
+msgstr "Lithe"
+
+#. Hair: %s
+msgid "CHAR_HAIR_FMT"
+msgstr "Hair: %s"
+
+#. Braid
+msgid "CHAR_HAIR_BRAID"
+msgstr "Braid"
+
+#. Swept
+msgid "CHAR_HAIR_SWEPT"
+msgstr "Swept"
+
+#. Shaved
+msgid "CHAR_HAIR_SHAVED"
+msgstr "Shaved"
+
+#. Beard
+msgid "CHAR_BEARD"
+msgstr "Beard"
+
+#. Skin:
+msgid "CHAR_SKIN"
+msgstr "Skin:"
+
+#. Hair:
+msgid "CHAR_HAIR_COLOR"
+msgstr "Hair:"
+
+#. Tunic:
+msgid "CHAR_TUNIC"
+msgstr "Tunic:"
+
+#. Cape:
+msgid "CHAR_CAPE"
+msgstr "Cape:"
+
+#. Randomize
+msgid "CHAR_RANDOMIZE"
+msgstr "Randomize"
+
+#. Save & Select
+msgid "CHAR_SAVE_SELECT"
+msgstr "Save & Select"
+
+#. %s  [%s | %dm]
+msgid "CHAR_LIST_ITEM_FMT"
+msgstr "%s  [%s | %dm]"
+
+#. Drafting new Viking. Click Save & Select.
+msgid "CHAR_STATUS_DRAFT"
+msgstr "Drafting new Viking. Click Save & Select."
+
+#. Failed to save character.
+msgid "CHAR_STATUS_SAVE_FAILED"
+msgstr "Failed to save character."
+
+#. Selected %s.
+msgid "CHAR_STATUS_SELECTED_FMT"
+msgstr "Selected %s."
+
+#. Keep at least one Viking in your roster.
+msgid "CHAR_STATUS_KEEP_ONE"
+msgstr "Keep at least one Viking in your roster."
+
+#. Click Confirm? to delete this Viking.
+msgid "CHAR_STATUS_DELETE_CONFIRM"
+msgstr "Click Confirm? to delete this Viking."
+
+#. Saved world '%s' (Seed %d)!
+msgid "INV_SAVED_FMT"
+msgstr "Saved world '%s' (Seed %d)!"

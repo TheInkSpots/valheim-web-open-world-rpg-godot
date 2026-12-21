@@ -1,0 +1,805 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Valheim Web Edition\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_TW\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: tools/i18n/build_locale.py\n"
+
+#. < Back
+msgid "UI_BACK"
+msgstr "< 返回"
+
+#. Delete
+msgid "UI_DELETE"
+msgstr "刪除"
+
+#. Confirm?
+msgid "UI_CONFIRM_Q"
+msgstr "確定?"
+
+#. Cancel
+msgid "UI_CANCEL"
+msgstr "取消"
+
+#. Save
+msgid "UI_SAVE"
+msgstr "儲存"
+
+#. Unbound
+msgid "UI_UNBOUND"
+msgstr "未設定"
+
+#. ON
+msgid "UI_ON"
+msgstr "開"
+
+#. OFF
+msgid "UI_OFF"
+msgstr "關"
+
+#. WEB EDITION  |  NORSE SURVIVAL RPG
+msgid "MENU_SUBTITLE"
+msgstr "網頁版  |  北歐神話生存 RPG"
+
+#. CONTINUE
+msgid "MENU_CONTINUE"
+msgstr "繼續遊戲"
+
+#. CONTINUE  (%s | Day %d)
+msgid "MENU_CONTINUE_FMT"
+msgstr "繼續遊戲  (%s | 第 %d 天)"
+
+#. CONTINUE  (No Save)
+msgid "MENU_CONTINUE_NONE"
+msgstr "繼續遊戲  (無存檔)"
+
+#. PLAY WORLDS
+msgid "MENU_PLAY_WORLDS"
+msgstr "遊玩世界"
+
+#. CHARACTERS
+msgid "MENU_CHARACTERS"
+msgstr "角色"
+
+#. SETTINGS
+msgid "MENU_SETTINGS"
+msgstr "設定"
+
+#. GM TEST MAP
+msgid "MENU_GM_TEST_MAP"
+msgstr "GM 測試地圖"
+
+#. QUIT
+msgid "MENU_QUIT"
+msgstr "離開遊戲"
+
+#. Audio: ON
+msgid "MENU_AUDIO_ON"
+msgstr "音效: 開"
+
+#. Audio: OFF
+msgid "MENU_AUDIO_OFF"
+msgstr "音效: 關"
+
+#. Lang: %s
+msgid "MENU_LANGUAGE_FMT"
+msgstr "語言: %s"
+
+#. QUICK CO-OP  (WebRTC P2P / Tunnel)
+msgid "MENU_COOP_HEADER"
+msgstr "快速連線合作  (WebRTC P2P / 通道)"
+
+#. https://tunnel.trycloudflare.com or wss://...
+msgid "MENU_TUNNEL_PLACEHOLDER"
+msgstr "https://tunnel.trycloudflare.com 或 wss://..."
+
+#. Test
+msgid "MENU_TEST"
+msgstr "測試"
+
+#. Room Code
+msgid "MENU_ROOM_CODE"
+msgstr "房間代碼"
+
+#. Rnd
+msgid "MENU_RANDOM_SHORT"
+msgstr "隨機"
+
+#. Quick Co-op
+msgid "MENU_QUICK_COOP"
+msgstr "快速合作"
+
+#. Host
+msgid "MENU_HOST"
+msgstr "開房"
+
+#. Join
+msgid "MENU_JOIN"
+msgstr "加入"
+
+#. Ready. Choose a Viking, Realm, or WebRTC co-op room.
+msgid "MENU_STATUS_READY"
+msgstr "準備就緒。請選擇維京人、世界或 WebRTC 合作房間。"
+
+#. Active Viking: %s
+msgid "MENU_STATUS_ACTIVE_VIKING_FMT"
+msgstr "目前維京人: %s"
+
+#. Tunnel URL loaded from ?ws= parameter. Ready to connect.
+msgid "MENU_STATUS_TUNNEL_LOADED"
+msgstr "已從 ?ws= 參數載入通道網址，可以連線。"
+
+#. Testing signaling tunnel /health...
+msgid "MENU_STATUS_TESTING_TUNNEL"
+msgstr "正在測試信令通道 /health..."
+
+#. Connecting to signaling (%s)...
+msgid "MENU_STATUS_CONNECTING_FMT"
+msgstr "正在連線至信令伺服器 (%s)..."
+
+#. Hosting room '%s'...
+msgid "MENU_STATUS_HOSTING_FMT"
+msgstr "正在建立房間「%s」..."
+
+#. Joining room '%s'...
+msgid "MENU_STATUS_JOINING_FMT"
+msgstr "正在加入房間「%s」..."
+
+#. Cancelled.
+msgid "MENU_STATUS_CANCELLED"
+msgstr "已取消。"
+
+#. REALMS & MULTIPLAYER
+msgid "WORLD_TITLE"
+msgstr "世界與多人連線"
+
+#. Solo
+msgid "WORLD_TAB_SOLO"
+msgstr "單人"
+
+#. Host P2P
+msgid "WORLD_TAB_HOST"
+msgstr "P2P 開房"
+
+#. Join P2P
+msgid "WORLD_TAB_JOIN"
+msgstr "P2P 加入"
+
+#. Direct WS
+msgid "WORLD_TAB_WS"
+msgstr "直連 WS"
+
+#. Saved Worlds (Seed + Delta Persistence)
+msgid "WORLD_SAVED_LIST"
+msgstr "已儲存的世界 (種子 + 差異存檔)"
+
+#. %s  |  Seed: %s  |  Day %d  |  Bosses %d/8  |  %.1f KB
+msgid "WORLD_LIST_ITEM_FMT"
+msgstr "%s  |  種子: %s  |  第 %d 天  |  頭目 %d/8  |  %.1f KB"
+
+#. Load Selected
+msgid "WORLD_LOAD_SELECTED"
+msgstr "載入所選"
+
+#. Backup (.bak)
+msgid "WORLD_BACKUP"
+msgstr "備份 (.bak)"
+
+#. New World Name
+msgid "WORLD_NEW_NAME"
+msgstr "新世界名稱"
+
+#. World Seed
+msgid "WORLD_SEED"
+msgstr "世界種子"
+
+#. Random Seed
+msgid "WORLD_RANDOM_SEED"
+msgstr "隨機種子"
+
+#. Combat
+msgid "WORLD_MOD_COMBAT"
+msgstr "戰鬥"
+
+#. Death
+msgid "WORLD_MOD_DEATH"
+msgstr "死亡"
+
+#. Drops
+msgid "WORLD_MOD_DROPS"
+msgstr "掉落"
+
+#. Portals
+msgid "WORLD_MOD_PORTALS"
+msgstr "傳送門"
+
+#. Raids
+msgid "WORLD_MOD_RAIDS"
+msgstr "襲擊"
+
+#. Casual
+msgid "WORLD_MOD_CASUAL"
+msgstr "休閒"
+
+#. Normal
+msgid "WORLD_MOD_NORMAL"
+msgstr "普通"
+
+#. Hard
+msgid "WORLD_MOD_HARD"
+msgstr "困難"
+
+#. Soft
+msgid "WORLD_MOD_SOFT"
+msgstr "寬鬆"
+
+#. Hardcore
+msgid "WORLD_MOD_HARDCORE"
+msgstr "硬派"
+
+#. All
+msgid "WORLD_MOD_ALL"
+msgstr "全部"
+
+#. None
+msgid "WORLD_MOD_NONE"
+msgstr "無"
+
+#. Frequent
+msgid "WORLD_MOD_FREQUENT"
+msgstr "頻繁"
+
+#. + Create & Enter World
+msgid "WORLD_CREATE_ENTER"
+msgstr "+ 建立並進入世界"
+
+#. Signaling Server URL
+msgid "WORLD_SIGNALING_URL"
+msgstr "信令伺服器網址"
+
+#. Room Code (1-10 Players)
+msgid "WORLD_ROOM_CODE_PLAYERS"
+msgstr "房間代碼 (1-10 位玩家)"
+
+#. Host P2P Room
+msgid "WORLD_HOST_ROOM"
+msgstr "建立 P2P 房間"
+
+#. Join P2P Room
+msgid "WORLD_JOIN_ROOM"
+msgstr "加入 P2P 房間"
+
+#. Recent Rooms
+msgid "WORLD_RECENT_ROOMS"
+msgstr "最近的房間"
+
+#. Direct WebSocket Server (LAN / Dedicated)
+msgid "WORLD_DIRECT_WS"
+msgstr "直連 WebSocket 伺服器 (區網 / 專用伺服器)"
+
+#. Join WS
+msgid "WORLD_JOIN_WS"
+msgstr "加入 WS"
+
+#. Host WS
+msgid "WORLD_HOST_WS"
+msgstr "建立 WS"
+
+#. Select a saved world first.
+msgid "WORLD_STATUS_SELECT_FIRST"
+msgstr "請先選擇一個已儲存的世界。"
+
+#. Backup saved.
+msgid "WORLD_STATUS_BACKUP_OK"
+msgstr "備份已儲存。"
+
+#. No save file to back up yet.
+msgid "WORLD_STATUS_BACKUP_NONE"
+msgstr "尚無可備份的存檔。"
+
+#. Enter a valid room code first.
+msgid "WORLD_STATUS_ROOM_INVALID"
+msgstr "請先輸入有效的房間代碼。"
+
+#. Click Confirm? to permanently delete '%s'.
+msgid "WORLD_STATUS_DELETE_CONFIRM_FMT"
+msgstr "再按一次「確定?」即永久刪除「%s」。"
+
+#. Deleted '%s'.
+msgid "WORLD_STATUS_DELETED_FMT"
+msgstr "已刪除「%s」。"
+
+#. '%s' is saved at: %s
+msgid "WORLD_STATUS_SELECTED_FMT"
+msgstr "「%s」存檔位置: %s"
+
+#. Save Location: %s
+msgid "SAVE_LOCATION_FMT"
+msgstr "存檔位置: %s"
+
+#. Save Files
+msgid "SAVE_LOCATION_HEADER"
+msgstr "存檔"
+
+#. Open Folder
+msgid "SAVE_OPEN_FOLDER"
+msgstr "開啟資料夾"
+
+#. Change Folder...
+msgid "SAVE_CHANGE_FOLDER"
+msgstr "變更資料夾..."
+
+#. Reset Default
+msgid "SAVE_RESET_FOLDER"
+msgstr "恢復預設"
+
+#. Choose Save Folder
+msgid "SAVE_PICK_FOLDER_TITLE"
+msgstr "選擇存檔資料夾"
+
+#. Saves now go to: %s (existing saves copied).
+msgid "SAVE_LOCATION_CHANGED_FMT"
+msgstr "存檔改存到: %s (既有存檔已複製)。"
+
+#. Browser saves live in localStorage. Use Download .vweb to keep a file copy.
+msgid "SAVE_LOCATION_WEB_HINT"
+msgstr "瀏覽器存檔位於 localStorage，可使用「下載 .vweb」保留檔案副本。"
+
+#. Changing the save folder is not supported on this platform.
+msgid "SAVE_ERR_LOCATION_UNSUPPORTED"
+msgstr "此平台不支援變更存檔資料夾。"
+
+#. That folder is not writable. Choose another folder.
+msgid "SAVE_ERR_LOCATION_NOT_WRITABLE"
+msgstr "該資料夾無法寫入，請選擇其他資料夾。"
+
+#. SAVE WORLD AS
+msgid "SAVE_AS_TITLE"
+msgstr "另存世界"
+
+#. Save Name
+msgid "SAVE_AS_NAME"
+msgstr "存檔名稱"
+
+#. e.g. Midgard_Base_Day12
+msgid "SAVE_AS_NAME_PLACEHOLDER"
+msgstr "例如: 米德加德_基地_第12天"
+
+#. Will be saved as '%s' at: %s
+msgid "SAVE_AS_PREVIEW_FMT"
+msgstr "將儲存為「%s」，位置: %s"
+
+#. A save named '%s' already exists. Press Save again to overwrite.
+msgid "SAVE_AS_OVERWRITE_FMT"
+msgstr "已有名為「%s」的存檔，再按一次「儲存」即覆蓋。"
+
+#. Download .vweb
+msgid "SAVE_DOWNLOAD_VWEB"
+msgstr "下載 .vweb"
+
+#. World '%s' saved to: %s
+msgid "SAVE_OK_FMT"
+msgstr "世界「%s」已儲存至: %s"
+
+#. Save failed! Check the save folder in Settings > General.
+msgid "SAVE_FAILED"
+msgstr "儲存失敗！請到「設定 > 一般」檢查存檔資料夾。"
+
+#. PAUSED - MENU
+msgid "PAUSE_TITLE"
+msgstr "暫停 - 選單"
+
+#. Resume Game
+msgid "PAUSE_RESUME"
+msgstr "繼續遊戲"
+
+#. Settings
+msgid "PAUSE_SETTINGS"
+msgstr "設定"
+
+#. Online Players & Chat [O]
+msgid "PAUSE_SOCIAL"
+msgstr "線上玩家與聊天 [O]"
+
+#. Toggle Guided Tasks [J]
+msgid "PAUSE_TASKS"
+msgstr "切換任務指引 [J]"
+
+#. Save World Now
+msgid "PAUSE_SAVE_NOW"
+msgstr "立即儲存世界"
+
+#. Save World As...
+msgid "PAUSE_SAVE_AS"
+msgstr "另存世界..."
+
+#. Fullscreen + Key Lock [F11]
+msgid "PAUSE_FULLSCREEN"
+msgstr "全螢幕 + 鎖定按鍵 [F11]"
+
+#. Save & Exit to Main Menu
+msgid "PAUSE_SAVE_EXIT"
+msgstr "儲存並返回主選單"
+
+#. Quit Game
+msgid "PAUSE_QUIT"
+msgstr "離開遊戲"
+
+#. Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat.
+msgid "NOTIFY_WELCOME_FMT"
+msgstr "歡迎來到英靈神殿 (%s，種子 %d)！按 [O] 查看玩家，按 [Enter] 聊天。"
+
+#. %s is a browser shortcut and was ignored. Press [F11] for fullscreen key lock.
+msgid "NOTIFY_SHORTCUT_BLOCKED_FMT"
+msgstr "%s 是瀏覽器快捷鍵，已忽略。按 [F11] 進入全螢幕以鎖定按鍵。"
+
+#. Language: %s
+msgid "NOTIFY_LANGUAGE_FMT"
+msgstr "語言: %s"
+
+#. SETTINGS
+msgid "SETTINGS_TITLE"
+msgstr "設定"
+
+#. General
+msgid "SETTINGS_TAB_GENERAL"
+msgstr "一般"
+
+#. Graphics
+msgid "SETTINGS_TAB_GRAPHICS"
+msgstr "畫面"
+
+#. Audio
+msgid "SETTINGS_TAB_AUDIO"
+msgstr "音效"
+
+#. Controls
+msgid "SETTINGS_TAB_CONTROLS"
+msgstr "操作"
+
+#. Gameplay
+msgid "SETTINGS_TAB_GAMEPLAY"
+msgstr "遊戲性"
+
+#. Language
+msgid "SETTINGS_LANGUAGE"
+msgstr "語言"
+
+#. Pseudolocalization (dev: find untranslated text)
+msgid "SETTINGS_PSEUDO"
+msgstr "偽在地化 (開發用: 找出未翻譯文字)"
+
+#. Preset: %s
+msgid "SETTINGS_PRESET_FMT"
+msgstr "預設品質: %s"
+
+#. Low
+msgid "SETTINGS_PRESET_LOW"
+msgstr "低"
+
+#. Medium
+msgid "SETTINGS_PRESET_MEDIUM"
+msgstr "中"
+
+#. High
+msgid "SETTINGS_PRESET_HIGH"
+msgstr "高"
+
+#. Render Scale
+msgid "SETTINGS_RENDER_SCALE"
+msgstr "渲染比例"
+
+#. Draw Distance
+msgid "SETTINGS_DRAW_DISTANCE"
+msgstr "可視距離"
+
+#. Sun Shadows (2-split WebGL)
+msgid "SETTINGS_SHADOWS"
+msgstr "日光陰影 (WebGL 2 分割)"
+
+#. Atmospheric Fog
+msgid "SETTINGS_FOG"
+msgstr "大氣霧效"
+
+#. FPS Cap: %s
+msgid "SETTINGS_FPS_FMT"
+msgstr "FPS 上限: %s"
+
+#. Unlimited
+msgid "SETTINGS_FPS_UNLIMITED"
+msgstr "無上限"
+
+#. Master
+msgid "SETTINGS_MASTER"
+msgstr "主音量"
+
+#. Music
+msgid "SETTINGS_MUSIC"
+msgstr "音樂"
+
+#. SFX
+msgid "SETTINGS_SFX"
+msgstr "音效"
+
+#. Ambient
+msgid "SETTINGS_AMBIENT"
+msgstr "環境音"
+
+#. Mouse Sens
+msgid "SETTINGS_MOUSE_SENS"
+msgstr "滑鼠靈敏度"
+
+#. Invert Y Axis
+msgid "SETTINGS_INVERT_Y"
+msgstr "反轉 Y 軸"
+
+#. Show Guided Task List
+msgid "SETTINGS_SHOW_TASKS"
+msgstr "顯示任務指引清單"
+
+#. HUD Scale
+msgid "SETTINGS_HUD_SCALE"
+msgstr "HUD 縮放"
+
+#. Camera Shake
+msgid "SETTINGS_CAM_SHAKE"
+msgstr "鏡頭晃動"
+
+#. Revert
+msgid "SETTINGS_REVERT"
+msgstr "還原"
+
+#. Revert (%ds)
+msgid "SETTINGS_REVERT_FMT"
+msgstr "還原 (%d 秒)"
+
+#. Apply & Save
+msgid "SETTINGS_APPLY"
+msgstr "套用並儲存"
+
+#. Keep Changes
+msgid "SETTINGS_KEEP"
+msgstr "保留變更"
+
+#. Press key...
+msgid "SETTINGS_PRESS_KEY"
+msgstr "請按鍵..."
+
+#. Press a key for %s (Esc cancels).
+msgid "SETTINGS_PRESS_KEY_FMT"
+msgstr "請為「%s」按下按鍵 (Esc 取消)。"
+
+#. Rebind cancelled.
+msgid "SETTINGS_REBIND_CANCELLED"
+msgstr "已取消重新綁定。"
+
+#. Conflict: key %s is already bound to %s.
+msgid "SETTINGS_REBIND_CONFLICT_FMT"
+msgstr "衝突: 按鍵 %s 已綁定至「%s」。"
+
+#. Bound %s to %s.
+msgid "SETTINGS_REBIND_BOUND_FMT"
+msgstr "已將「%s」綁定至 %s。"
+
+#. That key is reserved by the browser (e.g. Ctrl+W closes the tab). Pick another key.
+msgid "SETTINGS_REBIND_BROWSER_RESERVED"
+msgstr "此按鍵被瀏覽器保留 (例如 Ctrl+W 會關閉分頁)，請選擇其他按鍵。"
+
+#. Display settings confirmed.
+msgid "SETTINGS_STATUS_DISPLAY_CONFIRMED"
+msgstr "畫面設定已確認。"
+
+#. Applied! Click Keep Changes or wait 10s to revert display changes.
+msgid "SETTINGS_STATUS_APPLIED_REVERT"
+msgstr "已套用！請按「保留變更」，或等待 10 秒自動還原畫面設定。"
+
+#. Settings saved.
+msgid "SETTINGS_STATUS_SAVED"
+msgstr "設定已儲存。"
+
+#. Reverted to previous settings.
+msgid "SETTINGS_STATUS_REVERTED"
+msgstr "已還原為先前的設定。"
+
+#. Move Forward
+msgid "ACTION_MOVE_FORWARD"
+msgstr "前進"
+
+#. Move Back
+msgid "ACTION_MOVE_BACK"
+msgstr "後退"
+
+#. Move Left
+msgid "ACTION_MOVE_LEFT"
+msgstr "左移"
+
+#. Move Right
+msgid "ACTION_MOVE_RIGHT"
+msgstr "右移"
+
+#. Jump
+msgid "ACTION_JUMP"
+msgstr "跳躍"
+
+#. Sprint
+msgid "ACTION_SPRINT"
+msgstr "衝刺"
+
+#. Sneak / Crouch
+msgid "ACTION_SNEAK"
+msgstr "潛行 / 蹲下"
+
+#. Interact
+msgid "ACTION_INTERACT"
+msgstr "互動"
+
+#. Forsaken Power
+msgid "ACTION_FORSAKEN_POWER"
+msgstr "遺棄者之力"
+
+#. World Map
+msgid "ACTION_TOGGLE_MAP"
+msgstr "世界地圖"
+
+#. Inventory
+msgid "ACTION_TOGGLE_INVENTORY"
+msgstr "背包"
+
+#. ENTERING MIDGARD
+msgid "LOADING_TITLE"
+msgstr "進入米德加德"
+
+#. Tip: %s
+msgid "LOADING_TIP_FMT"
+msgstr "提示: %s"
+
+#. Warm by a campfire to banish mountain chill before entering the snowline.
+msgid "LOADING_TIP_1"
+msgstr "進入雪線前，先在營火旁取暖以驅散山中寒氣。"
+
+#. A Shield Parry right as an enemy strikes exposes them for bonus crit damage.
+msgid "LOADING_TIP_2"
+msgstr "在敵人攻擊瞬間以盾牌格擋，可使其破綻百出並造成額外爆擊傷害。"
+
+#. Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.
+msgid "LOADING_TIP_3"
+msgstr "攜帶沼澤鑰匙即可開啟沉沒墓穴並開採泥濘廢鐵堆。"
+
+#. Ruin chests lock their loot on first discovery; mark rich sites on your map.
+msgid "LOADING_TIP_4"
+msgstr "遺跡寶箱的戰利品在首次發現時即固定，記得在地圖上標記豐富的地點。"
+
+#. Rest beneath a roof near a lit fire to earn longer stamina regeneration.
+msgid "LOADING_TIP_5"
+msgstr "在屋頂下靠近燃燒的火堆休息，可獲得更長的耐力恢復效果。"
+
+#. Playing in a browser? Press [F11] for fullscreen so Ctrl+W cannot close your tab.
+msgid "LOADING_TIP_6"
+msgstr "在瀏覽器中遊玩？按 [F11] 進入全螢幕，Ctrl+W 就不會關閉分頁。"
+
+#. Carving coastlines and fjord basins...
+msgid "LOADING_STAGE_1"
+msgstr "正在雕刻海岸線與峽灣盆地..."
+
+#. Raising ruins and ancient shrines...
+msgid "LOADING_STAGE_2"
+msgstr "正在豎立遺跡與古老神殿..."
+
+#. Stirring winds across the Midgard sea...
+msgid "LOADING_STAGE_3"
+msgstr "正在掀起米德加德海上的風..."
+
+#. Waking Eikthyr in the deep woods...
+msgid "LOADING_STAGE_4"
+msgstr "正在喚醒深林中的艾克瑟..."
+
+#. Failed to load world scene '%s'.
+msgid "LOADING_ERR_SCENE_FMT"
+msgstr "無法載入世界場景「%s」。"
+
+#. Loaded resource was not a valid scene.
+msgid "LOADING_ERR_INVALID"
+msgstr "載入的資源不是有效的場景。"
+
+#. World load failed. Returning to menu.
+msgid "LOADING_ERR_FAILED"
+msgstr "世界載入失敗，返回主選單。"
+
+#. VIKING ROSTER
+msgid "CHAR_TITLE"
+msgstr "維京人名冊"
+
+#. + New Viking
+msgid "CHAR_NEW"
+msgstr "+ 新增維京人"
+
+#. Name:
+msgid "CHAR_NAME"
+msgstr "名稱:"
+
+#. Build: %s
+msgid "CHAR_BUILD_FMT"
+msgstr "體型: %s"
+
+#. Broad
+msgid "CHAR_BUILD_BROAD"
+msgstr "壯碩"
+
+#. Lithe
+msgid "CHAR_BUILD_LITHE"
+msgstr "精瘦"
+
+#. Hair: %s
+msgid "CHAR_HAIR_FMT"
+msgstr "髮型: %s"
+
+#. Braid
+msgid "CHAR_HAIR_BRAID"
+msgstr "辮子"
+
+#. Swept
+msgid "CHAR_HAIR_SWEPT"
+msgstr "後梳"
+
+#. Shaved
+msgid "CHAR_HAIR_SHAVED"
+msgstr "光頭"
+
+#. Beard
+msgid "CHAR_BEARD"
+msgstr "鬍子"
+
+#. Skin:
+msgid "CHAR_SKIN"
+msgstr "膚色:"
+
+#. Hair:
+msgid "CHAR_HAIR_COLOR"
+msgstr "髮色:"
+
+#. Tunic:
+msgid "CHAR_TUNIC"
+msgstr "上衣:"
+
+#. Cape:
+msgid "CHAR_CAPE"
+msgstr "披風:"
+
+#. Randomize
+msgid "CHAR_RANDOMIZE"
+msgstr "隨機"
+
+#. Save & Select
+msgid "CHAR_SAVE_SELECT"
+msgstr "儲存並選擇"
+
+#. %s  [%s | %dm]
+msgid "CHAR_LIST_ITEM_FMT"
+msgstr "%s  [%s | %d 分鐘]"
+
+#. Drafting new Viking. Click Save & Select.
+msgid "CHAR_STATUS_DRAFT"
+msgstr "正在建立新維京人，請按「儲存並選擇」。"
+
+#. Failed to save character.
+msgid "CHAR_STATUS_SAVE_FAILED"
+msgstr "角色儲存失敗。"
+
+#. Selected %s.
+msgid "CHAR_STATUS_SELECTED_FMT"
+msgstr "已選擇 %s。"
+
+#. Keep at least one Viking in your roster.
+msgid "CHAR_STATUS_KEEP_ONE"
+msgstr "名冊中至少需保留一位維京人。"
+
+#. Click Confirm? to delete this Viking.
+msgid "CHAR_STATUS_DELETE_CONFIRM"
+msgstr "再按一次「確定?」即刪除此維京人。"
+
+#. Saved world '%s' (Seed %d)!
+msgid "INV_SAVED_FMT"
+msgstr "已儲存世界「%s」(種子 %d)！"
