@@ -9,6 +9,7 @@ const WORLD_DIR: String = "user://worlds/"
 const LAST_SESSION_PATH: String = "user://last_session.json"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SCHEMA_VERSION: int = 1
+const SETTINGS_SECTIONS: Array[String] = ["general", "graphics", "audio", "controls", "gameplay"]
 
 static var active_character_id: String = ""
 static var active_character: Dictionary = {}
@@ -21,7 +22,13 @@ static var camera_shake_scale: float = 1.0
 
 static func ensure_dirs() -> void:
 	DirAccess.make_dir_recursive_absolute(CHAR_DIR)
-	DirAccess.make_dir_recursive_absolute(WORLD_DIR)
+	DirAccess.make_dir_recursive_absolute(world_dir())
+
+
+## Folder holding world meta cards / backups — follows the player-chosen save location
+## owned by SaveManager's storage backend (default `user://worlds/`).
+static func world_dir() -> String:
+	return SaveManager.get_save_directory()
 
 
 static func make_default_character(char_name: String = "Bjorn") -> Dictionary:
@@ -110,7 +117,7 @@ static func default_world_modifiers() -> Dictionary:
 static func save_world_meta(world_name: String, seed_text: String, modifiers: Dictionary = {}, day: int = 1, bosses_hung: int = 0) -> bool:
 	ensure_dirs()
 	var clean_name: String = _sanitize_name(world_name, "Midgard")
-	var vweb_path: String = WORLD_DIR + clean_name + ".vweb"
+	var vweb_path: String = world_dir() + clean_name + ".vweb"
 	if FileAccess.file_exists(vweb_path):
 		backup_world(clean_name)
 	var meta: Dictionary = {
@@ -122,20 +129,20 @@ static func save_world_meta(world_name: String, seed_text: String, modifiers: Di
 		"modifiers": modifiers.duplicate(true) if not modifiers.is_empty() else default_world_modifiers(),
 		"last_played": int(Time.get_unix_time_from_system()),
 	}
-	return _write_json(WORLD_DIR + clean_name + ".meta.json", meta)
+	return _write_json(world_dir() + clean_name + ".meta.json", meta)
 
 
 static func load_world_meta(world_name: String) -> Dictionary:
 	var clean_name: String = _sanitize_name(world_name, "Midgard")
-	return _read_json(WORLD_DIR + clean_name + ".meta.json")
+	return _read_json(world_dir() + clean_name + ".meta.json")
 
 
 static func backup_world(world_name: String) -> bool:
 	var clean_name: String = _sanitize_name(world_name, "Midgard")
-	var src: String = WORLD_DIR + clean_name + ".vweb"
-	var dst: String = WORLD_DIR + clean_name + ".vweb.bak"
+	var src: String = world_dir() + clean_name + ".vweb"
+	var dst: String = world_dir() + clean_name + ".vweb.bak"
 	if not FileAccess.file_exists(src):
-		var meta_src: String = WORLD_DIR + clean_name + ".meta.json"
+		var meta_src: String = world_dir() + clean_name + ".meta.json"
 		if not FileAccess.file_exists(meta_src):
 			return false
 		src = meta_src
@@ -153,9 +160,9 @@ static func backup_world(world_name: String) -> bool:
 
 static func delete_world(world_name: String) -> bool:
 	var clean_name: String = _sanitize_name(world_name, "Midgard")
-	var removed: bool = false
+	var removed: bool = SaveManager.delete_saved_world(clean_name)
 	for suffix: String in [".vweb", ".vweb.bak", ".meta.json", ".meta.json.bak"]:
-		var p: String = WORLD_DIR + clean_name + suffix
+		var p: String = world_dir() + clean_name + suffix
 		if FileAccess.file_exists(p):
 			if DirAccess.remove_absolute(p) == OK:
 				removed = true
@@ -167,7 +174,7 @@ static func list_world_cards(saved_names: PackedStringArray) -> Array[Dictionary
 	var seen: Dictionary = {}
 	for wn: String in saved_names:
 		seen[wn] = true
-	var dir: DirAccess = DirAccess.open(WORLD_DIR)
+	var dir: DirAccess = DirAccess.open(world_dir())
 	if dir != null:
 		dir.list_dir_begin()
 		var fn: String = dir.get_next()
@@ -181,19 +188,14 @@ static func list_world_cards(saved_names: PackedStringArray) -> Array[Dictionary
 	for wn_var: Variant in seen.keys():
 		var wn: String = String(wn_var)
 		var meta: Dictionary = load_world_meta(wn)
-		var vweb_path: String = WORLD_DIR + wn + ".vweb"
-		var sz: int = 0
-		if FileAccess.file_exists(vweb_path):
-			var rf: FileAccess = FileAccess.open(vweb_path, FileAccess.READ)
-			if rf != null:
-				sz = int(rf.get_length())
-				rf.close()
+		var sz: int = SaveManager.get_save_size_bytes(wn)
 		cards.append({
 			"name": wn,
 			"seed_text": String(meta.get("seed_text", "ODIN-742")),
 			"day": maxi(1, int(meta.get("day", 1))),
 			"bosses_hung": clampi(int(meta.get("bosses_hung", 0)), 0, 8),
 			"size_bytes": sz,
+			"location": SaveManager.get_save_path_display(wn),
 			"modifiers": meta.get("modifiers", default_world_modifiers()),
 			"last_played": int(meta.get("last_played", 0)),
 		})
@@ -222,11 +224,14 @@ static func has_valid_continue(saved_worlds: PackedStringArray) -> bool:
 		return false
 	if saved_worlds.has(wn):
 		return true
-	return FileAccess.file_exists(WORLD_DIR + wn + ".vweb") or FileAccess.file_exists(WORLD_DIR + wn + ".meta.json")
+	return SaveManager.has_saved_world(wn) or FileAccess.file_exists(world_dir() + wn + ".meta.json")
 
 
 static func default_settings() -> Dictionary:
 	return {
+		"general": {
+			"language": "", # "" = auto-detect from OS locale (LocaleManager)
+		},
 		"graphics": {
 			"preset": "Medium",
 			"render_scale": 1.0,
@@ -260,7 +265,7 @@ static func load_settings() -> Dictionary:
 	var cf: ConfigFile = ConfigFile.new()
 	if cf.load(SETTINGS_PATH) != OK:
 		return out
-	for section: String in ["graphics", "audio", "controls", "gameplay"]:
+	for section: String in SETTINGS_SECTIONS:
 		if not cf.has_section(section):
 			continue
 		var dst: Dictionary = out[section]
@@ -271,7 +276,9 @@ static func load_settings() -> Dictionary:
 
 static func save_settings(cfg_data: Dictionary) -> bool:
 	var cf: ConfigFile = ConfigFile.new()
-	for section: String in ["graphics", "audio", "controls", "gameplay"]:
+	# Load first so unrelated sections ([saves], [multiplayer]) survive a settings save.
+	cf.load(SETTINGS_PATH)
+	for section: String in SETTINGS_SECTIONS:
 		var src: Variant = cfg_data.get(section, {})
 		if not (src is Dictionary):
 			continue
@@ -351,14 +358,7 @@ static func load_recent_rooms() -> Array[Dictionary]:
 
 
 static func _sanitize_name(raw: String, fallback: String) -> String:
-	var cleaned: String = raw.strip_edges()
-	var out: String = ""
-	for i: int in range(cleaned.length()):
-		var ch: String = cleaned.substr(i, 1)
-		if ch.is_valid_identifier() or ch == "-" or ch == " " or ch.is_valid_int():
-			out += ch
-	out = out.strip_edges().replace(" ", "_")
-	return fallback if out.is_empty() else out.left(32)
+	return SaveNamePolicy.sanitize(raw, fallback)
 
 
 static func _sanitize_id(raw: String) -> String:

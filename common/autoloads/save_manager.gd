@@ -1,13 +1,21 @@
 extends Node
 ## SaveManager Autoload: Delta-only procedural world persistence (Seed + deltas + player state).
-## Uses binary FileAccess on desktop/IndexedDB (`user://`) and JavaScriptBridge localStorage
-## + one-click `.vweb` JSON/base64 export/import on Web builds.
+## Storage is delegated to a pluggable `SaveStorageBackend` strategy:
+## - Desktop: `DiskSaveBackend` (atomic binary `.vweb` files in a player-chosen folder,
+##   default `user://worlds/`, persisted in `user://settings.cfg [saves] directory`).
+## - Web: `WebStorageSaveBackend` (localStorage JSON) + `.vweb` JSON download/export.
+## V8 adds named saves (`save_world_as`) and save-location management.
 
 const SAVE_VERSION: int = 1
 const SAVE_DIR: String = "user://worlds/"
-const WEB_STORAGE_PREFIX: String = "valheim_web_save_"
+const WEB_STORAGE_PREFIX: String = WebStorageSaveBackend.STORAGE_PREFIX
+const SETTINGS_PATH: String = "user://settings.cfg"
 
 signal save_completed(world_name: String, success: bool)
+signal save_location_changed(display_path: String)
+
+var storage: SaveStorageBackend = null
+var last_save_location: String = ""
 
 var active_world_name: String = "Midgard"
 var active_world_seed: int = 133742
@@ -28,9 +36,121 @@ var has_unsaved_changes: bool = false
 
 
 func _ready() -> void:
-	if not OS.has_feature("web"):
-		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	if storage == null:
+		storage = _create_default_backend()
+	if not storage.ensure_ready() and storage.get_kind() == &"disk":
+		push_warning("SaveManager: configured save folder unusable, falling back to %s" % SAVE_DIR)
+		storage = DiskSaveBackend.new(SAVE_DIR)
+		storage.ensure_ready()
 
+
+func _create_default_backend() -> SaveStorageBackend:
+	if OS.has_feature("web"):
+		return WebStorageSaveBackend.new(SAVE_DIR)
+	return DiskSaveBackend.new(_load_configured_directory())
+
+
+## Dependency injection hook (tests, future dedicated-server DB backend).
+func set_storage_backend(backend: SaveStorageBackend) -> void:
+	if backend == null:
+		return
+	storage = backend
+	storage.ensure_ready()
+	save_location_changed.emit(storage.get_root_display())
+
+
+# --- Save location -------------------------------------------------------------------
+
+func supports_custom_location() -> bool:
+	return storage != null and storage.supports_custom_location() and not OS.has_feature("web")
+
+
+## Folder (Godot path) where `.vweb`, `.meta.json` and `.bak` files live.
+func get_save_directory() -> String:
+	return storage.get_root_dir() if storage != null else SAVE_DIR
+
+
+## Absolute OS folder (desktop) or browser storage description (web) for the UI.
+func get_save_directory_display() -> String:
+	return storage.get_root_display() if storage != null else ProjectSettings.globalize_path(SAVE_DIR)
+
+
+## Where the given (or active) world is / will be written.
+func get_save_path_display(world_name: String = "") -> String:
+	var wn: String = active_world_name if world_name.is_empty() else _sanitize_world_name(world_name)
+	return storage.describe_location(wn) if storage != null else ""
+
+
+func get_save_size_bytes(world_name: String) -> int:
+	return storage.get_size_bytes(_sanitize_world_name(world_name)) if storage != null else 0
+
+
+## Moves future saves to `new_dir` (desktop only). Existing saves are copied, never deleted.
+## Returns "" on success or a translation key describing the error.
+func set_save_directory(new_dir: String, migrate_existing: bool = true, persist: bool = true) -> String:
+	if not supports_custom_location():
+		return "SAVE_ERR_LOCATION_UNSUPPORTED"
+	var target: String = DiskSaveBackend.normalize_dir(new_dir)
+	if target == get_save_directory():
+		return ""
+	var candidate: DiskSaveBackend = DiskSaveBackend.new(target)
+	if not candidate.ensure_ready() or not _probe_writable(target):
+		return "SAVE_ERR_LOCATION_NOT_WRITABLE"
+	if migrate_existing and storage is DiskSaveBackend:
+		(storage as DiskSaveBackend).copy_all_to(target)
+	storage = candidate
+	if persist:
+		_persist_configured_directory(target)
+	save_location_changed.emit(storage.get_root_display())
+	return ""
+
+
+func reset_save_directory() -> String:
+	return set_save_directory(SAVE_DIR, true, true)
+
+
+func open_save_folder() -> bool:
+	if OS.has_feature("web") or storage == null:
+		return false
+	return OS.shell_open(ProjectSettings.globalize_path(storage.get_root_dir())) == OK
+
+
+## Web: triggers a browser download of the active world as `<name>.vweb` JSON.
+func download_save_file(current_player_state: Dictionary) -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var json_text: String = export_vweb_json(current_player_state)
+	JavaScriptBridge.download_buffer(json_text.to_utf8_buffer(), active_world_name + ".vweb", "application/json")
+	return true
+
+
+func _probe_writable(dir: String) -> bool:
+	var probe: String = dir + ".write_probe"
+	var f: FileAccess = FileAccess.open(probe, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string("ok")
+	f.close()
+	DirAccess.remove_absolute(probe)
+	return true
+
+
+func _load_configured_directory() -> String:
+	var cf: ConfigFile = ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return SAVE_DIR
+	var d: String = String(cf.get_value("saves", "directory", SAVE_DIR))
+	return SAVE_DIR if d.strip_edges().is_empty() else d
+
+
+func _persist_configured_directory(dir: String) -> void:
+	var cf: ConfigFile = ConfigFile.new()
+	cf.load(SETTINGS_PATH)
+	cf.set_value("saves", "directory", dir)
+	cf.save(SETTINGS_PATH)
+
+
+# --- World lifecycle -----------------------------------------------------------------
 
 func start_new_world(world_name: String, seed_input: String) -> int:
 	active_world_name = _sanitize_world_name(world_name)
@@ -174,27 +294,38 @@ func build_save_payload(current_player_state: Dictionary) -> Dictionary:
 
 func save_world(current_player_state: Dictionary) -> bool:
 	var payload: Dictionary = build_save_payload(current_player_state)
-	var success: bool = false
-
-	if OS.has_feature("web"):
-		success = _save_to_web_storage(active_world_name, payload)
-	else:
-		success = _save_to_disk(active_world_name, payload)
-
+	var success: bool = storage != null and storage.write_payload(active_world_name, payload)
 	if success:
 		has_unsaved_changes = false
+		last_save_location = storage.describe_location(active_world_name)
 	save_completed.emit(active_world_name, success)
+	EventBus.world_saved.emit(active_world_name, last_save_location, success)
 	return success
+
+
+## "Save As": re-labels the active world under `save_name` and writes it there.
+## Future autosaves continue into the new name. Returns false on empty/failed writes.
+func save_world_as(save_name: String, current_player_state: Dictionary) -> bool:
+	var clean: String = _sanitize_world_name(save_name)
+	var previous: String = active_world_name
+	active_world_name = clean
+	var ok: bool = save_world(current_player_state)
+	if not ok:
+		active_world_name = previous
+	return ok
+
+
+func has_saved_world(world_name: String) -> bool:
+	return storage != null and storage.has_save(_sanitize_world_name(world_name))
+
+
+func delete_saved_world(world_name: String) -> bool:
+	return storage != null and storage.delete_save(_sanitize_world_name(world_name))
 
 
 func load_world(world_name: String) -> bool:
 	var clean_name: String = _sanitize_world_name(world_name)
-	var payload: Dictionary = {}
-	if OS.has_feature("web"):
-		payload = _load_from_web_storage(clean_name)
-	else:
-		payload = _load_from_disk(clean_name)
-
+	var payload: Dictionary = storage.read_payload(clean_name) if storage != null else {}
 	if payload.is_empty():
 		return false
 	return apply_save_payload(payload)
@@ -227,29 +358,7 @@ func apply_save_payload(payload: Dictionary) -> bool:
 
 
 func list_saved_worlds() -> PackedStringArray:
-	var worlds: PackedStringArray = PackedStringArray()
-	if OS.has_feature("web"):
-		var storage: JavaScriptObject = JavaScriptBridge.get_interface("localStorage")
-		if storage:
-			var index_raw: Variant = storage.getItem(WEB_STORAGE_PREFIX + "__index")
-			if index_raw is String and not String(index_raw).is_empty():
-				var parsed: Variant = JSON.parse_string(String(index_raw))
-				if parsed is Array:
-					for item: Variant in parsed:
-						worlds.append(String(item))
-		return worlds
-
-	var dir: DirAccess = DirAccess.open(SAVE_DIR)
-	if dir == null:
-		return worlds
-	dir.list_dir_begin()
-	var fname: String = dir.get_next()
-	while not fname.is_empty():
-		if not dir.current_is_dir() and fname.ends_with(".vweb"):
-			worlds.append(fname.get_basename())
-		fname = dir.get_next()
-	dir.list_dir_end()
-	return worlds
+	return storage.list_saves() if storage != null else PackedStringArray()
 
 
 func export_vweb_json(current_player_state: Dictionary) -> String:
@@ -264,63 +373,5 @@ func import_vweb_json(json_text: String) -> bool:
 	return apply_save_payload(parsed as Dictionary)
 
 
-func _save_to_disk(world_name: String, payload: Dictionary) -> bool:
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var path: String = SAVE_DIR + world_name + ".vweb"
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		push_error("SaveManager: failed to open save file for writing: " + path)
-		return false
-	file.store_var(payload, false)
-	file.close()
-	return true
-
-
-func _load_from_disk(world_name: String) -> Dictionary:
-	var path: String = SAVE_DIR + world_name + ".vweb"
-	if not FileAccess.file_exists(path):
-		return {}
-	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return {}
-	var data: Variant = file.get_var(false)
-	file.close()
-	if data is Dictionary:
-		return data as Dictionary
-	return {}
-
-
-func _save_to_web_storage(world_name: String, payload: Dictionary) -> bool:
-	var storage: JavaScriptObject = JavaScriptBridge.get_interface("localStorage")
-	if storage == null:
-		return _save_to_disk(world_name, payload)
-	var encoded: String = JSON.stringify(payload)
-	storage.setItem(WEB_STORAGE_PREFIX + world_name, encoded)
-	var existing: Array = Array(list_saved_worlds())
-	if not existing.has(world_name):
-		existing.append(world_name)
-		storage.setItem(WEB_STORAGE_PREFIX + "__index", JSON.stringify(existing))
-	return true
-
-
-func _load_from_web_storage(world_name: String) -> Dictionary:
-	var storage: JavaScriptObject = JavaScriptBridge.get_interface("localStorage")
-	if storage == null:
-		return _load_from_disk(world_name)
-	var raw: Variant = storage.getItem(WEB_STORAGE_PREFIX + world_name)
-	if raw is String and not String(raw).is_empty():
-		var parsed: Variant = JSON.parse_string(String(raw))
-		if parsed is Dictionary:
-			return parsed as Dictionary
-	return {}
-
-
 func _sanitize_world_name(raw: String) -> String:
-	var cleaned: String = raw.strip_edges()
-	var out: String = ""
-	for i: int in range(cleaned.length()):
-		var ch: String = cleaned.substr(i, 1)
-		if ch.is_valid_identifier() or ch == "-" or ch == " " or ch.is_valid_int():
-			out += ch
-	out = out.strip_edges().replace(" ", "_")
-	return "Midgard" if out.is_empty() else out.left(32)
+	return SaveNamePolicy.sanitize(raw, "Midgard")

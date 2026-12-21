@@ -23,3 +23,7 @@ signal gm_teleport_requested(target_pos: Vector3)
 signal mount_state_changed(active: bool, mount_name: String, stamina: float, max_stamina: float)
 signal blood_magic_xp_earned(owner_peer_id: int, xp_amount: float)
 signal player_chill_changed(chill_value: float, stage: int)
+# V8 architecture events (Observer pattern) — UI/HUD subscribe, emitters never hold UI refs.
+signal world_saved(world_name: String, location: String, success: bool)
+signal language_changed(locale: String)
+signal browser_shortcut_blocked(combo_text: String)
