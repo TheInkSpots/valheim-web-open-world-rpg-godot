@@ -53,16 +53,16 @@ static func get_terrain_material() -> Material:
 	if sh != null:
 		var sm: ShaderMaterial = ShaderMaterial.new()
 		sm.shader = sh
-		sm.set_shader_parameter(&"detail_tex", _get_or_make_pixel_texture(&"terrain_detail", Color(0.95, 0.95, 0.95), Color(0.80, 0.80, 0.80), 42))
-		sm.set_shader_parameter(&"detail_scale", 0.25)
 		sm.set_shader_parameter(&"sea_level", WorldSeedGenerator.SEA_LEVEL)
 		sm.set_shader_parameter(&"rain_wetness", 0.0)
-		sm.set_shader_parameter(&"uv_scale", 0.16)
+		sm.set_shader_parameter(&"uv_scale", 0.14)
 		for pair: Array in [
 			[&"grass_albedo", "grass_albedo.png"],
 			[&"grass_normal", "grass_normal.png"],
 			[&"forest_albedo", "forest_albedo.png"],
+			[&"forest_normal", "forest_normal.png"],
 			[&"path_albedo", "path_albedo.png"],
+			[&"path_normal", "path_normal.png"],
 			[&"snow_albedo", "snow_albedo.png"],
 			[&"snow_normal", "snow_normal.png"],
 			[&"rock_albedo", "rock_albedo.png"],

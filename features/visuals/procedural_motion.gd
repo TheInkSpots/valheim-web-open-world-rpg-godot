@@ -18,6 +18,7 @@ var look_target_world: Vector3 = Vector3.ZERO
 var has_look_target: bool = false
 var current_world_vel: Vector3 = Vector3.ZERO
 var fatigue_ratio: float = 0.0 # 0.0 fresh -> 1.0 exhausted
+var is_swimming: bool = false
 
 var _spine_idx: int = -1
 var _head_idx: int = -1
@@ -56,13 +57,16 @@ func bind(p_skel: Skeleton3D, p_owner: Node3D) -> void:
 	_hip_offset_y = 0.0
 	if skeleton == null:
 		return
-	_spine_idx = skeleton.find_bone("Spine")
-	_head_idx = skeleton.find_bone("Head")
-	_hips_idx = skeleton.find_bone("Hips")
-	if _hips_idx < 0:
-		_hips_idx = skeleton.find_bone("Pelvis")
-	_cape_idx = skeleton.find_bone("Cape")
-	_tail_idx = skeleton.find_bone("Tail")
+	var spine_n: String = VisualRigAdapter.find_bone_any(skeleton, PackedStringArray(["Spine", "spine"]))
+	var head_n: String = VisualRigAdapter.find_bone_any(skeleton, PackedStringArray(["Head", "head"]))
+	var hips_n: String = VisualRigAdapter.find_bone_any(skeleton, PackedStringArray(["Hips", "hips", "Pelvis", "pelvis"]))
+	var cape_n: String = VisualRigAdapter.find_bone_any(skeleton, PackedStringArray(["Cape", "cape"]))
+	var tail_n: String = VisualRigAdapter.find_bone_any(skeleton, PackedStringArray(["Tail", "tail"]))
+	_spine_idx = skeleton.find_bone(spine_n) if not spine_n.is_empty() else -1
+	_head_idx = skeleton.find_bone(head_n) if not head_n.is_empty() else -1
+	_hips_idx = skeleton.find_bone(hips_n) if not hips_n.is_empty() else -1
+	_cape_idx = skeleton.find_bone(cape_n) if not cape_n.is_empty() else -1
+	_tail_idx = skeleton.find_bone(tail_n) if not tail_n.is_empty() else -1
 	var sec_idx: int = _cape_idx if _cape_idx >= 0 else _tail_idx
 	if sec_idx >= 0:
 		_cape_rest_q = skeleton.get_bone_rest(sec_idx).basis.get_rotation_quaternion()
@@ -86,7 +90,7 @@ func _process(delta: float) -> void:
 	_apply_momentum_lean(dt)
 	_apply_look_at(dt)
 	_apply_secondary_spring(dt)
-	if enable_foot_grounding and (cam == null or cam.global_position.distance_to(owner_spatial.global_position) <= foot_ik_distance):
+	if enable_foot_grounding and not is_swimming and (cam == null or cam.global_position.distance_to(owner_spatial.global_position) <= foot_ik_distance):
 		_apply_foot_grounding(dt)
 	_prev_vel = current_world_vel
 

@@ -1,0 +1,61 @@
+{
+  "polyhaven": {
+    "grass": {
+      "id": "leafy_grass",
+      "url": "https://polyhaven.com/a/leafy_grass",
+      "authors": [
+        "Poly Haven"
+      ],
+      "license": "CC0 1.0"
+    },
+    "forest": {
+      "id": "forest_leaves_02",
+      "url": "https://polyhaven.com/a/forest_leaves_02",
+      "authors": [
+        "Poly Haven"
+      ],
+      "license": "CC0 1.0"
+    },
+    "path": {
+      "id": "brown_mud_02",
+      "url": "https://polyhaven.com/a/brown_mud_02",
+      "authors": [
+        "Poly Haven"
+      ],
+      "license": "CC0 1.0"
+    },
+    "snow": {
+      "id": "snow_02",
+      "url": "https://polyhaven.com/a/snow_02",
+      "authors": [
+        "Poly Haven"
+      ],
+      "license": "CC0 1.0"
+    },
+    "rock": {
+      "id": "rock_face",
+      "url": "https://polyhaven.com/a/rock_face",
+      "authors": [
+        "Poly Haven"
+      ],
+      "license": "CC0 1.0"
+    }
+  },
+  "threejs": {
+    "ripple_normal_a": {
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/waternormals.jpg",
+      "author": "Three.js contributors",
+      "license": "MIT"
+    },
+    "ripple_normal_b": {
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/water/Water_1_M_Normal.jpg",
+      "author": "Three.js contributors",
+      "license": "MIT"
+    },
+    "water_foam_src": {
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/water/Water_2_M_Normal.jpg",
+      "author": "Three.js contributors",
+      "license": "MIT"
+    }
+  }
+}

@@ -24,6 +24,7 @@ var pvp_enabled: bool = false
 
 var _visual_root: Node3D
 var _right_arm: Node3D
+var _rig_adapter: VisualRigAdapter = null
 var _nameplate: Label3D
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_yaw: float = 0.0
@@ -82,6 +83,10 @@ func apply_network_state(state: Dictionary) -> void:
 	_target_yaw = float(state.get("yaw", 0.0))
 	_anim_state = StringName(String(state.get("anim", "idle")))
 
+	var is_dead_state: bool = _anim_state == &"dead"
+	visible = not is_dead_state
+	collision_layer = 0 if is_dead_state else 4
+
 	var state_pvp: bool = bool(state.get("pvp", pvp_enabled))
 	if state_pvp != pvp_enabled:
 		update_profile(player_name, is_host, state_pvp)
@@ -95,17 +100,34 @@ func apply_network_state(state: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if not _has_received_state:
 		return
+	if _anim_state == &"dead":
+		visible = false
+		collision_layer = 0
+		return
+	visible = true
+	collision_layer = 4
 	var alpha: float = clampf(14.0 * delta, 0.0, 1.0)
+	var prev_pos: Vector3 = global_position
 	global_position = global_position.lerp(_target_pos, alpha)
 	rotation.y = lerp_angle(rotation.y, _target_yaw, alpha)
 
 	var is_sleeping: bool = _anim_state == &"sleep"
-	var moving: bool = not is_sleeping and (_anim_state == &"run" or Vector2(global_position.x - _target_pos.x, global_position.z - _target_pos.z).length() > 0.08)
+	var is_swim: bool = _anim_state == &"swim_idle" or _anim_state == &"swim_move"
+	var est_vel: Vector3 = (global_position - prev_pos) / maxf(delta, 0.001)
+	if is_swim and _anim_state == &"swim_move" and Vector2(est_vel.x, est_vel.z).length() < 0.5:
+		est_vel = -global_transform.basis.z * 2.8
+	var moving: bool = not is_sleeping and (_anim_state == &"run" or _anim_state == &"swim_move" or Vector2(global_position.x - _target_pos.x, global_position.z - _target_pos.z).length() > 0.08)
+	if _rig_adapter != null and _rig_adapter.has_gltf_skeleton():
+		_rig_adapter.set_sleeping_pose(is_sleeping)
+		_rig_adapter.set_swimming(is_swim)
+		_rig_adapter.update_locomotion(delta, est_vel if moving else Vector3.ZERO, global_transform.basis, not is_swim, false, false, is_swim)
 	if _visual_root != null:
 		var target_rx: float = PI * 0.5 if is_sleeping else 0.0
 		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, target_rx, 10.0 * delta)
 		if is_sleeping:
 			_visual_root.position.y = lerpf(_visual_root.position.y, 0.06, 10.0 * delta)
+		elif _rig_adapter != null and _rig_adapter.has_gltf_skeleton():
+			_visual_root.position.y = lerpf(_visual_root.position.y, 0.0, 10.0 * delta)
 		elif moving:
 			_walk_bob_time += delta * 10.0
 			_visual_root.position.y = absf(sin(_walk_bob_time)) * 0.07
@@ -186,6 +208,22 @@ func _build_visuals() -> void:
 	shield_mesh.rotation_degrees.x = 90.0
 	shield_mesh.material_override = PixelMaterialLibrary.get_material(&"wood_shield", Color(0.64, 0.44, 0.24))
 	left_shield.add_child(shield_mesh)
+
+	if ResourceLoader.exists("res://assets/models/characters/viking.glb"):
+		var proc_group: Node3D = Node3D.new()
+		proc_group.name = "ProceduralViking"
+		var to_move: Array[Node] = []
+		for ch: Node in _visual_root.get_children():
+			to_move.append(ch)
+		_visual_root.add_child(proc_group)
+		for ch: Node in to_move:
+			_visual_root.remove_child(ch)
+			proc_group.add_child(ch)
+		_rig_adapter = VisualRigAdapter.new()
+		_rig_adapter.name = "VisualRigAdapter"
+		var tint: Color = Color.WHITE.lerp(cape_col, 0.16)
+		_rig_adapter.configure("res://assets/models/characters/viking.glb", proc_group, false, tint, true)
+		_visual_root.add_child(_rig_adapter)
 
 	_nameplate = Label3D.new()
 	_nameplate.position = Vector3(0.0, 2.35, 0.0)

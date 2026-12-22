@@ -56,7 +56,7 @@ func _ready() -> void:
 	_icon_rect.custom_minimum_size = Vector2(28, 28)
 	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon_center.add_child(_icon_rect)
 
@@ -153,7 +153,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	prev_icon.custom_minimum_size = Vector2(22, 22)
 	prev_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	prev_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	prev_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	prev_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	preview.add_child(prev_icon)
 	var prev_lbl: Label = Label.new()
 	prev_lbl.text = item_data.display_name

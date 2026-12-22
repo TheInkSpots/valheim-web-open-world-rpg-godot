@@ -169,6 +169,7 @@ func _build_terrain_and_ocean() -> void:
 		_ocean_mat.shader = osh
 		_ocean_mat.set_shader_parameter(&"ripple_normal_a", PixelMaterialLibrary.load_terrain_tex("ripple_normal_a.png"))
 		_ocean_mat.set_shader_parameter(&"ripple_normal_b", PixelMaterialLibrary.load_terrain_tex("ripple_normal_b.png"))
+		_ocean_mat.set_shader_parameter(&"water_foam", PixelMaterialLibrary.load_terrain_tex("water_foam.png"))
 		_ocean_mat.set_shader_parameter(&"storm_intensity", 0.25)
 		ocean_mi.material_override = _ocean_mat
 	add_child(ocean_mi)

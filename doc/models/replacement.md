@@ -1,16 +1,28 @@
 ### 1. Where to Download Open-Source / Free 3D Character Models
 
-Stick to **CC0** (public domain) or **CC-BY** assets (record them in [THIRD_PARTY_LICENSES.md](file:///Users/momo1971/valheim-web-open-world-rpg-godot/assets/THIRD_PARTY_LICENSES.md)):
-
-- **Quaternius** (`quaternius.com`) — CC0 rigged low-poly/stylized medieval & RPG humanoids (already `.glb`/`.fbx`, often with `Idle`/`Walk`/`Run`/`Attack` clips).
-- **KayKit** (`kaylousberg.itch.io`) — CC0 stylized medieval/adventurer rigs with clean animations and small WebGL-friendly textures.
-- **OpenGameArt** (`opengameart.org`) — CC0/CC-BY Norse, Viking, and fantasy characters.
-- **Sketchfab** (`sketchfab.com`, filter **Downloadable** + **CC0** or **CC-BY**) — good source for Viking/Nordic warriors; watch triangle count and texture size.
-- **Mixamo** (`mixamo.com`) — free rigged humanoids & animations (note: Mixamo license allows game use, but check redistribution limits if your repo is open source; **not** CC0).
-- **Poly Haven / ambientCG** — mainly for CC0 PBR textures (skin/metal/leather/fur) if you want to upgrade materials on a mesh.
+- **Quaternius** (`quaternius.com`) —  rigged low-poly/stylized medieval & RPG humanoids (already `.glb`/`.fbx`, often with `Idle`/`Walk`/`Run`/`Attack` clips).
+- **KayKit** (`kaylousberg.itch.io`) —  stylized medieval/adventurer rigs with clean animations and small WebGL-friendly textures.
+- **OpenGameArt** (`opengameart.org`) — CC-BY Norse, Viking, and fantasy characters.
+- **Sketchfab** (`sketchfab.com`, filter **Downloadable** + — good source for Viking/Nordic warriors; watch triangle count and texture size.
+- **Mixamo** (`mixamo.com`) — free rigged humanoids & animations 
+- **Poly Haven / ambientCG** — mainly for PBR textures (skin/metal/leather/fur) if you want to upgrade materials on a mesh.
 
 ---
+How agy uses it in the loop:
+# Open a KayKit or Quaternius page, inspect interactive refs, click through, close
+agent-browser open "https://kaylousberg.itch.io/kaykit-adventurers"
+agent-browser snapshot -i              # returns compact refs like @e1, @e2
+agent-browser click @e5                # e.g., Download Now -> "No thanks, just take me..."
+agent-browser close                    # frees browser daemon
+## Web Asset Sourcing Rules
+- Prefer direct APIs/curl (Poly Haven w/ custom User-Agent, ambientCG v3, Sketchfab v3 via `$SKETCHFAB_API_TOKEN`) before launching a browser.
+- For interactive sites (Quaternius, KayKit/itch.io, OpenGameArt), use `agent-browser` (or Playwright `waitForEvent('download')` + `saveAs`) to resolve and download into `assets/raw_imports/` only — never overwrite `assets/models/characters/viking.glb` directly.
+- After placing the raw model in `assets/raw_imports/`, run `blender_scripts/normalize_open_model.py`, then `godot --headless --path . --import --quit` and `tests/test_runner.tscn`.
+- Do NOT automate Mixamo/Adobe logins; ask me to download Mixamo files manually into `assets/raw_imports/`.
+"Using agent-browser (and curl for direct links), find a rigged humanoid Viking or medieval warrior pack on Quaternius (quaternius.com) or KayKit (kaylousberg.itch.io) that includes Idle/Walk/Run/Attack animations. Save the ZIP to assets/raw_imports/, unzip it, record its license in assets/THIRD_PARTY_LICENSES.md, inspect the .glb clip/bone names in Blender first (via MCP or headless), and pause before overwriting assets/models/characters/viking.glb so we can verify whether Option A or Option B clip remapping is cleaner."
 
+
+- 
 ### 2. What Models Work **Without** Changing Any Animation
 
 To reuse the existing shared animation libraries ([humanoid_locomotion.res](file:///Users/momo1971/valheim-web-open-world-rpg-godot/assets/animations/humanoid_locomotion.res) and [humanoid_combat.res](file:///Users/momo1971/valheim-web-open-world-rpg-godot/assets/animations/humanoid_combat.res)) **as-is**, the model must match your current rig contract:

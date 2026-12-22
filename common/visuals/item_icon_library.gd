@@ -3,7 +3,7 @@ extends RefCounted
 ## Generates and caches crisp 16x16 nearest-neighbor pixel-art item icons at runtime.
 ## Renders identically on Web (WebGL 2.0 / single-threaded WASM) and desktop with zero font/emoji dependencies.
 
-static var _icon_cache: Dictionary = {} # StringName -> ImageTexture
+static var _icon_cache: Dictionary = {} # StringName -> Texture2D
 static var _build_icon_cache: Dictionary = {} # StringName -> Texture2D
 
 
@@ -23,18 +23,38 @@ static func get_build_icon(piece_id: StringName) -> Texture2D:
 	return fallback
 
 
-static func get_icon_by_id(item_id: StringName) -> ImageTexture:
+static func get_icon_by_id(item_id: StringName) -> Texture2D:
+	var loaded: Texture2D = _load_open_icon(item_id)
+	if loaded != null:
+		return loaded
 	var it: ItemData = ItemDatabase.get_item(item_id)
 	if it != null:
 		return get_icon(it)
 	return _get_or_build(item_id, &"bag", Color(0.75, 0.70, 0.58))
 
 
-static func get_icon(item: ItemData) -> ImageTexture:
+static func get_icon(item: ItemData) -> Texture2D:
 	if item == null:
 		return _get_or_build(&"_empty", &"bag", Color(0.55, 0.55, 0.58))
+	var loaded: Texture2D = _load_open_icon(item.id)
+	if loaded != null:
+		return loaded
 	var shape: StringName = _resolve_shape(item)
 	return _get_or_build(item.id, shape, item.icon_color)
+
+
+static func _load_open_icon(item_id: StringName) -> Texture2D:
+	if _icon_cache.has(item_id):
+		var cached: Texture2D = _icon_cache[item_id] as Texture2D
+		if cached != null:
+			return cached
+	var path: String = "res://assets/icons/items/%s.png" % String(item_id)
+	if ResourceLoader.exists(path):
+		var tex: Texture2D = load(path) as Texture2D
+		if tex != null:
+			_icon_cache[item_id] = tex
+			return tex
+	return null
 
 
 static func _resolve_shape(item: ItemData) -> StringName:

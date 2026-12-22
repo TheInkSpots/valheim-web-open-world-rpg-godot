@@ -25,10 +25,13 @@ func _ready() -> void:
 	_shader_mat.shader = OCEAN_SHADER
 	var rip_a: Texture2D = PixelMaterialLibrary.load_terrain_tex("ripple_normal_a.png")
 	var rip_b: Texture2D = PixelMaterialLibrary.load_terrain_tex("ripple_normal_b.png")
+	var foam_t: Texture2D = PixelMaterialLibrary.load_terrain_tex("water_foam.png")
 	if rip_a != null:
 		_shader_mat.set_shader_parameter(&"ripple_normal_a", rip_a)
 	if rip_b != null:
 		_shader_mat.set_shader_parameter(&"ripple_normal_b", rip_b)
+	if foam_t != null:
+		_shader_mat.set_shader_parameter(&"water_foam", foam_t)
 	material_override = _shader_mat
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

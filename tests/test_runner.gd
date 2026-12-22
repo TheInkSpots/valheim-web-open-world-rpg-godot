@@ -39,6 +39,7 @@ func _run_all_tests() -> void:
 	await _test_v7_features()
 	await _test_v8_architecture_i18n_saves_and_controls()
 	await _test_v8_gameplay_fixes()
+	await _test_v8_visuals_and_anim()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -952,13 +953,13 @@ func _test_v3_ranch_blood_magic_and_rigs() -> void:
 
 
 func _test_v4_fixes() -> void:
-	# 1. Web-safe pixel icons
-	var ic_axe: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"stone_axe"))
-	var ic_food: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"cooked_boar_meat"))
-	var ic_ore: ImageTexture = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"copper_ore"))
-	var ic_tr: ImageTexture = ItemIconLibrary.get_icon_by_id(&"trophy_eikthyr")
-	_assert(ic_axe != null and ic_axe.get_size() == Vector2(16, 16) and ic_food != null and ic_ore != null and ic_tr != null, "ItemIconLibrary builds 16x16 Web-safe pixel icons")
-	_assert(ic_axe == ItemIconLibrary.get_icon_by_id(&"stone_axe"), "ItemIconLibrary caches generated textures")
+	# 1. Web-safe open 64x64 item icons
+	var ic_axe: Texture2D = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"stone_axe"))
+	var ic_food: Texture2D = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"cooked_boar_meat"))
+	var ic_ore: Texture2D = ItemIconLibrary.get_icon(ItemDatabase.get_item(&"copper_ore"))
+	var ic_tr: Texture2D = ItemIconLibrary.get_icon_by_id(&"trophy_eikthyr")
+	_assert(ic_axe != null and ic_axe.get_size() == Vector2(64, 64) and ic_food != null and ic_ore != null and ic_tr != null, "ItemIconLibrary loads 64x64 Web-safe open item icons")
+	_assert(ic_axe == ItemIconLibrary.get_icon_by_id(&"stone_axe"), "ItemIconLibrary caches loaded textures")
 
 	# 2. Gear GLB resolution
 	_assert(VisualRigAdapter.resolve_gear_glb_path(&"stone_axe") == "res://assets/models/weapons/weapon_axe.glb", "resolve_gear_glb_path maps stone_axe -> weapon_axe.glb")
@@ -1179,8 +1180,8 @@ func _test_v6_flora_shaders_and_tasks() -> void:
 	_assert(
 		bad_shaders.is_empty()
 		and fol_u.has("wind_dir") and fol_u.has("sway_amp")
-		and ter_u.has("detail_tex") and ter_u.has("rain_wetness")
-		and ocn_u.has("wave_height") and ocn_u.has("wind_dir"),
+		and ter_u.has("forest_normal") and ter_u.has("path_normal") and ter_u.has("rain_wetness")
+		and ocn_u.has("wave_height") and ocn_u.has("wind_dir") and ocn_u.has("water_foam"),
 		"All 3 spatial .gdshader files compile with expected uniforms"
 	)
 
@@ -1534,8 +1535,8 @@ func _test_v7_features() -> void:
 	await get_tree().process_frame
 	var skel: Skeleton3D = cape_rig._skeleton
 	var pm: ProceduralMotion = cape_rig._proc_motion
-	var c_idx: int = skel.find_bone("Cape")
-	var sp_idx: int = skel.find_bone("Spine")
+	var c_idx: int = skel.find_bone(VisualRigAdapter.find_bone_any(skel, PackedStringArray(["Cape", "cape"])))
+	var sp_idx: int = skel.find_bone(VisualRigAdapter.find_bone_any(skel, PackedStringArray(["Spine", "spine"])))
 	var c_rest: Quaternion = skel.get_bone_rest(c_idx).basis.get_rotation_quaternion()
 	var sp_rest: Quaternion = skel.get_bone_rest(sp_idx).basis.get_rotation_quaternion()
 	var prev_ws: float = WorldClock.wind_strength
@@ -2139,6 +2140,121 @@ func _test_v8_gameplay_fixes() -> void:
 	full_p.queue_free()
 	rec_host.queue_free()
 	rec_bs.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v8_visuals_and_anim() -> void:
+	# 1. Open KayKit Viking GLB: Skeleton3D, sockets & required animation clips
+	var v_rig: VisualRigAdapter = VisualRigAdapter.new()
+	v_rig.configure("res://assets/models/characters/viking.glb", null, false, Color.WHITE, true)
+	add_child(v_rig)
+	await get_tree().process_frame
+	var ap: AnimationPlayer = v_rig._anim_player
+	var req_clips: Array[String] = ["Idle", "Walk", "Run", "Swim_Idle", "Swim_Move", "Bow_Draw", "Bow_Shoot", "Death"]
+	var missing_clips: Array[String] = []
+	for cn: String in req_clips:
+		if ap == null or not ap.has_animation(cn):
+			missing_clips.append(cn)
+	_assert(
+		v_rig.has_gltf_skeleton()
+		and v_rig.get_socket(&"Socket_Hand_R") != null
+		and v_rig.get_socket(&"Socket_Hand_L") != null
+		and v_rig.get_socket(&"Socket_Head") != null
+		and missing_clips.is_empty(),
+		"Open KayKit viking.glb binds sockets & clips (missing=%s)" % ", ".join(missing_clips)
+	)
+	v_rig.update_locomotion(0.016, Vector3(0.0, 0.0, -2.5), Basis.IDENTITY, false, false, false, true)
+	var swim_req: String = String(v_rig._anim_tree.get("parameters/LocoMode/transition_request")) if v_rig._has_swim_blend else ""
+	v_rig.update_locomotion(0.016, Vector3.ZERO, Basis.IDENTITY, true, false, false, false)
+	var gnd_req: String = String(v_rig._anim_tree.get("parameters/LocoMode/transition_request")) if v_rig._has_swim_blend else ""
+	_assert(v_rig._has_swim_blend and swim_req == "Swim" and gnd_req == "Ground", "AnimationTree switches LocoMode Swim <-> Ground")
+	v_rig.queue_free()
+	await get_tree().process_frame
+
+	# 2. All 126 ItemDatabase items load 64x64 open PNG icons
+	var bad_icons: Array[String] = []
+	for id_var: Variant in ItemDatabase.items.keys():
+		var iid: StringName = id_var as StringName
+		var ipath: String = "res://assets/icons/items/%s.png" % String(iid)
+		if not ResourceLoader.exists(ipath):
+			bad_icons.append(String(iid))
+			continue
+		var tex: Texture2D = ItemIconLibrary.get_icon_by_id(iid)
+		if tex == null or tex.get_size() != Vector2(64, 64):
+			bad_icons.append(String(iid) + ":size")
+	_assert(bad_icons.is_empty(), "All %d items load 64x64 open PNG icons (bad=%s)" % [ItemDatabase.items.size(), ", ".join(bad_icons)])
+
+	# 3. Immediate death disappear & respawn restore (PlayerController + RemoteVikingAvatar)
+	var p_ps: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var player: PlayerController = p_ps.instantiate() as PlayerController
+	add_child(player)
+	await get_tree().process_frame
+	player.inventory_component.slots[2] = {"id": &"crude_bow", "amount": 1, "durability": 100.0, "quality": 1}
+	player.inventory_component.add_item(&"wood_arrow", 5)
+	player.inventory_component.select_hotbar_slot(2)
+	player.combat_component.begin_primary_action(player.camera.global_position, -player.camera.global_transform.basis.z)
+	for _i: int in range(8):
+		player.combat_component._physics_process(0.05)
+		player.visual_adapter.update_locomotion(0.05, Vector3.ZERO, Basis.IDENTITY, true, false, false, false)
+	var nocked_ok: bool = player._nocked_arrow != null and player._nocked_arrow.visible
+	var aim_blend_val: float = float(player.visual_adapter._anim_tree.get("parameters/BowAimBlend/blend_amount")) if player.visual_adapter._has_bow_aim else 0.0
+	var arc_data: Dictionary = player.combat_component.compute_bow_preview_arc(player.camera.global_position, -player.camera.global_transform.basis.z, 24)
+	var arc_pts: PackedVector3Array = arc_data.get("points", PackedVector3Array()) as PackedVector3Array
+	var arc_shown: bool = player._bow_arc_mesh_inst != null and player._bow_arc_mesh_inst.visible and player._bow_arc_light != null and not player._bow_arc_light.shadow_enabled
+	var proj_host: Node3D = Node3D.new()
+	add_child(proj_host)
+	var shot: Projectile = ProjectilePool.spawn(proj_host, Vector3(0.0, 4.0, 0.0), Vector3(0.0, 0.0, -50.0), 0.35, DamageData.create(10.0, DamageData.DamageType.PIERCE), null, Color(0.95, 0.85, 0.45))
+	await get_tree().process_frame
+	var fx_ok: bool = shot._mesh_inst.mesh is ArrayMesh and shot._trail_mesh_inst != null and shot._trail_mesh_inst.visible and shot._glow_light != null and shot._glow_light.visible and not shot._glow_light.shadow_enabled
+	ProjectilePool.get_or_create(proj_host).recycle(shot)
+	var recycled_ok: bool = not shot._trail_mesh_inst.visible and not shot._glow_light.visible
+	player.combat_component.release_bow_shot(-player.camera.global_transform.basis.z, player.camera.global_position)
+	var nocked_hidden: bool = player._nocked_arrow == null or not player._nocked_arrow.visible
+	var arc_hidden: bool = player._bow_arc_mesh_inst == null or not player._bow_arc_mesh_inst.visible
+	_assert(nocked_ok and aim_blend_val > 0.4 and arc_pts.size() >= 3 and arc_shown and nocked_hidden and arc_hidden and fx_ok and recycled_ok, "Bow draw/nocked arrow/trajectory arc/release + luminous pooled arrow VFX work cleanly")
+	proj_host.queue_free()
+
+	var orm_bound: bool = false
+	for mn: Node in player.visual_adapter.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = mn as MeshInstance3D
+		if mi.material_override is ShaderMaterial and bool((mi.material_override as ShaderMaterial).get_shader_parameter(&"has_orm_tex")):
+			orm_bound = true
+			break
+	_assert(orm_bound, "Gritty Viking PBR GLB binds packed ORM texture to character_pbr_rim.gdshader")
+
+	player._on_player_died(null)
+	var died_hidden: bool = not player.visual_root.visible and player.collision_layer == 0
+	player._respawn_player()
+	var respawn_shown: bool = player.visual_root.visible and player.collision_layer == 4
+	_assert(died_hidden and respawn_shown, "Player disappears immediately on death and restores on respawn")
+	player.queue_free()
+
+	var rav: RemoteVikingAvatar = RemoteVikingAvatar.new()
+	add_child(rav)
+	rav.setup(9, "Sigrid", false, false)
+	rav.apply_network_state({"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "anim": "dead", "pvp": false})
+	var r_hidden: bool = not rav.visible and rav.collision_layer == 0
+	rav.apply_network_state({"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "anim": "idle", "pvp": false})
+	var r_shown: bool = rav.visible and rav.collision_layer == 4
+	_assert(r_hidden and r_shown, "RemoteVikingAvatar hides immediately on 'dead' and restores on 'idle'")
+	rav.queue_free()
+
+	# 4. All 13 photo-scanned/MIT terrain & water PNGs load at >= 512x512
+	var tex13: Array[String] = [
+		"grass_albedo.png", "grass_normal.png",
+		"forest_albedo.png", "forest_normal.png",
+		"path_albedo.png", "path_normal.png",
+		"snow_albedo.png", "snow_normal.png",
+		"rock_albedo.png", "rock_normal.png",
+		"ripple_normal_a.png", "ripple_normal_b.png",
+		"water_foam.png",
+	]
+	var bad_t13: Array[String] = []
+	for tn: String in tex13:
+		var tt: Texture2D = PixelMaterialLibrary.load_terrain_tex(tn)
+		if tt == null or tt.get_width() < 512 or tt.get_height() < 512:
+			bad_t13.append(tn)
+	_assert(bad_t13.is_empty(), "All 13 terrain/water PNGs load at >= 512x512 (bad=%s)" % ", ".join(bad_t13))
 	await get_tree().process_frame
 
 

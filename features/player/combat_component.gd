@@ -73,6 +73,14 @@ func get_bow_charge() -> float:
 	return _bow_charge
 
 
+func cancel_bow_charge() -> void:
+	if not _bow_charging and _bow_charge == 0.0:
+		return
+	_bow_charging = false
+	_bow_charge = 0.0
+	bow_charge_changed.emit(0.0, false)
+
+
 func set_blocking(active: bool) -> void:
 	if active and not is_blocking:
 		_block_started_at = Time.get_ticks_msec() * 0.001
@@ -140,7 +148,7 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, launch_dir, true)
 	dmg.tool_tier = weapon.tier
 
-	var arrow_color: Color = Color(0.56, 0.86, 1.0) if arrow_id == &"frost_arrow" else (Color(0.84, 0.84, 0.82) if arrow_id == &"flint_arrow" else Color(0.86, 0.72, 0.42))
+	var arrow_color: Color = get_arrow_color(arrow_id)
 	ProjectilePool.spawn(get_tree().current_scene, spawn_pos, launch_dir * bow_speed, bow_grav, dmg, owner_body, arrow_color, 0.0, false, 7.0)
 
 	skills.gain_xp(&"bows", 1.2, stats.is_rested())
@@ -158,6 +166,60 @@ func _find_available_arrow_id() -> StringName:
 		if inventory.has_item(aid, 1):
 			return aid
 	return &""
+
+
+static func get_arrow_color(arrow_id: StringName) -> Color:
+	if arrow_id == &"frost_arrow":
+		return Color(0.42, 0.88, 1.0)
+	if arrow_id == &"flint_arrow":
+		return Color(0.92, 0.94, 0.86)
+	return Color(1.0, 0.78, 0.36)
+
+
+func compute_bow_preview_arc(aim_origin: Vector3, aim_dir: Vector3, steps: int = 26) -> Dictionary:
+	## Exact ballistic preview matching release_bow_shot() and Projectile._physics_process().
+	var charge: float = clampf(_bow_charge, 0.05, 1.0)
+	var arrow_id: StringName = _find_available_arrow_id()
+	var arrow_color: Color = get_arrow_color(arrow_id)
+	var bow_speed: float = lerpf(30.0, 76.0, charge)
+	var bow_grav: float = 0.35
+	var launch: Dictionary = _resolve_projectile_launch(aim_origin, aim_dir, 180.0, bow_speed, bow_grav, clampf(charge, 0.4, 1.0))
+	var pos: Vector3 = launch["pos"] as Vector3
+	var vel: Vector3 = (launch["dir"] as Vector3) * bow_speed
+	var points: PackedVector3Array = PackedVector3Array()
+	points.append(pos)
+
+	var has_hit: bool = false
+	var hit_pos: Vector3 = pos
+	var hit_normal: Vector3 = Vector3.UP
+	var step_dt: float = 0.055
+	var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state if (owner_body != null and owner_body.is_inside_tree()) else null
+	var exclude_rids: Array[RID] = [owner_body.get_rid()] if owner_body != null else []
+
+	for _i: int in range(maxi(2, steps)):
+		vel.y -= 16.0 * bow_grav * step_dt
+		var next_pos: Vector3 = pos + vel * step_dt
+		if space != null:
+			var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(pos, next_pos, 1 | 2 | 4 | 8)
+			rq.exclude = exclude_rids
+			var hit: Dictionary = space.intersect_ray(rq)
+			if not hit.is_empty():
+				hit_pos = hit["position"] as Vector3
+				hit_normal = (hit.get("normal", Vector3.UP) as Vector3).normalized()
+				points.append(hit_pos)
+				has_hit = true
+				break
+		pos = next_pos
+		points.append(pos)
+
+	return {
+		"points": points,
+		"hit_pos": hit_pos if has_hit else points[points.size() - 1],
+		"hit_normal": hit_normal,
+		"has_hit": has_hit,
+		"color": arrow_color,
+		"charge": charge,
+	}
 
 
 func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:

@@ -29,6 +29,8 @@ var _cull_timer: float = 0.0
 var _anim_driver: AnimationDriver = null
 var _proc_motion: ProceduralMotion = null
 var _uses_2d_blend: bool = false
+var _has_swim_blend: bool = false
+var _has_bow_aim: bool = false
 
 
 func _ready() -> void:
@@ -73,11 +75,22 @@ func set_move_blend(norm_speed: float) -> void:
 			_anim_tree.set("parameters/Locomotion/blend_position", _last_blend)
 
 
-func update_locomotion(delta: float, world_vel: Vector3, basis: Basis, is_grounded: bool, is_sprinting: bool, is_sneaking: bool = false) -> void:
+func update_locomotion(delta: float, world_vel: Vector3, basis: Basis, is_grounded: bool, is_sprinting: bool, is_sneaking: bool = false, is_swimming: bool = false) -> void:
 	if _anim_driver != null:
-		_anim_driver.update_locomotion(delta, world_vel, basis, is_grounded, is_sprinting, is_sneaking)
+		_anim_driver.update_locomotion(delta, world_vel, basis, is_grounded, is_sprinting, is_sneaking, is_swimming)
 	if _proc_motion != null:
 		_proc_motion.current_world_vel = world_vel
+		_proc_motion.is_swimming = is_swimming
+
+
+func set_swimming(swimming: bool) -> void:
+	if _proc_motion != null:
+		_proc_motion.is_swimming = swimming
+
+
+func set_bow_aiming(active: bool) -> void:
+	if _anim_driver != null:
+		_anim_driver.set_bow_aiming(active)
 
 
 func trigger_hitstop(duration_sec: float = 0.055) -> void:
@@ -220,6 +233,8 @@ func _rebuild_active_visual() -> void:
 	_anim_driver = null
 	_proc_motion = null
 	_uses_2d_blend = false
+	_has_swim_blend = false
+	_has_bow_aim = false
 	_active_sockets.clear()
 	_equipped_nodes.clear()
 	_equipped_paths.clear()
@@ -266,7 +281,7 @@ func _bind_rig(rig_root: Node3D) -> void:
 		_anim_driver = AnimationDriver.new()
 		_anim_driver.name = "AnimationDriver"
 		rig_root.add_child(_anim_driver)
-		_anim_driver.bind(_anim_tree, _uses_2d_blend)
+		_anim_driver.bind(_anim_tree, _uses_2d_blend, _has_swim_blend, _has_bow_aim)
 
 	if _skeleton != null:
 		_proc_motion = ProceduralMotion.new()
@@ -315,27 +330,42 @@ func _attach_shared_anim_libraries(rig_root: Node3D, skel: Skeleton3D) -> Animat
 	return ap
 
 
+static func find_bone_any(skel: Skeleton3D, candidates: PackedStringArray) -> String:
+	if skel == null:
+		return ""
+	for cand: String in candidates:
+		if skel.find_bone(cand) >= 0:
+			return cand
+	var bc: int = skel.get_bone_count()
+	for cand: String in candidates:
+		var cl: String = cand.to_lower()
+		for i: int in range(bc):
+			var bn: String = skel.get_bone_name(i)
+			if bn.to_lower() == cl:
+				return bn
+	return ""
+
+
 func _ensure_sockets(skel: Skeleton3D) -> void:
-	var socket_map: Dictionary = {
-		&"Socket_FX_Chest": "Chest",
-		&"Socket_Head": "Head",
-		&"Socket_Back": "Chest",
+	var socket_candidates: Dictionary = {
+		&"Socket_FX_Chest": PackedStringArray(["Chest", "chest", "Spine", "spine"]),
+		&"Socket_Head": PackedStringArray(["Head", "head"]),
+		&"Socket_Back": PackedStringArray(["Chest", "chest", "Spine", "spine"]),
 	}
 	if is_quadruped:
-		socket_map[&"Socket_Saddle"] = "Spine"
+		socket_candidates[&"Socket_Saddle"] = PackedStringArray(["Spine", "spine"])
 	else:
-		socket_map[&"Socket_Hand_R"] = "Hand.R"
-		socket_map[&"Socket_Hand_L"] = "Hand.L"
+		socket_candidates[&"Socket_Hand_R"] = PackedStringArray(["Hand.R", "handslot.r", "hand.r", "RightHand"])
+		socket_candidates[&"Socket_Hand_L"] = PackedStringArray(["Hand.L", "handslot.l", "hand.l", "LeftHand"])
 
-	for sock_var: Variant in socket_map.keys():
+	for sock_var: Variant in socket_candidates.keys():
 		var sock_name: StringName = sock_var as StringName
-		var bone_name: String = String(socket_map[sock_var])
+		var bone_name: String = find_bone_any(skel, socket_candidates[sock_var] as PackedStringArray)
 		var existing: Node = skel.get_node_or_null(NodePath(String(sock_name)))
 		if existing is BoneAttachment3D:
 			_active_sockets[sock_name] = existing as BoneAttachment3D
 			continue
-		var bone_idx: int = skel.find_bone(bone_name)
-		if bone_idx < 0:
+		if bone_name.is_empty():
 			continue
 		var ba: BoneAttachment3D = BoneAttachment3D.new()
 		ba.name = String(sock_name)
@@ -349,8 +379,8 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 	if avail.is_empty():
 		return
 
-	# Ensure looping on locomotion clips
-	for loop_clip: String in ["Idle", "Walk", "Walk_B", "Walk_L", "Walk_R", "Sneak_Idle", "Sneak_Walk", "Run", "Sprint", "Swim_Idle", "Swim_Move"]:
+	# Ensure looping on locomotion & sustained bow draw clips
+	for loop_clip: String in ["Idle", "Walk", "Walk_B", "Walk_L", "Walk_R", "Sneak_Idle", "Sneak_Walk", "Run", "Sprint", "Swim_Idle", "Swim_Move", "Bow_Draw"]:
 		if anim_player.has_animation(loop_clip):
 			anim_player.get_animation(loop_clip).loop_mode = Animation.LOOP_LINEAR
 
@@ -398,14 +428,67 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 
 	var pace_scale: AnimationNodeTimeScale = AnimationNodeTimeScale.new()
 	bt.add_node(&"PaceScale", pace_scale)
-	bt.connect_node(&"PaceScale", 0, &"Locomotion")
+
+	_has_swim_blend = anim_player.has_animation("Swim_Idle") or anim_player.has_animation("Swim_Move")
+	if _has_swim_blend:
+		var swim_bs: AnimationNodeBlendSpace1D = AnimationNodeBlendSpace1D.new()
+		swim_bs.min_space = 0.0
+		swim_bs.max_space = 1.0
+		if anim_player.has_animation("Swim_Idle"):
+			var si: AnimationNodeAnimation = AnimationNodeAnimation.new()
+			si.animation = &"Swim_Idle"
+			swim_bs.add_blend_point(si, 0.0, -1, &"Swim_Idle")
+		if anim_player.has_animation("Swim_Move"):
+			var sm_an: AnimationNodeAnimation = AnimationNodeAnimation.new()
+			sm_an.animation = &"Swim_Move"
+			swim_bs.add_blend_point(sm_an, 1.0, -1, &"Swim_Move")
+		bt.add_node(&"SwimBlend", swim_bs)
+
+		var loco_mode: AnimationNodeTransition = AnimationNodeTransition.new()
+		loco_mode.xfade_time = 0.22
+		loco_mode.input_count = 2
+		loco_mode.set_input_name(0, "Ground")
+		loco_mode.set_input_name(1, "Swim")
+		bt.add_node(&"LocoMode", loco_mode)
+		bt.connect_node(&"LocoMode", 0, &"Locomotion")
+		bt.connect_node(&"LocoMode", 1, &"SwimBlend")
+		bt.connect_node(&"PaceScale", 0, &"LocoMode")
+	else:
+		bt.connect_node(&"PaceScale", 0, &"Locomotion")
+
+	var upper_bones: PackedStringArray = PackedStringArray([
+		"Spine", "Chest", "Neck", "Head",
+		"Shoulder.L", "UpperArm.L", "LowerArm.L", "Hand.L",
+		"Shoulder.R", "UpperArm.R", "LowerArm.R", "Hand.R",
+		"spine", "chest", "head",
+		"upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l",
+		"upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r",
+	])
+	var skel_path: String = String(rig_root.get_path_to(_skeleton)) if _skeleton != null else ""
+
+	var base_chain: StringName = &"PaceScale"
+	_has_bow_aim = not is_quadruped and anim_player.has_animation("Bow_Draw")
+	if _has_bow_aim:
+		var bow_anim: AnimationNodeAnimation = AnimationNodeAnimation.new()
+		bow_anim.animation = &"Bow_Draw"
+		bt.add_node(&"BowAimAnim", bow_anim)
+		var bow_blend: AnimationNodeBlend2 = AnimationNodeBlend2.new()
+		if _skeleton != null:
+			bow_blend.filter_enabled = true
+			for bone_n: String in upper_bones:
+				if _skeleton.find_bone(bone_n) >= 0:
+					bow_blend.set_filter_path(NodePath("%s:%s" % [skel_path, bone_n]), true)
+		bt.add_node(&"BowAimBlend", bow_blend)
+		bt.connect_node(&"BowAimBlend", 0, base_chain)
+		bt.connect_node(&"BowAimBlend", 1, &"BowAimAnim")
+		base_chain = &"BowAimBlend"
 
 	var hitstop_scale: AnimationNodeTimeScale = AnimationNodeTimeScale.new()
 	bt.add_node(&"HitstopScale", hitstop_scale)
 
 	var candidate_actions: Array[StringName] = [
 		&"Attack_1", &"Attack_2", &"Attack_3", &"Attack_Heavy",
-		&"Bow_Draw", &"Cast_Magic", &"Block_Hold", &"Dodge_Roll",
+		&"Bow_Draw", &"Bow_Shoot", &"Cast_Magic", &"Block_Hold", &"Dodge_Roll",
 		&"Hit_Stagger", &"Hit_Front", &"Hit_Back", &"Death",
 	]
 	for cname: StringName in candidate_actions:
@@ -413,7 +496,7 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 			_action_clips.append(cname)
 
 	if _action_clips.is_empty():
-		bt.connect_node(&"HitstopScale", 0, &"PaceScale")
+		bt.connect_node(&"HitstopScale", 0, base_chain)
 		bt.connect_node(&"output", 0, &"HitstopScale")
 	else:
 		var trans: AnimationNodeTransition = AnimationNodeTransition.new()
@@ -432,13 +515,12 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 		oneshot.fadein_time = 0.08
 		oneshot.fadeout_time = 0.14
 		if not is_quadruped and _skeleton != null:
-			var skel_path: String = String(rig_root.get_path_to(_skeleton))
 			oneshot.filter_enabled = true
-			for bone_n: String in ["Spine", "Chest", "Neck", "Head", "Shoulder.L", "UpperArm.L", "LowerArm.L", "Hand.L", "Shoulder.R", "UpperArm.R", "LowerArm.R", "Hand.R"]:
+			for bone_n: String in upper_bones:
 				if _skeleton.find_bone(bone_n) >= 0:
 					oneshot.set_filter_path(NodePath("%s:%s" % [skel_path, bone_n]), true)
 		bt.add_node(&"UpperOneShot", oneshot)
-		bt.connect_node(&"UpperOneShot", 0, &"PaceScale")
+		bt.connect_node(&"UpperOneShot", 0, base_chain)
 		bt.connect_node(&"UpperOneShot", 1, &"ActionState")
 		bt.connect_node(&"HitstopScale", 0, &"UpperOneShot")
 		bt.connect_node(&"output", 0, &"HitstopScale")
@@ -452,6 +534,11 @@ func _build_animation_tree(rig_root: Node3D, anim_player: AnimationPlayer) -> vo
 	_anim_tree.active = true
 	_anim_tree.set("parameters/PaceScale/scale", 1.0)
 	_anim_tree.set("parameters/HitstopScale/scale", 1.0)
+	if _has_swim_blend:
+		_anim_tree.set("parameters/LocoMode/transition_request", "Ground")
+		_anim_tree.set("parameters/SwimBlend/blend_position", 0.0)
+	if _has_bow_aim:
+		_anim_tree.set("parameters/BowAimBlend/blend_amount", 0.0)
 	set_move_blend(_last_blend)
 
 
@@ -459,7 +546,7 @@ func _enforce_nearest_and_tint(root_node: Node, tint: Color) -> void:
 	apply_nearest_filter(root_node, tint)
 
 
-static func apply_character_pbr_shader(root_node: Node, tint: Color = Color.WHITE, rim_color: Color = Color(0.62, 0.74, 0.88), rim_strength: float = 0.34) -> void:
+static func apply_character_pbr_shader(root_node: Node, tint: Color = Color.WHITE, rim_color: Color = Color(0.62, 0.74, 0.88), rim_strength: float = 0.28) -> void:
 	var sh: Shader = PixelMaterialLibrary.get_character_pbr_shader()
 	if sh == null:
 		apply_nearest_filter(root_node, tint)
@@ -488,6 +575,11 @@ static func apply_character_pbr_shader(root_node: Node, tint: Color = Color.WHIT
 				sm.set_shader_parameter(&"has_normal_tex", has_nrm)
 				if has_nrm:
 					sm.set_shader_parameter(&"normal_tex", src_bm.normal_texture)
+				var orm_tex: Texture2D = src_bm.roughness_texture if src_bm.roughness_texture != null else src_bm.metallic_texture
+				var has_orm: bool = orm_tex != null
+				sm.set_shader_parameter(&"has_orm_tex", has_orm)
+				if has_orm:
+					sm.set_shader_parameter(&"orm_tex", orm_tex)
 				var fc: Color = src_bm.albedo_color * tint
 				sm.set_shader_parameter(&"albedo_tint", Vector3(fc.r, fc.g, fc.b))
 				sm.set_shader_parameter(&"roughness_val", src_bm.roughness)

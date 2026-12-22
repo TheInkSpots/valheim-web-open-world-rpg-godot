@@ -1,0 +1,1276 @@
+{
+  "source": "https://github.com/game-icons/icons",
+  "license": "CC-BY 3.0",
+  "authors": [
+    "carl-olsen",
+    "caro-asercion",
+    "delapouite",
+    "faithtoken",
+    "lorc",
+    "lucasms",
+    "willdabeast"
+  ],
+  "unique_svgs": 94,
+  "items": {
+    "wood": {
+      "svg": "delapouite__wood-pile.svg",
+      "repo_path": "delapouite/wood-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.55,
+        0.36,
+        0.2
+      ]
+    },
+    "stone": {
+      "svg": "lorc__stone-block.svg",
+      "repo_path": "lorc/stone-block.svg",
+      "author": "lorc",
+      "color": [
+        0.55,
+        0.56,
+        0.58
+      ]
+    },
+    "flint": {
+      "svg": "lorc__stone-spear.svg",
+      "repo_path": "lorc/stone-spear.svg",
+      "author": "lorc",
+      "color": [
+        0.76,
+        0.75,
+        0.72
+      ]
+    },
+    "leather_scraps": {
+      "svg": "delapouite__leather-armor.svg",
+      "repo_path": "delapouite/leather-armor.svg",
+      "author": "delapouite",
+      "color": [
+        0.62,
+        0.42,
+        0.28
+      ]
+    },
+    "deer_hide": {
+      "svg": "caro-asercion__deer-head.svg",
+      "repo_path": "caro-asercion/deer-head.svg",
+      "author": "caro-asercion",
+      "color": [
+        0.68,
+        0.5,
+        0.32
+      ]
+    },
+    "resin": {
+      "svg": "lorc__drop.svg",
+      "repo_path": "lorc/drop.svg",
+      "author": "lorc",
+      "color": [
+        0.85,
+        0.65,
+        0.18
+      ]
+    },
+    "deer_trophy": {
+      "svg": "caro-asercion__deer-head.svg",
+      "repo_path": "caro-asercion/deer-head.svg",
+      "author": "caro-asercion",
+      "color": [
+        0.72,
+        0.55,
+        0.34
+      ]
+    },
+    "core_wood": {
+      "svg": "delapouite__wood-pile.svg",
+      "repo_path": "delapouite/wood-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.45,
+        0.28,
+        0.16
+      ]
+    },
+    "copper_ore": {
+      "svg": "faithtoken__ore.svg",
+      "repo_path": "faithtoken/ore.svg",
+      "author": "faithtoken",
+      "color": [
+        0.8,
+        0.48,
+        0.24
+      ]
+    },
+    "tin_ore": {
+      "svg": "faithtoken__ore.svg",
+      "repo_path": "faithtoken/ore.svg",
+      "author": "faithtoken",
+      "color": [
+        0.74,
+        0.76,
+        0.8
+      ]
+    },
+    "bronze": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.84,
+        0.62,
+        0.28
+      ]
+    },
+    "ancient_seed": {
+      "svg": "lorc__acorn.svg",
+      "repo_path": "lorc/acorn.svg",
+      "author": "lorc",
+      "color": [
+        0.32,
+        0.78,
+        0.28
+      ]
+    },
+    "iron_scrap": {
+      "svg": "faithtoken__ore.svg",
+      "repo_path": "faithtoken/ore.svg",
+      "author": "faithtoken",
+      "color": [
+        0.45,
+        0.48,
+        0.52
+      ]
+    },
+    "iron": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.64,
+        0.68,
+        0.72
+      ]
+    },
+    "ancient_bark": {
+      "svg": "delapouite__wood-pile.svg",
+      "repo_path": "delapouite/wood-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.38,
+        0.32,
+        0.24
+      ]
+    },
+    "withered_bone": {
+      "svg": "lorc__bone-gnawer.svg",
+      "repo_path": "lorc/bone-gnawer.svg",
+      "author": "lorc",
+      "color": [
+        0.82,
+        0.8,
+        0.72
+      ]
+    },
+    "silver": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.85,
+        0.9,
+        0.96
+      ]
+    },
+    "wolf_pelt": {
+      "svg": "lorc__wolf-head.svg",
+      "repo_path": "lorc/wolf-head.svg",
+      "author": "lorc",
+      "color": [
+        0.7,
+        0.72,
+        0.76
+      ]
+    },
+    "dragon_egg": {
+      "svg": "lorc__egg-clutch.svg",
+      "repo_path": "lorc/egg-clutch.svg",
+      "author": "lorc",
+      "color": [
+        0.75,
+        0.42,
+        0.88
+      ]
+    },
+    "black_metal": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.28,
+        0.58,
+        0.36
+      ]
+    },
+    "fuling_totem": {
+      "svg": "lorc__totem-head.svg",
+      "repo_path": "lorc/totem-head.svg",
+      "author": "lorc",
+      "color": [
+        0.5,
+        0.82,
+        0.32
+      ]
+    },
+    "chitin": {
+      "svg": "lorc__crab-claw.svg",
+      "repo_path": "lorc/crab-claw.svg",
+      "author": "lorc",
+      "color": [
+        0.35,
+        0.48,
+        0.52
+      ]
+    },
+    "black_marble": {
+      "svg": "delapouite__marble-tap.svg",
+      "repo_path": "delapouite/marble-tap.svg",
+      "author": "delapouite",
+      "color": [
+        0.24,
+        0.25,
+        0.3
+      ]
+    },
+    "yggdrasil_wood": {
+      "svg": "delapouite__wood-pile.svg",
+      "repo_path": "delapouite/wood-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.62,
+        0.52,
+        0.36
+      ]
+    },
+    "refined_eitr": {
+      "svg": "lorc__crystal-ball.svg",
+      "repo_path": "lorc/crystal-ball.svg",
+      "author": "lorc",
+      "color": [
+        0.7,
+        0.3,
+        0.95
+      ]
+    },
+    "sealbreaker": {
+      "svg": "delapouite__key-card.svg",
+      "repo_path": "delapouite/key-card.svg",
+      "author": "delapouite",
+      "color": [
+        0.9,
+        0.76,
+        0.28
+      ]
+    },
+    "flametal": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.92,
+        0.36,
+        0.16
+      ]
+    },
+    "ashwood": {
+      "svg": "delapouite__wood-pile.svg",
+      "repo_path": "delapouite/wood-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.32,
+        0.28,
+        0.28
+      ]
+    },
+    "faders_bell": {
+      "svg": "delapouite__cube.svg",
+      "repo_path": "delapouite/cube.svg",
+      "author": "delapouite",
+      "color": [
+        0.88,
+        0.55,
+        0.24
+      ]
+    },
+    "frost_alloy": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.6,
+        0.88,
+        0.98
+      ]
+    },
+    "jotunn_heart": {
+      "svg": "lorc__frozen-block.svg",
+      "repo_path": "lorc/frozen-block.svg",
+      "author": "lorc",
+      "color": [
+        0.45,
+        0.82,
+        1.0
+      ]
+    },
+    "wood_arrow": {
+      "svg": "lorc__arrow-cluster.svg",
+      "repo_path": "lorc/arrow-cluster.svg",
+      "author": "lorc",
+      "color": [
+        0.72,
+        0.58,
+        0.35
+      ]
+    },
+    "bone_bolt": {
+      "svg": "delapouite__dart.svg",
+      "repo_path": "delapouite/dart.svg",
+      "author": "delapouite",
+      "color": [
+        0.88,
+        0.85,
+        0.75
+      ]
+    },
+    "flint_arrow": {
+      "svg": "lorc__broadhead-arrow.svg",
+      "repo_path": "lorc/broadhead-arrow.svg",
+      "author": "lorc",
+      "color": [
+        0.78,
+        0.77,
+        0.74
+      ]
+    },
+    "frost_arrow": {
+      "svg": "lorc__ice-spear.svg",
+      "repo_path": "lorc/ice-spear.svg",
+      "author": "lorc",
+      "color": [
+        0.56,
+        0.86,
+        1.0
+      ]
+    },
+    "coins": {
+      "svg": "delapouite__two-coins.svg",
+      "repo_path": "delapouite/two-coins.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.78,
+        0.24
+      ]
+    },
+    "amber": {
+      "svg": "lorc__gem-pendant.svg",
+      "repo_path": "lorc/gem-pendant.svg",
+      "author": "lorc",
+      "color": [
+        0.9,
+        0.58,
+        0.18
+      ]
+    },
+    "amber_pearl": {
+      "svg": "delapouite__pearl-necklace.svg",
+      "repo_path": "delapouite/pearl-necklace.svg",
+      "author": "delapouite",
+      "color": [
+        0.96,
+        0.72,
+        0.26
+      ]
+    },
+    "ruby": {
+      "svg": "lorc__gem-pendant.svg",
+      "repo_path": "lorc/gem-pendant.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.16,
+        0.26
+      ]
+    },
+    "feathers": {
+      "svg": "lorc__feather.svg",
+      "repo_path": "lorc/feather.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.86,
+        0.82
+      ]
+    },
+    "fine_wood": {
+      "svg": "delapouite__wood-beam.svg",
+      "repo_path": "delapouite/wood-beam.svg",
+      "author": "delapouite",
+      "color": [
+        0.76,
+        0.64,
+        0.44
+      ]
+    },
+    "chain": {
+      "svg": "willdabeast__chain-mail.svg",
+      "repo_path": "willdabeast/chain-mail.svg",
+      "author": "willdabeast",
+      "color": [
+        0.46,
+        0.48,
+        0.52
+      ]
+    },
+    "entrails": {
+      "svg": "lorc__meat.svg",
+      "repo_path": "lorc/meat.svg",
+      "author": "lorc",
+      "color": [
+        0.68,
+        0.34,
+        0.32
+      ]
+    },
+    "obsidian": {
+      "svg": "lorc__rock.svg",
+      "repo_path": "lorc/rock.svg",
+      "author": "lorc",
+      "color": [
+        0.18,
+        0.18,
+        0.24
+      ]
+    },
+    "bronze_nails": {
+      "svg": "lorc__nails.svg",
+      "repo_path": "lorc/nails.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.64,
+        0.28
+      ]
+    },
+    "needle": {
+      "svg": "lorc__sewing-needle.svg",
+      "repo_path": "lorc/sewing-needle.svg",
+      "author": "lorc",
+      "color": [
+        0.28,
+        0.26,
+        0.24
+      ]
+    },
+    "turnip_seeds": {
+      "svg": "lorc__sprout.svg",
+      "repo_path": "lorc/sprout.svg",
+      "author": "lorc",
+      "color": [
+        0.72,
+        0.68,
+        0.42
+      ]
+    },
+    "onion_seeds": {
+      "svg": "lorc__sprout.svg",
+      "repo_path": "lorc/sprout.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.82,
+        0.62
+      ]
+    },
+    "yellow_mushroom": {
+      "svg": "lorc__mushroom-gills.svg",
+      "repo_path": "lorc/mushroom-gills.svg",
+      "author": "lorc",
+      "color": [
+        0.96,
+        0.86,
+        0.28
+      ]
+    },
+    "raw_meat": {
+      "svg": "lorc__meat.svg",
+      "repo_path": "lorc/meat.svg",
+      "author": "lorc",
+      "color": [
+        0.82,
+        0.24,
+        0.22
+      ]
+    },
+    "wisplight": {
+      "svg": "lorc__lantern-flame.svg",
+      "repo_path": "lorc/lantern-flame.svg",
+      "author": "lorc",
+      "color": [
+        0.7,
+        0.92,
+        1.0
+      ]
+    },
+    "coal": {
+      "svg": "delapouite__coal-pile.svg",
+      "repo_path": "delapouite/coal-pile.svg",
+      "author": "delapouite",
+      "color": [
+        0.22,
+        0.22,
+        0.24
+      ]
+    },
+    "surtling_core": {
+      "svg": "delapouite__fire-gem.svg",
+      "repo_path": "delapouite/fire-gem.svg",
+      "author": "delapouite",
+      "color": [
+        0.98,
+        0.36,
+        0.12
+      ]
+    },
+    "copper": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.52,
+        0.26
+      ]
+    },
+    "tin": {
+      "svg": "lorc__metal-bar.svg",
+      "repo_path": "lorc/metal-bar.svg",
+      "author": "lorc",
+      "color": [
+        0.82,
+        0.84,
+        0.88
+      ]
+    },
+    "silver_ore": {
+      "svg": "faithtoken__ore.svg",
+      "repo_path": "faithtoken/ore.svg",
+      "author": "faithtoken",
+      "color": [
+        0.74,
+        0.8,
+        0.88
+      ]
+    },
+    "black_metal_scrap": {
+      "svg": "faithtoken__ore.svg",
+      "repo_path": "faithtoken/ore.svg",
+      "author": "faithtoken",
+      "color": [
+        0.32,
+        0.56,
+        0.38
+      ]
+    },
+    "flametal_ore": {
+      "svg": "lorc__volcano.svg",
+      "repo_path": "lorc/volcano.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.3,
+        0.14
+      ]
+    },
+    "flax": {
+      "svg": "lorc__wheat.svg",
+      "repo_path": "lorc/wheat.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.8,
+        0.42
+      ]
+    },
+    "linen_thread": {
+      "svg": "delapouite__yarn.svg",
+      "repo_path": "delapouite/yarn.svg",
+      "author": "delapouite",
+      "color": [
+        0.92,
+        0.9,
+        0.78
+      ]
+    },
+    "barley": {
+      "svg": "lorc__wheat.svg",
+      "repo_path": "lorc/wheat.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.74,
+        0.3
+      ]
+    },
+    "barley_flour": {
+      "svg": "delapouite__flour.svg",
+      "repo_path": "delapouite/flour.svg",
+      "author": "delapouite",
+      "color": [
+        0.96,
+        0.92,
+        0.76
+      ]
+    },
+    "queen_bee": {
+      "svg": "lorc__bee.svg",
+      "repo_path": "lorc/bee.svg",
+      "author": "lorc",
+      "color": [
+        0.96,
+        0.78,
+        0.16
+      ]
+    },
+    "lox_saddle": {
+      "svg": "delapouite__saddle.svg",
+      "repo_path": "delapouite/saddle.svg",
+      "author": "delapouite",
+      "color": [
+        0.58,
+        0.36,
+        0.2
+      ]
+    },
+    "poison_resist_mead": {
+      "svg": "lorc__round-bottom-flask.svg",
+      "repo_path": "lorc/round-bottom-flask.svg",
+      "author": "lorc",
+      "color": [
+        0.42,
+        0.92,
+        0.46
+      ]
+    },
+    "red_mushroom": {
+      "svg": "lorc__spotted-mushroom.svg",
+      "repo_path": "lorc/spotted-mushroom.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.22,
+        0.18
+      ]
+    },
+    "blueberry": {
+      "svg": "delapouite__berries-bowl.svg",
+      "repo_path": "delapouite/berries-bowl.svg",
+      "author": "delapouite",
+      "color": [
+        0.24,
+        0.42,
+        0.88
+      ]
+    },
+    "carrot": {
+      "svg": "delapouite__carrot.svg",
+      "repo_path": "delapouite/carrot.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.52,
+        0.16
+      ]
+    },
+    "turnip": {
+      "svg": "delapouite__potato.svg",
+      "repo_path": "delapouite/potato.svg",
+      "author": "delapouite",
+      "color": [
+        0.86,
+        0.76,
+        0.58
+      ]
+    },
+    "onion": {
+      "svg": "delapouite__garlic.svg",
+      "repo_path": "delapouite/garlic.svg",
+      "author": "delapouite",
+      "color": [
+        0.92,
+        0.84,
+        0.66
+      ]
+    },
+    "neck_tail": {
+      "svg": "delapouite__eel.svg",
+      "repo_path": "delapouite/eel.svg",
+      "author": "delapouite",
+      "color": [
+        0.32,
+        0.62,
+        0.34
+      ]
+    },
+    "raspberry": {
+      "svg": "delapouite__raspberry.svg",
+      "repo_path": "delapouite/raspberry.svg",
+      "author": "delapouite",
+      "color": [
+        0.88,
+        0.18,
+        0.28
+      ]
+    },
+    "honey": {
+      "svg": "delapouite__honey-jar.svg",
+      "repo_path": "delapouite/honey-jar.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.76,
+        0.15
+      ]
+    },
+    "cooked_boar_meat": {
+      "svg": "delapouite__steak.svg",
+      "repo_path": "delapouite/steak.svg",
+      "author": "delapouite",
+      "color": [
+        0.75,
+        0.34,
+        0.22
+      ]
+    },
+    "cooked_deer_meat": {
+      "svg": "delapouite__steak.svg",
+      "repo_path": "delapouite/steak.svg",
+      "author": "delapouite",
+      "color": [
+        0.68,
+        0.25,
+        0.18
+      ]
+    },
+    "queens_jam": {
+      "svg": "delapouite__honey-jar.svg",
+      "repo_path": "delapouite/honey-jar.svg",
+      "author": "delapouite",
+      "color": [
+        0.62,
+        0.2,
+        0.58
+      ]
+    },
+    "sausages": {
+      "svg": "delapouite__sausage.svg",
+      "repo_path": "delapouite/sausage.svg",
+      "author": "delapouite",
+      "color": [
+        0.78,
+        0.42,
+        0.32
+      ]
+    },
+    "lox_meat_pie": {
+      "svg": "lorc__pie-slice.svg",
+      "repo_path": "lorc/pie-slice.svg",
+      "author": "lorc",
+      "color": [
+        0.85,
+        0.62,
+        0.28
+      ]
+    },
+    "cloudberry": {
+      "svg": "delapouite__berries-bowl.svg",
+      "repo_path": "delapouite/berries-bowl.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.68,
+        0.2
+      ]
+    },
+    "seeker_aspic": {
+      "svg": "lorc__potion-ball.svg",
+      "repo_path": "lorc/potion-ball.svg",
+      "author": "lorc",
+      "color": [
+        0.68,
+        0.28,
+        0.92
+      ]
+    },
+    "stuffed_mushroom": {
+      "svg": "delapouite__mushroom-house.svg",
+      "repo_path": "delapouite/mushroom-house.svg",
+      "author": "delapouite",
+      "color": [
+        0.55,
+        0.35,
+        0.88
+      ]
+    },
+    "hammer": {
+      "svg": "lorc__hammer-nails.svg",
+      "repo_path": "lorc/hammer-nails.svg",
+      "author": "lorc",
+      "color": [
+        0.72,
+        0.55,
+        0.38
+      ]
+    },
+    "stone_axe": {
+      "svg": "lorc__stone-axe.svg",
+      "repo_path": "lorc/stone-axe.svg",
+      "author": "lorc",
+      "color": [
+        0.65,
+        0.66,
+        0.68
+      ]
+    },
+    "club": {
+      "svg": "delapouite__wood-club.svg",
+      "repo_path": "delapouite/wood-club.svg",
+      "author": "delapouite",
+      "color": [
+        0.58,
+        0.4,
+        0.22
+      ]
+    },
+    "flint_spear": {
+      "svg": "lorc__stone-spear.svg",
+      "repo_path": "lorc/stone-spear.svg",
+      "author": "lorc",
+      "color": [
+        0.78,
+        0.76,
+        0.7
+      ]
+    },
+    "flint_knife": {
+      "svg": "lorc__pocket-bow.svg",
+      "repo_path": "lorc/pocket-bow.svg",
+      "author": "lorc",
+      "color": [
+        0.8,
+        0.8,
+        0.78
+      ]
+    },
+    "antler_pickaxe": {
+      "svg": "lorc__mining.svg",
+      "repo_path": "lorc/mining.svg",
+      "author": "lorc",
+      "color": [
+        0.76,
+        0.68,
+        0.52
+      ]
+    },
+    "bronze_sword": {
+      "svg": "lorc__broadsword.svg",
+      "repo_path": "lorc/broadsword.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.66,
+        0.3
+      ]
+    },
+    "bronze_axe": {
+      "svg": "lorc__battle-axe.svg",
+      "repo_path": "lorc/battle-axe.svg",
+      "author": "lorc",
+      "color": [
+        0.85,
+        0.62,
+        0.25
+      ]
+    },
+    "bronze_atgeir": {
+      "svg": "lorc__halberd.svg",
+      "repo_path": "lorc/halberd.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.68,
+        0.34
+      ]
+    },
+    "iron_mace": {
+      "svg": "lorc__mace-head.svg",
+      "repo_path": "lorc/mace-head.svg",
+      "author": "lorc",
+      "color": [
+        0.68,
+        0.72,
+        0.78
+      ]
+    },
+    "silver_sword": {
+      "svg": "lorc__broadsword.svg",
+      "repo_path": "lorc/broadsword.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.92,
+        0.98
+      ]
+    },
+    "blackmetal_sword": {
+      "svg": "lorc__broadsword.svg",
+      "repo_path": "lorc/broadsword.svg",
+      "author": "lorc",
+      "color": [
+        0.28,
+        0.68,
+        0.42
+      ]
+    },
+    "crude_bow": {
+      "svg": "lorc__pocket-bow.svg",
+      "repo_path": "lorc/pocket-bow.svg",
+      "author": "lorc",
+      "color": [
+        0.62,
+        0.44,
+        0.24
+      ]
+    },
+    "finewood_bow": {
+      "svg": "delapouite__bow-arrow.svg",
+      "repo_path": "delapouite/bow-arrow.svg",
+      "author": "delapouite",
+      "color": [
+        0.8,
+        0.62,
+        0.34
+      ]
+    },
+    "arbalest": {
+      "svg": "carl-olsen__crossbow.svg",
+      "repo_path": "carl-olsen/crossbow.svg",
+      "author": "carl-olsen",
+      "color": [
+        0.54,
+        0.56,
+        0.62
+      ]
+    },
+    "staff_of_embers": {
+      "svg": "delapouite__fire-spell-cast.svg",
+      "repo_path": "delapouite/fire-spell-cast.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.35,
+        0.14
+      ]
+    },
+    "staff_of_frost": {
+      "svg": "lorc__ice-bolt.svg",
+      "repo_path": "lorc/ice-bolt.svg",
+      "author": "lorc",
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ]
+    },
+    "staff_of_protection": {
+      "svg": "lorc__magic-shield.svg",
+      "repo_path": "lorc/magic-shield.svg",
+      "author": "lorc",
+      "color": [
+        0.85,
+        0.16,
+        0.34
+      ]
+    },
+    "butcher_knife": {
+      "svg": "delapouite__cleaver.svg",
+      "repo_path": "delapouite/cleaver.svg",
+      "author": "delapouite",
+      "color": [
+        0.76,
+        0.78,
+        0.82
+      ]
+    },
+    "dead_raiser": {
+      "svg": "delapouite__skull-staff.svg",
+      "repo_path": "delapouite/skull-staff.svg",
+      "author": "delapouite",
+      "color": [
+        0.48,
+        0.18,
+        0.64
+      ]
+    },
+    "wood_shield": {
+      "svg": "willdabeast__round-shield.svg",
+      "repo_path": "willdabeast/round-shield.svg",
+      "author": "willdabeast",
+      "color": [
+        0.62,
+        0.45,
+        0.28
+      ]
+    },
+    "bronze_buckler": {
+      "svg": "willdabeast__round-shield.svg",
+      "repo_path": "willdabeast/round-shield.svg",
+      "author": "willdabeast",
+      "color": [
+        0.88,
+        0.66,
+        0.3
+      ]
+    },
+    "iron_buckler": {
+      "svg": "delapouite__spiked-shield.svg",
+      "repo_path": "delapouite/spiked-shield.svg",
+      "author": "delapouite",
+      "color": [
+        0.7,
+        0.74,
+        0.78
+      ]
+    },
+    "silver_shield": {
+      "svg": "delapouite__templar-shield.svg",
+      "repo_path": "delapouite/templar-shield.svg",
+      "author": "delapouite",
+      "color": [
+        0.86,
+        0.92,
+        0.98
+      ]
+    },
+    "rag_tunic": {
+      "svg": "lucasms__shirt.svg",
+      "repo_path": "lucasms/shirt.svg",
+      "author": "lucasms",
+      "color": [
+        0.55,
+        0.5,
+        0.44
+      ]
+    },
+    "leather_tunic": {
+      "svg": "delapouite__leather-armor.svg",
+      "repo_path": "delapouite/leather-armor.svg",
+      "author": "delapouite",
+      "color": [
+        0.6,
+        0.4,
+        0.25
+      ]
+    },
+    "leather_helm": {
+      "svg": "delapouite__viking-helmet.svg",
+      "repo_path": "delapouite/viking-helmet.svg",
+      "author": "delapouite",
+      "color": [
+        0.58,
+        0.38,
+        0.24
+      ]
+    },
+    "bronze_cuirass": {
+      "svg": "lorc__breastplate.svg",
+      "repo_path": "lorc/breastplate.svg",
+      "author": "lorc",
+      "color": [
+        0.84,
+        0.62,
+        0.26
+      ]
+    },
+    "wolf_fur_cape": {
+      "svg": "lucasms__cloak.svg",
+      "repo_path": "lucasms/cloak.svg",
+      "author": "lucasms",
+      "color": [
+        0.78,
+        0.8,
+        0.84
+      ]
+    },
+    "hard_antler": {
+      "svg": "lorc__stag-head.svg",
+      "repo_path": "lorc/stag-head.svg",
+      "author": "lorc",
+      "color": [
+        0.84,
+        0.76,
+        0.56
+      ]
+    },
+    "swamp_key": {
+      "svg": "lorc__skeleton-key.svg",
+      "repo_path": "lorc/skeleton-key.svg",
+      "author": "lorc",
+      "color": [
+        0.42,
+        0.68,
+        0.36
+      ]
+    },
+    "wishbone": {
+      "svg": "lorc__ribcage.svg",
+      "repo_path": "lorc/ribcage.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.9,
+        0.82
+      ]
+    },
+    "dragon_tear": {
+      "svg": "lorc__crystal-bars.svg",
+      "repo_path": "lorc/crystal-bars.svg",
+      "author": "lorc",
+      "color": [
+        0.52,
+        0.86,
+        0.98
+      ]
+    },
+    "torn_spirit": {
+      "svg": "lorc__ghost.svg",
+      "repo_path": "lorc/ghost.svg",
+      "author": "lorc",
+      "color": [
+        0.68,
+        0.88,
+        1.0
+      ]
+    },
+    "queen_drop": {
+      "svg": "lorc__crown.svg",
+      "repo_path": "lorc/crown.svg",
+      "author": "lorc",
+      "color": [
+        0.88,
+        0.72,
+        0.28
+      ]
+    },
+    "ashlands_relic": {
+      "svg": "delapouite__amphora.svg",
+      "repo_path": "delapouite/amphora.svg",
+      "author": "delapouite",
+      "color": [
+        0.95,
+        0.4,
+        0.16
+      ]
+    },
+    "crown_of_valheim": {
+      "svg": "lorc__crown.svg",
+      "repo_path": "lorc/crown.svg",
+      "author": "lorc",
+      "color": [
+        0.95,
+        0.9,
+        0.45
+      ]
+    },
+    "trophy_eikthyr": {
+      "svg": "lorc__stag-head.svg",
+      "repo_path": "lorc/stag-head.svg",
+      "author": "lorc",
+      "color": [
+        0.82,
+        0.28,
+        0.22
+      ]
+    },
+    "trophy_elder": {
+      "svg": "lorc__ent-mouth.svg",
+      "repo_path": "lorc/ent-mouth.svg",
+      "author": "lorc",
+      "color": [
+        0.28,
+        0.68,
+        0.26
+      ]
+    },
+    "trophy_bonemass": {
+      "svg": "lorc__skull-in-jar.svg",
+      "repo_path": "lorc/skull-in-jar.svg",
+      "author": "lorc",
+      "color": [
+        0.45,
+        0.75,
+        0.28
+      ]
+    },
+    "trophy_moder": {
+      "svg": "lorc__dragon-head.svg",
+      "repo_path": "lorc/dragon-head.svg",
+      "author": "lorc",
+      "color": [
+        0.62,
+        0.86,
+        0.98
+      ]
+    },
+    "trophy_yagluth": {
+      "svg": "lorc__crowned-skull.svg",
+      "repo_path": "lorc/crowned-skull.svg",
+      "author": "lorc",
+      "color": [
+        0.56,
+        0.24,
+        0.78
+      ]
+    },
+    "trophy_queen": {
+      "svg": "lorc__wasp-sting.svg",
+      "repo_path": "lorc/wasp-sting.svg",
+      "author": "lorc",
+      "color": [
+        0.86,
+        0.62,
+        0.2
+      ]
+    },
+    "trophy_fader": {
+      "svg": "delapouite__horned-reptile.svg",
+      "repo_path": "delapouite/horned-reptile.svg",
+      "author": "delapouite",
+      "color": [
+        0.92,
+        0.32,
+        0.14
+      ]
+    },
+    "trophy_frost_sovereign": {
+      "svg": "lorc__crowned-skull.svg",
+      "repo_path": "lorc/crowned-skull.svg",
+      "author": "lorc",
+      "color": [
+        0.52,
+        0.88,
+        1.0
+      ]
+    }
+  }
+}

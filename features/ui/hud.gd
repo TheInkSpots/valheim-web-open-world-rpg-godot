@@ -378,7 +378,7 @@ func _build_hud_tree() -> void:
 		f_icon.custom_minimum_size = Vector2(22, 22)
 		f_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		f_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		f_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		f_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		f_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic_wrap.add_child(f_icon)
 
@@ -444,7 +444,7 @@ func _build_hud_tree() -> void:
 	_dock_left_icon.custom_minimum_size = Vector2(22, 22)
 	_dock_left_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_dock_left_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_dock_left_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_dock_left_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_dock_left_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lo_cc.add_child(_dock_left_icon)
 
@@ -494,7 +494,7 @@ func _build_hud_tree() -> void:
 		s_icon.custom_minimum_size = Vector2(26, 26)
 		s_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		s_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		s_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		s_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		s_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic_c.add_child(s_icon)
 
