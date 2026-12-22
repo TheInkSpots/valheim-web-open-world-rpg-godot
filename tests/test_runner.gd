@@ -1615,11 +1615,33 @@ func _test_v8_architecture_i18n_saves_and_controls() -> void:
 	LocaleManager.apply_locale("zh_TW", false)
 	var zh_cont: String = tr("MENU_CONTINUE")
 	var zh_save_as: String = tr("SAVE_AS_TITLE")
+	var zh_build_piece: String = LocaleManager.tr_key_or("PIECE_WORKBENCH", "Workbench")
+	var zh_item_axe: String = LocaleManager.tr_key_or("ITEM_STONE_AXE", "Stone Axe")
+	var zh_biome: String = LocaleManager.tr_key_or("BIOME_MEADOWS", "Meadows")
+	var bm_i18n: BuildMenu = BuildMenu.new()
+	var hud_i18n: GameHUD = GameHUD.new()
+	var inv_i18n: InventoryScreen = InventoryScreen.new()
+	add_child(bm_i18n)
+	add_child(hud_i18n)
+	add_child(inv_i18n)
+	await get_tree().process_frame
+	hud_i18n._on_biome_changed(0, "Meadows")
+	hud_i18n._on_wind_changed(Vector2(1.0, 0.0), 0.5)
+	inv_i18n.open_screen()
+	var bm_zh_ok: bool = bm_i18n._active_lbl.text.contains("工作台")
+	var hud_zh_ok: bool = hud_i18n._biome_label.text == "青青草原" and hud_i18n._wind_label.text.contains("風向")
+	var inv_zh_ok: bool = inv_i18n._save_status_label.text.contains("拖曳") and tr("INV_TAB_CRAFT") == "製作"
+	bm_i18n.queue_free()
+	hud_i18n.queue_free()
+	inv_i18n.queue_free()
+	await get_tree().process_frame
 	LocaleManager.apply_locale("en", false)
 	var en_cont: String = tr("MENU_CONTINUE")
 	_assert(
-		lang_events.has("zh_TW") and zh_cont == "繼續遊戲" and zh_save_as == "另存世界" and en_cont == "CONTINUE",
-		"LocaleManager live-switches zh_TW/en and emits EventBus.language_changed"
+		lang_events.has("zh_TW") and zh_cont == "繼續遊戲" and zh_save_as == "另存世界" and en_cont == "CONTINUE"
+		and zh_build_piece == "工作台" and zh_item_axe == "石斧" and zh_biome == "青青草原"
+		and bm_zh_ok and hud_zh_ok and inv_zh_ok,
+		"LocaleManager live-switches zh_TW/en across menus, BuildMenu, GameHUD, and InventoryScreen (piece=%s axe=%s biome=%s bm=%s hud=%s inv=%s)" % [zh_build_piece, zh_item_axe, zh_biome, str(bm_zh_ok), str(hud_zh_ok), str(inv_zh_ok)]
 	)
 	var mm_ps: PackedScene = load("res://features/ui/main_menu.tscn") as PackedScene
 	var mm_v8: Node = mm_ps.instantiate()

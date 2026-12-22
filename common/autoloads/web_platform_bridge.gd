@@ -37,7 +37,9 @@ func _input(event: InputEvent) -> void:
 	if not kev.pressed or kev.echo:
 		return
 	if kev.physical_keycode == KEY_F11 and not kev.ctrl_pressed and not kev.alt_pressed:
-		toggle_fullscreen()
+		# On web, web/index.html toggles DOM Fullscreen directly in the user gesture.
+		if not OS.has_feature("web"):
+			toggle_fullscreen()
 		get_viewport().set_input_as_handled()
 		return
 	# Swallow browser-reserved combos so they never double as gameplay input, and tell
@@ -68,9 +70,10 @@ func toggle_fullscreen() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var going_full: bool = not is_fullscreen()
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if going_full else DisplayServer.WINDOW_MODE_WINDOWED)
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval("window.valheimGuard && window.valheimGuard.lockKeys(%s);" % ("true" if going_full else "false"), true)
+		JavaScriptBridge.eval("window.valheimGuard && window.valheimGuard.toggleFullscreen();", true)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if going_full else DisplayServer.WINDOW_MODE_WINDOWED)
 	fullscreen_changed.emit(going_full)
 
 

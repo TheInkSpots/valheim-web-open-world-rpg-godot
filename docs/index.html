@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -54,6 +54,62 @@
 		<div class="progress-bar"><div id="progress"></div></div>
 		<p id="status-text">Forging the Tenth World...</p>
 	</div>
+	<script>
+		// V8 browser shortcut guard (mirrors web/index.html & browser_shortcut_guard.gd).
+		(function () {
+			const CTRL_BLOCK = new Set(['KeyS','KeyP','KeyF','KeyD','KeyR','KeyH','KeyJ','KeyL','KeyU','KeyO','KeyG','KeyE','KeyK','KeyB','KeyA','KeyZ','KeyY','KeyW','KeyT','KeyN']);
+			const BARE_BLOCK = new Set(['F1','F3','F5','F6','F7','F11','F12','Backspace','Tab','Space','ArrowUp','ArrowDown','PageUp','PageDown','Home','End']);
+			const LOCKED_KEYS = ['KeyW','KeyT','KeyN','KeyR'];
+			const guard = window.valheimGuard = {
+				enabled: true,
+				leaveGuard: false,
+				lockKeys: function (on) {
+					if (!navigator.keyboard || !navigator.keyboard.lock) return;
+					if (on) {
+						navigator.keyboard.lock(LOCKED_KEYS).catch(function () {});
+					} else {
+						navigator.keyboard.unlock();
+					}
+				},
+				toggleFullscreen: function () {
+					if (document.fullscreenElement) {
+						document.exitFullscreen().catch(function () {});
+					} else {
+						document.documentElement.requestFullscreen().then(function () {
+							guard.lockKeys(true);
+						}).catch(function () {});
+					}
+				}
+			};
+			function isTyping(ev) {
+				const t = ev.target;
+				return t && t !== document.getElementById('canvas') && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+			}
+			window.addEventListener('keydown', function (ev) {
+				if (!guard.enabled || isTyping(ev)) return;
+				const ctrlLike = ev.ctrlKey || ev.metaKey;
+				if (!ctrlLike && !ev.altKey && ev.code === 'F11') {
+					ev.preventDefault();
+					guard.toggleFullscreen();
+					return;
+				}
+				if (ctrlLike && (ev.code === 'KeyC' || ev.code === 'KeyV' || ev.code === 'KeyX')) return;
+				if ((ctrlLike && CTRL_BLOCK.has(ev.code)) || (!ctrlLike && !ev.altKey && BARE_BLOCK.has(ev.code)) ||
+						(ev.altKey && (ev.code === 'ArrowLeft' || ev.code === 'ArrowRight' || ev.code === 'Home'))) {
+					ev.preventDefault();
+				}
+			}, { capture: true });
+			window.addEventListener('beforeunload', function (ev) {
+				if (guard.leaveGuard) {
+					ev.preventDefault();
+					ev.returnValue = '';
+				}
+			});
+			document.addEventListener('fullscreenchange', function () {
+				guard.lockKeys(!!document.fullscreenElement);
+			});
+		})();
+	</script>
 	<script src="index.js"></script>
 	<script>
 		if ('serviceWorker' in navigator) {

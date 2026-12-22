@@ -803,3 +803,1175 @@ msgstr "再按一次「確定?」即刪除此維京人。"
 #. Saved world '%s' (Seed %d)!
 msgid "INV_SAVED_FMT"
 msgstr "已儲存世界「%s」(種子 %d)！"
+
+#. VIKING INVENTORY, EQUIPMENT & CRAFTING
+msgid "INV_TITLE"
+msgstr "維京背包、裝備與製作"
+
+#. PvP: ON
+msgid "INV_PVP_ON"
+msgstr "PvP: 開"
+
+#. PvP: OFF
+msgid "INV_PVP_OFF"
+msgstr "PvP: 關"
+
+#. Save World
+msgid "INV_SAVE_WORLD"
+msgstr "儲存世界"
+
+#. Close [Tab]
+msgid "INV_CLOSE"
+msgstr "關閉 [Tab]"
+
+#. Drag items to rearrange/equip/drop · RMB Use/Equip · Shift+Click Split/Move · Ctrl+Click Drop
+msgid "INV_FOOTER_HINT"
+msgstr "拖曳整理/裝備/丟棄 · 右鍵使用/裝備 · Shift+點擊拆分/存入 · Ctrl+點擊丟棄"
+
+#. CHARACTER & GEAR
+msgid "INV_CHAR_GEAR"
+msgstr "角色與裝備"
+
+#. Armor: %.0f  |  Move: %d%%\nWeight: %.0f / %.0f\nComfort: %d  |  Res: %s
+msgid "INV_STATS_FMT"
+msgstr "護甲: %.0f  |  移速: %d%%\n負重: %.0f / %.0f\n舒適度: %d  |  抗性: %s"
+
+#. Frost
+msgid "INV_RES_FROST"
+msgstr "抗寒"
+
+#. Poison
+msgid "INV_RES_POISON"
+msgstr "抗毒"
+
+#. None
+msgid "INV_RES_NONE"
+msgstr "無"
+
+#. Weight: %.0f / %.0f
+msgid "INV_WEIGHT_FMT"
+msgstr "負重: %.0f / %.0f"
+
+#. All
+msgid "INV_FILTER_ALL"
+msgstr "全部"
+
+#. Gear
+msgid "INV_FILTER_GEAR"
+msgstr "裝備"
+
+#. Food
+msgid "INV_FILTER_FOOD"
+msgstr "食物"
+
+#. Mats
+msgid "INV_FILTER_MATS"
+msgstr "材料"
+
+#. Sort
+msgid "INV_SORT"
+msgstr "整理"
+
+#. Stack->Chest
+msgid "INV_STACK_CHEST"
+msgstr "堆疊存入"
+
+#. Row 1 = Hotbar (1–8)  |  Bag (8×4)
+msgid "INV_BAG_HDR"
+msgstr "第 1 排 = 快捷列 (1–8)  |  背包 (8×4)"
+
+#. %s (Click to take stack)
+msgid "INV_SUPPLY_TITLE_FMT"
+msgstr "%s (點擊領取整組)"
+
+#. Storage Chest (%d/%d — Click to take, Shift+Click bag to store)
+msgid "INV_CHEST_TITLE_FMT"
+msgstr "儲物箱 (%d/%d — 點擊取出，Shift+點擊背包存入)"
+
+#. HAND CRAFTING
+msgid "INV_HAND_CRAFTING"
+msgstr "手動製作"
+
+#. %s  Lv. %d
+msgid "INV_STATION_LV_FMT"
+msgstr "%s  Lv. %d"
+
+#. Craft
+msgid "INV_TAB_CRAFT"
+msgstr "製作"
+
+#. Upgrade
+msgid "INV_TAB_UPGRADE"
+msgstr "升級"
+
+#. Skills
+msgid "INV_TAB_SKILLS"
+msgstr "技能"
+
+#. Select a recipe or gear item above.
+msgid "INV_DETAIL_SELECT"
+msgstr "請在上方選擇配方或裝備。"
+
+#. No recipes available at this station.
+msgid "INV_CRAFT_EMPTY"
+msgstr "此工作台沒有可用配方。"
+
+#. Craft
+msgid "INV_CRAFT_BTN"
+msgstr "製作"
+
+#.   [Lv.%d Req]
+msgid "INV_LV_REQ_FMT"
+msgstr "  [需 Lv.%d]"
+
+#. %s x%d  (Station Lv.%d)
+msgid "INV_RECIPE_HDR_FMT"
+msgstr "%s x%d  (工作台 Lv.%d)"
+
+#. Upgrade
+msgid "INV_UPGRADE_BTN"
+msgstr "升級"
+
+#. No upgradeable gear here.
+msgid "INV_UPGRADE_EMPTY"
+msgstr "此處沒有可升級裝備。"
+
+#. %s (*%d -> *%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability
+msgid "INV_UPGRADE_DETAIL_FMT"
+msgstr "%s (*%d -> *%d)\n需要 %s Lv.%d | %s: %d/%d\n+20%% 傷害 / +2 護甲 / +25%% 耐久"
+
+#. Repair (%d)
+msgid "INV_REPAIR_FMT"
+msgstr "修理 (%d)"
+
+#. Nothing to repair here
+msgid "INV_REPAIR_NONE"
+msgstr "此處無須修理"
+
+#. Needs %s to repair %s
+msgid "INV_REPAIR_NEEDS_FMT"
+msgstr "需要 %s 才能修理 %s"
+
+#. Click: repair 1 item (Free) · Shift+Click: repair all (%d)
+msgid "INV_REPAIR_TIP_FMT"
+msgstr "點擊: 免費修理 1 件 · Shift+點擊: 全部修理 (%d)"
+
+#. Repaired %d item(s) for free at %s!
+msgid "INV_REPAIRED_FMT"
+msgstr "已在 %s 免費修理 %d 件物品！"
+
+#. Repaired %d item(s) at %s!
+msgid "INV_REPAIRED_NOTIFY_FMT"
+msgstr "已在 %s 修理 %d 件物品！"
+
+#. Weight: %.1f  |  Tier %d
+msgid "INV_TIP_WEIGHT_TIER_FMT"
+msgstr "重量: %.1f  |  階級 %d"
+
+#. Dmg: %.0f  |  Block: %.0f (x%.1f)
+msgid "INV_TIP_DMG_BLOCK_FMT"
+msgstr "傷害: %.0f  |  格擋: %.0f (x%.1f)"
+
+#. Armor: %.0f%s
+msgid "INV_TIP_ARMOR_FMT"
+msgstr "護甲: %.0f%s"
+
+#.   |  Frost Resist
+msgid "INV_TIP_FROST_RESIST"
+msgstr "  |  抗寒"
+
+#. HP +%.0f  Stam +%.0f  Eitr +%.0f  (%ds)
+msgid "INV_TIP_FOOD_FMT"
+msgstr "生命 +%.0f  耐力 +%.0f  魔力 +%.0f  (%d 秒)"
+
+#. Durability: %.0f / %.0f  |  Repairs at: %s
+msgid "INV_TIP_DUR_FMT"
+msgstr "耐久: %.0f / %.0f  |  修理站: %s"
+
+#. [RMB] Use/Equip · [Shift] Split/Move · [Ctrl] Drop
+msgid "INV_TIP_CONTROLS"
+msgstr "[右鍵] 使用/裝備 · [Shift] 拆分/存入 · [Ctrl] 丟棄"
+
+#. HAMMER BUILD MENU
+msgid "BUILD_TITLE"
+msgstr "建築選單"
+
+#. Close [B]
+msgid "BUILD_CLOSE"
+msgstr "關閉 [B]"
+
+#. Selected: %s
+msgid "BUILD_SELECTED_FMT"
+msgstr "已選擇: %s"
+
+#. None
+msgid "BUILD_NONE"
+msgstr "無"
+
+#. All
+msgid "BUILD_CAT_ALL"
+msgstr "全部"
+
+#. Structure
+msgid "BUILD_CAT_STRUCTURE"
+msgstr "建築結構"
+
+#. Crafting
+msgid "BUILD_CAT_CRAFTING"
+msgstr "工作站"
+
+#. Furniture
+msgid "BUILD_CAT_FURNITURE"
+msgstr "家具"
+
+#. Vessels
+msgid "BUILD_CAT_SHIP"
+msgstr "船隻"
+
+#. Free
+msgid "STATION_FREE"
+msgstr "無需工作台"
+
+#. Workbench
+msgid "STATION_WORKBENCH"
+msgstr "工作台"
+
+#. Forge
+msgid "STATION_FORGE"
+msgstr "鍛爐"
+
+#. Stonecutter
+msgid "STATION_STONECUTTER"
+msgstr "切石機"
+
+#. Black Forge
+msgid "STATION_BLACK_FORGE"
+msgstr "黑鐵鍛爐"
+
+#. Cauldron
+msgid "STATION_CAULDRON"
+msgstr "烹飪鍋"
+
+#. Artisan
+msgid "STATION_ARTISAN_TABLE"
+msgstr "工匠桌"
+
+#. [M] Map  [Tab] Bag  [O] Players
+msgid "HUD_MAP_HINT"
+msgstr "[M] 地圖  [Tab] 背包  [O] 玩家"
+
+#. Day %d | %02d:00 (%s) | %s
+msgid "HUD_CLOCK_FMT"
+msgstr "第 %d 天 | %02d:00 (%s) | %s"
+
+#. Day
+msgid "HUD_TIME_DAY"
+msgstr "白天"
+
+#. Night
+msgid "HUD_TIME_NIGHT"
+msgstr "夜晚"
+
+#. Wind: %s (%d%%)
+msgid "HUD_WIND_FMT"
+msgstr "風向: %s (%d%%)"
+
+#. Arm: %d  |  Wt: %.0f/%.0f  |  Comf: %d%s
+msgid "HUD_GEAR_FMT"
+msgstr "護甲: %d  |  負重: %.0f/%.0f  |  舒適: %d%s"
+
+#. Online: 1/%d (Solo)
+msgid "HUD_ONLINE_SOLO_FMT"
+msgstr "線上: 1/%d (單人)"
+
+#. Online %d/%d | %s%s
+msgid "HUD_ONLINE_MP_FMT"
+msgstr "線上 %d/%d | %s%s"
+
+#. BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
+msgid "HUD_BUILD_BANNER_FMT"
+msgstr "建造: %s  |  穩固: %d%%  |  [左鍵] 放置  [右鍵] 拆除  [Q/R] 旋轉  [B] 選單"
+
+#. %s  |  %s  |  %.1f kt  |  %s
+msgid "HUD_SAIL_FMT"
+msgstr "%s  |  %s  |  %.1f 節  |  %s"
+
+#. STOP
+msgid "HUD_SAIL_STOP"
+msgstr "停船"
+
+#. REVERSE
+msgid "HUD_SAIL_REVERSE"
+msgstr "倒退"
+
+#. > PADDLE
+msgid "HUD_SAIL_PADDLE"
+msgstr "> 划槳"
+
+#. >> HALF SAIL
+msgid "HUD_SAIL_HALF"
+msgstr ">> 半帆"
+
+#. >>> FULL SAIL
+msgid "HUD_SAIL_FULL"
+msgstr ">>> 全帆"
+
+#. HEADWIND (TACK/PADDLE!)
+msgid "HUD_SAIL_HEADWIND"
+msgstr "逆風 (請轉向或划槳！)"
+
+#. GOOD WIND
+msgid "HUD_SAIL_GOODWIND"
+msgstr "順風"
+
+#. RDY
+msgid "HUD_FORSAKEN_RDY"
+msgstr "就緒"
+
+#. %s Stamina (%d / %d)  [E] Dismount
+msgid "HUD_MOUNT_FMT"
+msgstr "%s 耐力 (%d / %d)  [E] 下坐騎"
+
+#. E
+msgid "DIR_E"
+msgstr "東"
+
+#. SE
+msgid "DIR_SE"
+msgstr "東南"
+
+#. S
+msgid "DIR_S"
+msgstr "南"
+
+#. SW
+msgid "DIR_SW"
+msgstr "西南"
+
+#. W
+msgid "DIR_W"
+msgstr "西"
+
+#. NW
+msgid "DIR_NW"
+msgstr "西北"
+
+#. N
+msgid "DIR_N"
+msgstr "北"
+
+#. NE
+msgid "DIR_NE"
+msgstr "東北"
+
+#. Clear
+msgid "WEATHER_CLEAR"
+msgstr "晴朗"
+
+#. Rain
+msgid "WEATHER_RAIN"
+msgstr "下雨"
+
+#. Thunderstorm
+msgid "WEATHER_THUNDERSTORM"
+msgstr "雷雨"
+
+#. Fog
+msgid "WEATHER_FOG"
+msgstr "濃霧"
+
+#. Snowstorm
+msgid "WEATHER_SNOWSTORM"
+msgstr "暴風雪"
+
+#. Ash Rain
+msgid "WEATHER_ASH_RAIN"
+msgstr "灰燼雨"
+
+#. Meadows
+msgid "BIOME_MEADOWS"
+msgstr "青青草原"
+
+#. Black Forest
+msgid "BIOME_BLACK_FOREST"
+msgstr "黑暗林山"
+
+#. Swamps
+msgid "BIOME_SWAMPS"
+msgstr "沼澤"
+
+#. Mountains
+msgid "BIOME_MOUNTAINS"
+msgstr "雪山"
+
+#. Plains
+msgid "BIOME_PLAINS"
+msgstr "北境平原"
+
+#. Ocean
+msgid "BIOME_OCEAN"
+msgstr "海洋"
+
+#. Mistlands
+msgid "BIOME_MISTLANDS"
+msgstr "迷霧之地"
+
+#. Ashlands
+msgid "BIOME_ASHLANDS"
+msgstr "灰燼之地"
+
+#. Deep North
+msgid "BIOME_DEEP_NORTH"
+msgstr "極北之地"
+
+#. Rested
+msgid "EFFECT_RESTED"
+msgstr "休息充足"
+
+#. Wet
+msgid "EFFECT_WET"
+msgstr "潮濕"
+
+#. Cold
+msgid "EFFECT_COLD"
+msgstr "寒冷"
+
+#. Freezing
+msgid "EFFECT_FREEZING"
+msgstr "結凍"
+
+#. Poison
+msgid "EFFECT_POISON"
+msgstr "中毒"
+
+#. Smoked
+msgid "EFFECT_SMOKED"
+msgstr "嗆煙"
+
+#. Burning
+msgid "EFFECT_BURNING"
+msgstr "燃燒"
+
+#. Psn Res
+msgid "EFFECT_POISON_RESIST"
+msgstr "抗毒"
+
+#. No Drain
+msgid "EFFECT_NO_SKILL_DRAIN"
+msgstr "技能保護"
+
+#. Swords
+msgid "SKILL_SWORDS"
+msgstr "劍"
+
+#. Axes
+msgid "SKILL_AXES"
+msgstr "斧"
+
+#. Clubs
+msgid "SKILL_CLUBS"
+msgstr "棍棒"
+
+#. Knives
+msgid "SKILL_KNIVES"
+msgstr "小刀"
+
+#. Polearms
+msgid "SKILL_POLEARMS"
+msgstr "長柄武器"
+
+#. Spears
+msgid "SKILL_SPEARS"
+msgstr "長矛"
+
+#. Bows
+msgid "SKILL_BOWS"
+msgstr "弓"
+
+#. Crossbows
+msgid "SKILL_CROSSBOWS"
+msgstr "弩"
+
+#. Unarmed
+msgid "SKILL_UNARMED"
+msgstr "徒手"
+
+#. Elemental Magic
+msgid "SKILL_ELEMENTAL_MAGIC"
+msgstr "元素魔法"
+
+#. Blood Magic
+msgid "SKILL_BLOOD_MAGIC"
+msgstr "血魔法"
+
+#. Running
+msgid "SKILL_RUNNING"
+msgstr "奔跑"
+
+#. Jumping
+msgid "SKILL_JUMPING"
+msgstr "跳躍"
+
+#. Sneaking
+msgid "SKILL_SNEAKING"
+msgstr "潛行"
+
+#. Swimming
+msgid "SKILL_SWIMMING"
+msgstr "游泳"
+
+#. Blocking
+msgid "SKILL_BLOCKING"
+msgstr "格擋"
+
+#. Wood Cutting
+msgid "SKILL_WOOD_CUTTING"
+msgstr "伐木"
+
+#. Pickaxes
+msgid "SKILL_PICKAXES"
+msgstr "採礦"
+
+#. Workbench
+msgid "PIECE_WORKBENCH"
+msgstr "工作台"
+
+#. Wood Floor 2x2
+msgid "PIECE_WOOD_FLOOR"
+msgstr "木地板 2x2"
+
+#. Wood Wall
+msgid "PIECE_WOOD_WALL"
+msgstr "木牆"
+
+#. Wood Beam 2m
+msgid "PIECE_WOOD_POST"
+msgstr "木樑 2m"
+
+#. Thatch Roof 2x2
+msgid "PIECE_WOOD_ROOF"
+msgstr "茅草屋頂 2x2"
+
+#. Core Wood Pole 4m
+msgid "PIECE_CORE_WOOD_POLE"
+msgstr "核心木柱 4m"
+
+#. Stone Wall 2x2
+msgid "PIECE_STONE_WALL"
+msgstr "石牆 2x2"
+
+#. Wood-Iron Beam
+msgid "PIECE_WOOD_IRON_BEAM"
+msgstr "木鐵樑"
+
+#. Black Marble Block
+msgid "PIECE_BLACK_MARBLE_BLOCK"
+msgstr "黑大理石塊"
+
+#. Campfire
+msgid "PIECE_CAMPFIRE"
+msgstr "營火"
+
+#. Viking Bed
+msgid "PIECE_BED"
+msgstr "維京床"
+
+#. Deer Hide Rug
+msgid "PIECE_DEER_RUG"
+msgstr "鹿皮地毯"
+
+#. Forge
+msgid "PIECE_FORGE"
+msgstr "鍛爐"
+
+#. Stonecutter
+msgid "PIECE_STONECUTTER"
+msgstr "切石機"
+
+#. Black Forge
+msgid "PIECE_BLACK_FORGE"
+msgstr "黑鐵鍛爐"
+
+#. Wooden Chest
+msgid "PIECE_WOOD_CHEST"
+msgstr "木箱"
+
+#. Cauldron
+msgid "PIECE_CAULDRON"
+msgstr "烹飪鍋"
+
+#. Artisan Table
+msgid "PIECE_ARTISAN_TABLE"
+msgstr "工匠桌"
+
+#. Chopping Block
+msgid "PIECE_CHOPPING_BLOCK"
+msgstr "木砧"
+
+#. Tanning Rack
+msgid "PIECE_TANNING_RACK"
+msgstr "鞣革架"
+
+#. Forge Cooler
+msgid "PIECE_FORGE_COOLER"
+msgstr "鍛爐冷卻槽"
+
+#. Smith's Anvil
+msgid "PIECE_SMITHS_ANVIL"
+msgstr "鐵砧"
+
+#. Black Forge Cooler
+msgid "PIECE_BLACK_FORGE_COOLER"
+msgstr "黑鐵冷卻槽"
+
+#. Spice Rack
+msgid "PIECE_SPICE_RACK"
+msgstr "香料架"
+
+#. Charcoal Kiln
+msgid "PIECE_CHARCOAL_KILN"
+msgstr "木炭窯"
+
+#. Smelter
+msgid "PIECE_SMELTER"
+msgstr "熔爐"
+
+#. Blast Furnace
+msgid "PIECE_BLAST_FURNACE"
+msgstr "高爐"
+
+#. Spinning Wheel
+msgid "PIECE_SPINNING_WHEEL"
+msgstr "紡車"
+
+#. Windmill
+msgid "PIECE_WINDMILL"
+msgstr "風車"
+
+#. Beehive
+msgid "PIECE_BEEHIVE"
+msgstr "蜂箱"
+
+#. Runic Portal
+msgid "PIECE_PORTAL"
+msgstr "符文傳送門"
+
+#. Raft
+msgid "PIECE_SHIP_RAFT"
+msgstr "木筏"
+
+#. Karve
+msgid "PIECE_SHIP_KARVE"
+msgstr "卡爾維帆船"
+
+#. Longship
+msgid "PIECE_SHIP_LONGSHIP"
+msgstr "長船"
+
+#. Drakkar
+msgid "PIECE_SHIP_DRAKKAR"
+msgstr "龍首戰船"
+
+#. Wood
+msgid "ITEM_WOOD"
+msgstr "木材"
+
+#. Stone
+msgid "ITEM_STONE"
+msgstr "石頭"
+
+#. Flint
+msgid "ITEM_FLINT"
+msgstr "燧石"
+
+#. Leather Scraps
+msgid "ITEM_LEATHER_SCRAPS"
+msgstr "碎皮革"
+
+#. Deer Hide
+msgid "ITEM_DEER_HIDE"
+msgstr "鹿皮"
+
+#. Resin
+msgid "ITEM_RESIN"
+msgstr "樹脂"
+
+#. Deer Trophy
+msgid "ITEM_DEER_TROPHY"
+msgstr "鹿戰利品"
+
+#. Core Wood
+msgid "ITEM_CORE_WOOD"
+msgstr "核心木"
+
+#. Copper Ore
+msgid "ITEM_COPPER_ORE"
+msgstr "銅礦"
+
+#. Tin Ore
+msgid "ITEM_TIN_ORE"
+msgstr "錫礦"
+
+#. Bronze
+msgid "ITEM_BRONZE"
+msgstr "青銅"
+
+#. Ancient Seed
+msgid "ITEM_ANCIENT_SEED"
+msgstr "古老種子"
+
+#. Scrap Iron
+msgid "ITEM_IRON_SCRAP"
+msgstr "廢鐵"
+
+#. Iron
+msgid "ITEM_IRON"
+msgstr "鐵錠"
+
+#. Ancient Bark
+msgid "ITEM_ANCIENT_BARK"
+msgstr "古樹皮"
+
+#. Withered Bone
+msgid "ITEM_WITHERED_BONE"
+msgstr "枯骨"
+
+#. Silver
+msgid "ITEM_SILVER"
+msgstr "銀錠"
+
+#. Wolf Pelt
+msgid "ITEM_WOLF_PELT"
+msgstr "狼皮"
+
+#. Dragon Egg
+msgid "ITEM_DRAGON_EGG"
+msgstr "龍蛋"
+
+#. Black Metal
+msgid "ITEM_BLACK_METAL"
+msgstr "黑金屬"
+
+#. Fuling Totem
+msgid "ITEM_FULING_TOTEM"
+msgstr "平原圖騰"
+
+#. Chitin
+msgid "ITEM_CHITIN"
+msgstr "幾丁質"
+
+#. Black Marble
+msgid "ITEM_BLACK_MARBLE"
+msgstr "黑大理石"
+
+#. Yggdrasil Wood
+msgid "ITEM_YGGDRASIL_WOOD"
+msgstr "世界樹木材"
+
+#. Refined Eitr
+msgid "ITEM_REFINED_EITR"
+msgstr "精煉魔力"
+
+#. Sealbreaker
+msgid "ITEM_SEALBREAKER"
+msgstr "破印器"
+
+#. Flametal
+msgid "ITEM_FLAMETAL"
+msgstr "烈焰金屬"
+
+#. Ashwood
+msgid "ITEM_ASHWOOD"
+msgstr "灰燼木"
+
+#. Fader's Bell
+msgid "ITEM_FADERS_BELL"
+msgstr "法德之鐘"
+
+#. Frost-Forged Alloy
+msgid "ITEM_FROST_ALLOY"
+msgstr "霜鑄合金"
+
+#. Jotunn Heart
+msgid "ITEM_JOTUNN_HEART"
+msgstr "霜巨之心"
+
+#. Wood Arrow
+msgid "ITEM_WOOD_ARROW"
+msgstr "木箭"
+
+#. Bone Bolt
+msgid "ITEM_BONE_BOLT"
+msgstr "骨弩箭"
+
+#. Flint Arrow
+msgid "ITEM_FLINT_ARROW"
+msgstr "燧石箭"
+
+#. Frost Arrow
+msgid "ITEM_FROST_ARROW"
+msgstr "冰霜箭"
+
+#. Gold Coins
+msgid "ITEM_COINS"
+msgstr "金幣"
+
+#. Amber
+msgid "ITEM_AMBER"
+msgstr "琥珀"
+
+#. Amber Pearl
+msgid "ITEM_AMBER_PEARL"
+msgstr "琥珀珠"
+
+#. Ruby
+msgid "ITEM_RUBY"
+msgstr "紅寶石"
+
+#. Feathers
+msgid "ITEM_FEATHERS"
+msgstr "羽毛"
+
+#. Fine Wood
+msgid "ITEM_FINE_WOOD"
+msgstr "細木"
+
+#. Chain
+msgid "ITEM_CHAIN"
+msgstr "鐵鍊"
+
+#. Entrails
+msgid "ITEM_ENTRAILS"
+msgstr "內臟"
+
+#. Obsidian
+msgid "ITEM_OBSIDIAN"
+msgstr "黑曜石"
+
+#. Bronze Nails
+msgid "ITEM_BRONZE_NAILS"
+msgstr "青銅釘"
+
+#. Needle
+msgid "ITEM_NEEDLE"
+msgstr "毒針"
+
+#. Turnip Seeds
+msgid "ITEM_TURNIP_SEEDS"
+msgstr "蕪菁種子"
+
+#. Onion Seeds
+msgid "ITEM_ONION_SEEDS"
+msgstr "洋蔥種子"
+
+#. Yellow Mushroom
+msgid "ITEM_YELLOW_MUSHROOM"
+msgstr "黃蕈"
+
+#. Raw Meat
+msgid "ITEM_RAW_MEAT"
+msgstr "生肉"
+
+#. Wisplight
+msgid "ITEM_WISPLIGHT"
+msgstr "鬼火燈"
+
+#. Coal
+msgid "ITEM_COAL"
+msgstr "木炭"
+
+#. Surtling Core
+msgid "ITEM_SURTLING_CORE"
+msgstr "焰靈核心"
+
+#. Copper Bar
+msgid "ITEM_COPPER"
+msgstr "銅錠"
+
+#. Tin Bar
+msgid "ITEM_TIN"
+msgstr "錫錠"
+
+#. Silver Ore
+msgid "ITEM_SILVER_ORE"
+msgstr "銀礦"
+
+#. Black Metal Scrap
+msgid "ITEM_BLACK_METAL_SCRAP"
+msgstr "黑金屬廢料"
+
+#. Flametal Ore
+msgid "ITEM_FLAMETAL_ORE"
+msgstr "烈焰礦"
+
+#. Flax
+msgid "ITEM_FLAX"
+msgstr "亞麻"
+
+#. Linen Thread
+msgid "ITEM_LINEN_THREAD"
+msgstr "亞麻線"
+
+#. Barley
+msgid "ITEM_BARLEY"
+msgstr "大麥"
+
+#. Barley Flour
+msgid "ITEM_BARLEY_FLOUR"
+msgstr "大麥粉"
+
+#. Queen Bee
+msgid "ITEM_QUEEN_BEE"
+msgstr "蜂后"
+
+#. Lox Saddle
+msgid "ITEM_LOX_SADDLE"
+msgstr "牛鞍"
+
+#. Poison Resist Mead
+msgid "ITEM_POISON_RESIST_MEAD"
+msgstr "抗毒蜜酒"
+
+#. Red Mushroom
+msgid "ITEM_RED_MUSHROOM"
+msgstr "紅蕈"
+
+#. Blueberries
+msgid "ITEM_BLUEBERRY"
+msgstr "藍莓"
+
+#. Carrot
+msgid "ITEM_CARROT"
+msgstr "胡蘿蔔"
+
+#. Turnip
+msgid "ITEM_TURNIP"
+msgstr "蕪菁"
+
+#. Onion
+msgid "ITEM_ONION"
+msgstr "洋蔥"
+
+#. Neck Tail
+msgid "ITEM_NECK_TAIL"
+msgstr "蜥尾"
+
+#. Raspberries
+msgid "ITEM_RASPBERRY"
+msgstr "覆盆子"
+
+#. Honey
+msgid "ITEM_HONEY"
+msgstr "蜂蜜"
+
+#. Cooked Boar Meat
+msgid "ITEM_COOKED_BOAR_MEAT"
+msgstr "烤野豬肉"
+
+#. Cooked Deer Meat
+msgid "ITEM_COOKED_DEER_MEAT"
+msgstr "烤鹿肉"
+
+#. Queen's Jam
+msgid "ITEM_QUEENS_JAM"
+msgstr "女王果醬"
+
+#. Sausages
+msgid "ITEM_SAUSAGES"
+msgstr "香腸"
+
+#. Lox Meat Pie
+msgid "ITEM_LOX_MEAT_PIE"
+msgstr "野牛肉派"
+
+#. Cloudberries
+msgid "ITEM_CLOUDBERRY"
+msgstr "雲莓"
+
+#. Seeker Aspic
+msgid "ITEM_SEEKER_ASPIC"
+msgstr "尋覓肉凍"
+
+#. Stuffed Mushroom
+msgid "ITEM_STUFFED_MUSHROOM"
+msgstr "釀蕈"
+
+#. Hammer
+msgid "ITEM_HAMMER"
+msgstr "木槌"
+
+#. Stone Axe
+msgid "ITEM_STONE_AXE"
+msgstr "石斧"
+
+#. Wooden Club
+msgid "ITEM_CLUB"
+msgstr "木棒"
+
+#. Flint Spear
+msgid "ITEM_FLINT_SPEAR"
+msgstr "燧石矛"
+
+#. Flint Knife
+msgid "ITEM_FLINT_KNIFE"
+msgstr "燧石小刀"
+
+#. Antler Pickaxe
+msgid "ITEM_ANTLER_PICKAXE"
+msgstr "鹿角鎬"
+
+#. Bronze Sword
+msgid "ITEM_BRONZE_SWORD"
+msgstr "青銅劍"
+
+#. Bronze Axe
+msgid "ITEM_BRONZE_AXE"
+msgstr "青銅斧"
+
+#. Bronze Atgeir
+msgid "ITEM_BRONZE_ATGEIR"
+msgstr "青銅長戟"
+
+#. Iron Mace
+msgid "ITEM_IRON_MACE"
+msgstr "鐵鎚"
+
+#. Silver Sword
+msgid "ITEM_SILVER_SWORD"
+msgstr "銀劍"
+
+#. Blackmetal Sword
+msgid "ITEM_BLACKMETAL_SWORD"
+msgstr "黑金屬劍"
+
+#. Crude Bow
+msgid "ITEM_CRUDE_BOW"
+msgstr "粗糙弓"
+
+#. Finewood Bow
+msgid "ITEM_FINEWOOD_BOW"
+msgstr "細木弓"
+
+#. Arbalest
+msgid "ITEM_ARBALEST"
+msgstr "重弩"
+
+#. Staff of Embers
+msgid "ITEM_STAFF_OF_EMBERS"
+msgstr "餘燼法杖"
+
+#. Staff of Frost
+msgid "ITEM_STAFF_OF_FROST"
+msgstr "冰霜法杖"
+
+#. Staff of Protection
+msgid "ITEM_STAFF_OF_PROTECTION"
+msgstr "護盾法杖"
+
+#. Butcher Knife
+msgid "ITEM_BUTCHER_KNIFE"
+msgstr "屠宰刀"
+
+#. Dead Raiser
+msgid "ITEM_DEAD_RAISER"
+msgstr "喚骸法杖"
+
+#. Wood Shield
+msgid "ITEM_WOOD_SHIELD"
+msgstr "木盾"
+
+#. Bronze Buckler
+msgid "ITEM_BRONZE_BUCKLER"
+msgstr "青銅圓盾"
+
+#. Iron Buckler
+msgid "ITEM_IRON_BUCKLER"
+msgstr "鐵圓盾"
+
+#. Silver Shield
+msgid "ITEM_SILVER_SHIELD"
+msgstr "銀盾"
+
+#. Rag Tunic
+msgid "ITEM_RAG_TUNIC"
+msgstr "破布上衣"
+
+#. Leather Tunic
+msgid "ITEM_LEATHER_TUNIC"
+msgstr "皮甲上衣"
+
+#. Leather Helmet
+msgid "ITEM_LEATHER_HELM"
+msgstr "皮頭盔"
+
+#. Bronze Plate Cuirass
+msgid "ITEM_BRONZE_CUIRASS"
+msgstr "青銅胸甲"
+
+#. Wolf Fur Cape
+msgid "ITEM_WOLF_FUR_CAPE"
+msgstr "狼毛披風"
+
+#. Hard Antler
+msgid "ITEM_HARD_ANTLER"
+msgstr "堅硬鹿角"
+
+#. Swamp Key
+msgid "ITEM_SWAMP_KEY"
+msgstr "沼澤鑰匙"
+
+#. Wishbone
+msgid "ITEM_WISHBONE"
+msgstr "許願骨"
+
+#. Dragon Tears
+msgid "ITEM_DRAGON_TEAR"
+msgstr "龍淚"
+
+#. Torn Spirit
+msgid "ITEM_TORN_SPIRIT"
+msgstr "撕裂之魂"
+
+#. Majestic Carapace
+msgid "ITEM_QUEEN_DROP"
+msgstr "女王甲殼"
+
+#. Ashlands Relic
+msgid "ITEM_ASHLANDS_RELIC"
+msgstr "灰燼遺物"
+
+#. Crown of Valheim
+msgid "ITEM_CROWN_OF_VALHEIM"
+msgstr "英靈之冠"
+
+#. Eikthyr Trophy
+msgid "ITEM_TROPHY_EIKTHYR"
+msgstr "艾克瑟戰利品"
+
+#. The Elder Trophy
+msgid "ITEM_TROPHY_ELDER"
+msgstr "長老戰利品"
+
+#. Bonemass Trophy
+msgid "ITEM_TROPHY_BONEMASS"
+msgstr "骨塊戰利品"
+
+#. Moder Trophy
+msgid "ITEM_TROPHY_MODER"
+msgstr "莫德戰利品"
+
+#. Yagluth Trophy
+msgid "ITEM_TROPHY_YAGLUTH"
+msgstr "亞格魯斯戰利品"
+
+#. The Queen Trophy
+msgid "ITEM_TROPHY_QUEEN"
+msgstr "女王戰利品"
+
+#. Fader Trophy
+msgid "ITEM_TROPHY_FADER"
+msgstr "法德戰利品"
+
+#. Frost Sovereign Trophy
+msgid "ITEM_TROPHY_FROST_SOVEREIGN"
+msgstr "冰霜君王戰利品"

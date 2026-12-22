@@ -81,6 +81,32 @@ func _ready() -> void:
 	layer = 12
 	visible = false
 	_build_ui()
+	EventBus.language_changed.connect(_on_language_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_locale: String) -> void:
+	if _save_status_label != null:
+		_save_status_label.text = tr("INV_FOOTER_HINT")
+	if _pvp_button != null and _player != null:
+		_pvp_button.text = tr("INV_PVP_ON") if _player.survival_stats.pvp_enabled else tr("INV_PVP_OFF")
+	refresh()
+
+
+func _item_label(it: ItemData, fallback_id: StringName = &"") -> String:
+	if it != null:
+		return LocaleManager.tr_key_or("ITEM_" + String(it.id).to_upper(), it.display_name)
+	return LocaleManager.tr_key_or("ITEM_" + String(fallback_id).to_upper(), String(fallback_id))
+
+
+func _station_label(sid: StringName) -> String:
+	if sid == &"":
+		return tr("INV_HAND_CRAFTING")
+	return LocaleManager.tr_key_or("STATION_" + String(sid).to_upper(), String(sid).replace("_", " ").capitalize())
 
 
 func _process(delta: float) -> void:
@@ -191,7 +217,7 @@ func refresh() -> void:
 	_refresh_chest_panel()
 	_refresh_right_panel()
 	_refresh_repair_button()
-	_pvp_button.text = "PvP: ON" if _player.survival_stats.pvp_enabled else "PvP: OFF"
+	_pvp_button.text = tr("INV_PVP_ON") if _player.survival_stats.pvp_enabled else tr("INV_PVP_OFF")
 	_pvp_button.modulate = Color(1.0, 0.45, 0.38) if _player.survival_stats.pvp_enabled else Color(0.75, 0.94, 0.78)
 
 
@@ -221,24 +247,24 @@ func _build_ui() -> void:
 	main_vb.add_child(header)
 
 	var title: Label = Label.new()
-	title.text = "VIKING INVENTORY, EQUIPMENT & CRAFTING"
+	title.text = "INV_TITLE"
 	title.add_theme_font_size_override("font_size", 16)
 	title.modulate = Color(0.96, 0.84, 0.54)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	_pvp_button = Button.new()
-	_pvp_button.text = "PvP: OFF"
+	_pvp_button.text = tr("INV_PVP_OFF")
 	_pvp_button.pressed.connect(_on_pvp_pressed)
 	header.add_child(_pvp_button)
 
 	var save_btn: Button = Button.new()
-	save_btn.text = "Save World"
+	save_btn.text = "INV_SAVE_WORLD"
 	save_btn.pressed.connect(_on_save_pressed)
 	header.add_child(save_btn)
 
 	var close_btn: Button = Button.new()
-	close_btn.text = "Close [Tab]"
+	close_btn.text = "INV_CLOSE"
 	close_btn.pressed.connect(close_screen)
 	header.add_child(close_btn)
 
@@ -256,7 +282,7 @@ func _build_ui() -> void:
 	_save_status_label = Label.new()
 	_save_status_label.add_theme_font_size_override("font_size", 11)
 	_save_status_label.modulate = Color(0.70, 0.90, 0.70)
-	_save_status_label.text = "Drag items to rearrange/equip/drop · RMB Use/Equip · Shift+Click Split/Move · Ctrl+Click Drop"
+	_save_status_label.text = tr("INV_FOOTER_HINT")
 	main_vb.add_child(_save_status_label)
 
 	_build_tooltip()
@@ -272,7 +298,7 @@ func _build_character_equip_column() -> PanelContainer:
 	pc.add_child(vb)
 
 	var hdr: Label = Label.new()
-	hdr.text = "CHARACTER & GEAR"
+	hdr.text = "INV_CHAR_GEAR"
 	hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hdr.add_theme_font_size_override("font_size", 12)
 	hdr.modulate = Color(0.96, 0.84, 0.54)
@@ -455,7 +481,7 @@ func _build_bag_column() -> PanelContainer:
 	ctrl_hb.add_theme_constant_override("separation", 4)
 	vb.add_child(ctrl_hb)
 
-	for pair: Array in [[&"all", "All"], [&"gear", "Gear"], [&"food", "Food"], [&"mats", "Mats"]]:
+	for pair: Array in [[&"all", "INV_FILTER_ALL"], [&"gear", "INV_FILTER_GEAR"], [&"food", "INV_FILTER_FOOD"], [&"mats", "INV_FILTER_MATS"]]:
 		var key: StringName = pair[0] as StringName
 		var btn: Button = Button.new()
 		btn.text = String(pair[1])
@@ -472,7 +498,7 @@ func _build_bag_column() -> PanelContainer:
 	ctrl_hb.add_child(spacer)
 
 	var sort_btn: Button = Button.new()
-	sort_btn.text = "Sort"
+	sort_btn.text = "INV_SORT"
 	sort_btn.add_theme_font_size_override("font_size", 11)
 	sort_btn.pressed.connect(func() -> void:
 		if _player != null:
@@ -481,14 +507,14 @@ func _build_bag_column() -> PanelContainer:
 	ctrl_hb.add_child(sort_btn)
 
 	_stack_chest_btn = Button.new()
-	_stack_chest_btn.text = "Stack->Chest"
+	_stack_chest_btn.text = "INV_STACK_CHEST"
 	_stack_chest_btn.add_theme_font_size_override("font_size", 11)
 	_stack_chest_btn.visible = false
 	_stack_chest_btn.pressed.connect(_on_stack_all_to_chest)
 	ctrl_hb.add_child(_stack_chest_btn)
 
 	var bag_hdr: Label = Label.new()
-	bag_hdr.text = "Row 1 = Hotbar (1–8)  |  Bag (8×4)"
+	bag_hdr.text = "INV_BAG_HDR"
 	bag_hdr.add_theme_font_size_override("font_size", 10)
 	bag_hdr.modulate = Color(0.76, 0.80, 0.86)
 	vb.add_child(bag_hdr)
@@ -545,7 +571,7 @@ func _build_crafting_column() -> PanelContainer:
 	pc.add_child(vb)
 
 	_station_lbl = Label.new()
-	_station_lbl.text = "HAND CRAFTING"
+	_station_lbl.text = tr("INV_HAND_CRAFTING")
 	_station_lbl.add_theme_font_size_override("font_size", 13)
 	_station_lbl.modulate = Color(0.98, 0.84, 0.46)
 	vb.add_child(_station_lbl)
@@ -553,7 +579,7 @@ func _build_crafting_column() -> PanelContainer:
 	var tabs_hb: HBoxContainer = HBoxContainer.new()
 	tabs_hb.add_theme_constant_override("separation", 4)
 	vb.add_child(tabs_hb)
-	for pair: Array in [[&"craft", "Craft"], [&"upgrade", "Upgrade"], [&"skills", "Skills"]]:
+	for pair: Array in [[&"craft", "INV_TAB_CRAFT"], [&"upgrade", "INV_TAB_UPGRADE"], [&"skills", "INV_TAB_SKILLS"]]:
 		var key: StringName = pair[0] as StringName
 		var btn: Button = Button.new()
 		btn.text = String(pair[1])
@@ -583,7 +609,7 @@ func _build_crafting_column() -> PanelContainer:
 	_detail_lbl = Label.new()
 	_detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_lbl.add_theme_font_size_override("font_size", 11)
-	_detail_lbl.text = "Select a recipe or gear item above."
+	_detail_lbl.text = tr("INV_DETAIL_SELECT")
 	_detail_panel.add_child(_detail_lbl)
 
 	var act_hb: HBoxContainer = HBoxContainer.new()
@@ -591,14 +617,14 @@ func _build_crafting_column() -> PanelContainer:
 	vb.add_child(act_hb)
 
 	_repair_btn = Button.new()
-	_repair_btn.text = "🔨 Repair (0)"
+	_repair_btn.text = tr("INV_REPAIR_FMT") % 0
 	_repair_btn.custom_minimum_size = Vector2(124, 34)
 	_repair_btn.visible = false
 	_repair_btn.pressed.connect(_on_repair_pressed)
 	act_hb.add_child(_repair_btn)
 
 	_action_btn = Button.new()
-	_action_btn.text = "Craft"
+	_action_btn.text = tr("INV_CRAFT_BTN")
 	_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action_btn.custom_minimum_size = Vector2(0, 34)
 	_action_btn.pressed.connect(_on_primary_action_pressed)
@@ -677,17 +703,17 @@ func _refresh_equip_panel() -> void:
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
 	var res_list: PackedStringArray = PackedStringArray()
 	if inv.has_frost_resist_gear():
-		res_list.append("Frost")
+		res_list.append(tr("INV_RES_FROST"))
 	if _player.survival_stats.active_effects.has(&"poison_resist"):
-		res_list.append("Poison")
+		res_list.append(tr("INV_RES_POISON"))
 	var move_pct: int = 80 if inv.is_encumbered(_player.survival_stats.get_extra_carry_weight()) else 100
-	_stats_footer.text = "Armor: %.0f  |  Move: %d%%\nWeight: %.0f / %.0f\nComfort: %d  |  Res: %s" % [
+	_stats_footer.text = tr("INV_STATS_FMT") % [
 		inv.get_total_armor(),
 		move_pct,
 		inv.get_total_weight(),
 		max_w,
 		_player.survival_stats.comfort_level,
-		", ".join(res_list) if not res_list.is_empty() else "None",
+		", ".join(res_list) if not res_list.is_empty() else tr("INV_RES_NONE"),
 	]
 
 
@@ -695,7 +721,7 @@ func _refresh_bag_panel() -> void:
 	var inv: InventoryComponent = _player.inventory_component
 	var cur_w: float = inv.get_total_weight()
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + _player.survival_stats.get_extra_carry_weight()
-	_weight_lbl.text = "Weight: %.0f / %.0f" % [cur_w, max_w]
+	_weight_lbl.text = tr("INV_WEIGHT_FMT") % [cur_w, max_w]
 	_weight_bar.max_value = max_w
 	_weight_bar.value = minf(cur_w, max_w)
 	_weight_bar.modulate = Color(0.95, 0.32, 0.26) if cur_w > max_w else (Color(0.96, 0.80, 0.28) if cur_w > max_w * 0.8 else Color(0.45, 0.88, 0.52))
@@ -738,7 +764,7 @@ func _refresh_chest_panel() -> void:
 
 	if not _infinite_supply_items.is_empty():
 		_chest_panel.visible = true
-		_chest_title_lbl.text = "%s (Click to take stack)" % _supply_title
+		_chest_title_lbl.text = tr("INV_SUPPLY_TITLE_FMT") % _supply_title
 		for iid: StringName in _infinite_supply_items:
 			var it: ItemData = ItemDatabase.get_item(iid)
 			if it == null:
@@ -748,7 +774,7 @@ func _refresh_chest_panel() -> void:
 			btn.icon = ItemIconLibrary.get_icon(it)
 			btn.expand_icon = true
 			var give_amt: int = 1 if it.is_equippable() else mini(it.max_stack, 25)
-			btn.text = "%s x%d" % [it.display_name.left(9), give_amt]
+			btn.text = "%s x%d" % [_item_label(it, iid).left(9), give_amt]
 			btn.pressed.connect(func() -> void:
 				if _player != null:
 					_player.give_item(iid, give_amt)
@@ -759,7 +785,7 @@ func _refresh_chest_panel() -> void:
 
 	if _active_chest != null and is_instance_valid(_active_chest):
 		_chest_panel.visible = true
-		_chest_title_lbl.text = "Storage Chest (%d/%d — Click to take, Shift+Click bag to store)" % [_active_chest.chest_items.size(), BuildPiece.MAX_CHEST_SLOTS]
+		_chest_title_lbl.text = tr("INV_CHEST_TITLE_FMT") % [_active_chest.chest_items.size(), BuildPiece.MAX_CHEST_SLOTS]
 		for i: int in range(_active_chest.chest_items.size()):
 			var entry: Dictionary = _active_chest.chest_items[i]
 			var iid: StringName = StringName(entry["id"])
@@ -768,7 +794,7 @@ func _refresh_chest_panel() -> void:
 			btn.add_theme_font_size_override("font_size", 10)
 			btn.icon = ItemIconLibrary.get_icon(it) if it != null else ItemIconLibrary.get_icon_by_id(iid)
 			btn.expand_icon = true
-			btn.text = "%s x%d" % [(it.display_name if it != null else String(iid)).left(9), int(entry["amount"])]
+			btn.text = "%s x%d" % [_item_label(it, iid).left(9), int(entry["amount"])]
 			btn.pressed.connect(_on_chest_withdraw.bind(i))
 			_chest_grid.add_child(btn)
 		return
@@ -778,9 +804,9 @@ func _refresh_chest_panel() -> void:
 
 func _refresh_right_panel() -> void:
 	if _station_filter != &"":
-		_station_lbl.text = "%s  Lv. %d" % [_station_title.to_upper(), _active_station_level]
+		_station_lbl.text = tr("INV_STATION_LV_FMT") % [_station_label(_station_filter).to_upper(), _active_station_level]
 	else:
-		_station_lbl.text = "HAND CRAFTING"
+		_station_lbl.text = tr("INV_HAND_CRAFTING")
 
 	for k_var: Variant in _tab_btns.keys():
 		var k: StringName = k_var as StringName
@@ -835,8 +861,8 @@ func _build_craft_tab() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.icon = ItemIconLibrary.get_icon(res)
 		btn.expand_icon = true
-		var badge: String = "  [Lv.%d Req]" % rec.required_level if level_locked else ""
-		btn.text = "%s x%d%s" % [res.display_name, rec.result_amount, badge]
+		var badge: String = (tr("INV_LV_REQ_FMT") % rec.required_level) if level_locked else ""
+		btn.text = "%s x%d%s" % [_item_label(res, rec.result_item_id), rec.result_amount, badge]
 		if level_locked:
 			btn.modulate = Color(0.96, 0.72, 0.34, 0.72)
 		elif not can_do:
@@ -853,20 +879,20 @@ func _build_craft_tab() -> void:
 
 	_detail_panel.visible = true
 	_action_btn.visible = true
-	_action_btn.text = "Craft"
+	_action_btn.text = tr("INV_CRAFT_BTN")
 	if _selected_recipe == null:
-		_detail_lbl.text = "No recipes available at this station."
+		_detail_lbl.text = tr("INV_CRAFT_EMPTY")
 		_action_btn.disabled = true
 		return
 	var r_it: ItemData = ItemDatabase.get_item(_selected_recipe.result_item_id)
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("%s x%d  (Station Lv.%d)" % [r_it.display_name if r_it != null else String(_selected_recipe.result_item_id), _selected_recipe.result_amount, _selected_recipe.required_level])
+	lines.append(tr("INV_RECIPE_HDR_FMT") % [_item_label(r_it, _selected_recipe.result_item_id), _selected_recipe.result_amount, _selected_recipe.required_level])
 	for mk: StringName in _selected_recipe.ingredients.keys():
 		var need: int = int(_selected_recipe.ingredients[mk])
 		var have: int = inv.get_item_count(mk)
 		var mi: ItemData = ItemDatabase.get_item(mk)
 		var mark: String = "[OK]" if (have >= need or GameConfig.nocost) else "[X]"
-		lines.append(" %s %s: %d / %d" % [mark, mi.display_name if mi != null else String(mk), have, need])
+		lines.append(" %s %s: %d / %d" % [mark, _item_label(mi, mk), have, need])
 	_detail_lbl.text = "\n".join(lines)
 	_action_btn.disabled = not inv.can_craft(_selected_recipe, stations, _active_station_level)
 
@@ -894,7 +920,7 @@ func _build_upgrade_tab() -> void:
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.icon = ItemIconLibrary.get_icon(it)
 		btn.expand_icon = true
-		btn.text = "%s  *%d -> *%d" % [it.display_name, q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
+		btn.text = "%s  *%d -> *%d" % [_item_label(it), q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
 		if _selected_upgrade_idx == idx:
 			btn.text = "> " + btn.text
 		btn.pressed.connect(func() -> void:
@@ -905,9 +931,9 @@ func _build_upgrade_tab() -> void:
 
 	_detail_panel.visible = true
 	_action_btn.visible = true
-	_action_btn.text = "Upgrade"
+	_action_btn.text = tr("INV_UPGRADE_BTN")
 	if _selected_upgrade_idx < 0 or _selected_upgrade_idx >= InventoryComponent.TOTAL_SLOTS or inv.slots[_selected_upgrade_idx] == null:
-		_detail_lbl.text = "No upgradeable gear here."
+		_detail_lbl.text = tr("INV_UPGRADE_EMPTY")
 		_action_btn.disabled = true
 		return
 	var sel: Dictionary = inv.slots[_selected_upgrade_idx] as Dictionary
@@ -917,10 +943,10 @@ func _build_upgrade_tab() -> void:
 	var mat_id: StringName = &"wood" if sit.tier <= 1 else (&"bronze" if sit.tier == 2 else (&"iron" if sit.tier == 3 else &"silver"))
 	var mat_cost: int = cur_q * 4
 	var have: int = inv.get_item_count(mat_id)
-	_detail_lbl.text = "%s (*%d -> *%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability" % [
-		sit.display_name, cur_q, cur_q + 1,
-		String(sit.repair_station).capitalize(), req_lv,
-		String(mat_id).capitalize(), have, mat_cost,
+	_detail_lbl.text = tr("INV_UPGRADE_DETAIL_FMT") % [
+		_item_label(sit), cur_q, cur_q + 1,
+		_station_label(sit.repair_station), req_lv,
+		_item_label(ItemDatabase.get_item(mat_id), mat_id), have, mat_cost,
 	]
 	_action_btn.disabled = cur_q >= InventoryComponent.MAX_QUALITY or (not GameConfig.nocost and (_active_station_level < req_lv or have < mat_cost or sit.repair_station != _station_filter))
 
@@ -932,7 +958,7 @@ func _build_skills_tab() -> void:
 		var lv: int = _player.skill_component.get_level(s)
 		var hb: HBoxContainer = HBoxContainer.new()
 		var lbl: Label = Label.new()
-		lbl.text = "%s: %d" % [SkillComponent.format_skill_name(s), lv]
+		lbl.text = "%s: %d" % [LocaleManager.tr_key_or("SKILL_" + String(s).to_upper(), SkillComponent.format_skill_name(s)), lv]
 		lbl.custom_minimum_size = Vector2(145, 0)
 		lbl.add_theme_font_size_override("font_size", 11)
 		hb.add_child(lbl)
@@ -955,7 +981,7 @@ func _refresh_repair_button() -> void:
 		return
 	var inv: InventoryComponent = _player.inventory_component
 	var repairable: Array[int] = inv.find_repairable_slot_indices(_station_filter, _active_station_level)
-	_repair_btn.text = "🔨 Repair (%d)" % repairable.size()
+	_repair_btn.text = tr("INV_REPAIR_FMT") % repairable.size()
 	_repair_btn.disabled = repairable.is_empty()
 	if repairable.is_empty():
 		var wrong_station_hint: String = ""
@@ -965,11 +991,11 @@ func _refresh_repair_button() -> void:
 				var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
 				if it != null and it.max_durability > 0.0 and float(sd.get("durability", it.max_durability)) < inv.get_slot_max_durability(sd) - 0.01:
 					if it.repair_station != _station_filter:
-						wrong_station_hint = "Needs %s to repair %s" % [String(it.repair_station).capitalize(), it.display_name]
+						wrong_station_hint = tr("INV_REPAIR_NEEDS_FMT") % [_station_label(it.repair_station), _item_label(it)]
 						break
-		_repair_btn.tooltip_text = wrong_station_hint if not wrong_station_hint.is_empty() else "Nothing to repair here"
+		_repair_btn.tooltip_text = wrong_station_hint if not wrong_station_hint.is_empty() else tr("INV_REPAIR_NONE")
 	else:
-		_repair_btn.tooltip_text = "Click: repair 1 item (Free) · Shift+Click: repair all (%d)" % repairable.size()
+		_repair_btn.tooltip_text = tr("INV_REPAIR_TIP_FMT") % repairable.size()
 
 
 func _on_repair_pressed() -> void:
@@ -989,8 +1015,9 @@ func _on_repair_pressed() -> void:
 		if inv.repair_slot_index(repairable[0]):
 			count = 1
 	ProceduralAudio.play_sfx(&"build_place", -6.0)
-	_save_status_label.text = "Repaired %d item(s) for free at %s!" % [count, _station_title]
-	EventBus.notification_posted.emit("Repaired %d item(s) at %s!" % [count, _station_title], Color(0.62, 0.96, 0.68))
+	var st_disp: String = _station_label(_station_filter)
+	_save_status_label.text = tr("INV_REPAIRED_FMT") % [count, st_disp]
+	EventBus.notification_posted.emit(tr("INV_REPAIRED_NOTIFY_FMT") % [count, st_disp], Color(0.62, 0.96, 0.68))
 	refresh()
 
 
@@ -1090,25 +1117,25 @@ func _on_slot_hovered(_node: Control, it: ItemData, sd: Dictionary) -> void:
 		return
 	var lines: PackedStringArray = PackedStringArray()
 	var q: int = int(sd.get("quality", 1))
-	lines.append("%s%s" % [it.display_name, ("  *%d" % q) if q > 1 else ""])
+	lines.append("%s%s" % [_item_label(it), ("  *%d" % q) if q > 1 else ""])
 	if not it.description.is_empty():
 		lines.append(it.description)
-	lines.append("Weight: %.1f  |  Tier %d" % [it.weight * float(sd.get("amount", 1)), it.tier])
+	lines.append(tr("INV_TIP_WEIGHT_TIER_FMT") % [it.weight * float(sd.get("amount", 1)), it.tier])
 	if it.damage > 0.0:
-		lines.append("Dmg: %.0f  |  Block: %.0f (x%.1f)" % [it.damage * (1.0 + float(q - 1) * 0.2), it.block_armor, it.parry_bonus])
+		lines.append(tr("INV_TIP_DMG_BLOCK_FMT") % [it.damage * (1.0 + float(q - 1) * 0.2), it.block_armor, it.parry_bonus])
 	if it.armor_value > 0.0:
-		lines.append("Armor: %.0f%s" % [it.armor_value + float(q - 1) * 2.0, "  |  Frost Resist" if it.frost_resist else ""])
+		lines.append(tr("INV_TIP_ARMOR_FMT") % [it.armor_value + float(q - 1) * 2.0, tr("INV_TIP_FROST_RESIST") if it.frost_resist else ""])
 	if it.category == ItemData.Category.FOOD:
-		lines.append("HP +%.0f  Stam +%.0f  Eitr +%.0f  (%ds)" % [it.food_health, it.food_stamina, it.food_eitr, int(it.food_duration)])
+		lines.append(tr("INV_TIP_FOOD_FMT") % [it.food_health, it.food_stamina, it.food_eitr, int(it.food_duration)])
 	if it.max_durability > 0.0:
 		var max_d: float = it.max_durability * (1.0 + float(q - 1) * 0.25)
 		var cur_d: float = float(sd.get("durability", max_d))
 		_tooltip_dur_bar.visible = true
 		_tooltip_dur_bar.value = clampf(cur_d / max_d, 0.0, 1.0)
-		lines.append("Durability: %.0f / %.0f  |  Repairs at: %s" % [cur_d, max_d, String(it.repair_station).capitalize()])
+		lines.append(tr("INV_TIP_DUR_FMT") % [cur_d, max_d, _station_label(it.repair_station)])
 	else:
 		_tooltip_dur_bar.visible = false
-	lines.append("[RMB] Use/Equip · [Shift] Split/Move · [Ctrl] Drop")
+	lines.append(tr("INV_TIP_CONTROLS"))
 	_tooltip_lbl.text = "\n".join(lines)
 	_tooltip.visible = true
 

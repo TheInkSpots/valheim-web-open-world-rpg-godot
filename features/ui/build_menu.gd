@@ -8,11 +8,11 @@ signal piece_selected(piece_id: StringName)
 signal closed()
 
 const CATEGORIES: Array[Dictionary] = [
-	{"id": &"all", "label": "All"},
-	{"id": &"structure", "label": "Structure"},
-	{"id": &"crafting", "label": "Crafting"},
-	{"id": &"furniture", "label": "Furniture"},
-	{"id": &"ship", "label": "Vessels"},
+	{"id": &"all", "label": "BUILD_CAT_ALL"},
+	{"id": &"structure", "label": "BUILD_CAT_STRUCTURE"},
+	{"id": &"crafting", "label": "BUILD_CAT_CRAFTING"},
+	{"id": &"furniture", "label": "BUILD_CAT_FURNITURE"},
+	{"id": &"ship", "label": "BUILD_CAT_SHIP"},
 ]
 
 var _player: PlayerController = null
@@ -40,6 +40,17 @@ func _ready() -> void:
 	_tab_normal = _make_style(Color(0.10, 0.08, 0.06, 0.88), Color(0.46, 0.36, 0.22, 0.72), 4, 6, 1)
 	_tab_active = _make_style(Color(0.22, 0.16, 0.09, 0.96), Color(0.98, 0.80, 0.34, 0.98), 4, 6, 2)
 	_build_ui()
+	EventBus.language_changed.connect(_on_language_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_locale: String) -> void:
+	_refresh_category_tabs()
+	_refresh_grid()
 
 
 func bind_player(player: PlayerController) -> void:
@@ -95,7 +106,7 @@ func _build_ui() -> void:
 	vbox.add_child(hdr)
 
 	var title: Label = Label.new()
-	title.text = "HAMMER BUILD MENU"
+	title.text = "BUILD_TITLE"
 	title.add_theme_font_size_override("font_size", 16)
 	title.modulate = Color(0.96, 0.84, 0.54)
 	hdr.add_child(title)
@@ -107,7 +118,7 @@ func _build_ui() -> void:
 	hdr.add_child(_active_lbl)
 
 	var close_btn: Button = Button.new()
-	close_btn.text = "Close [B]"
+	close_btn.text = "BUILD_CLOSE"
 	close_btn.focus_mode = Control.FOCUS_ALL
 	close_btn.pressed.connect(close_menu)
 	hdr.add_child(close_btn)
@@ -170,13 +181,13 @@ func _matches_category(p: BuildPieceData) -> bool:
 
 
 func _station_tag(req: StringName) -> String:
-	match req:
-		&"workbench": return "Workbench"
-		&"stonecutter": return "Stonecutter"
-		&"black_forge": return "Black Forge"
-		&"artisan_table": return "Artisan"
-		&"": return "Free"
-		_: return String(req).replace("_", " ").capitalize()
+	if req == &"":
+		return tr("STATION_FREE")
+	return LocaleManager.tr_key_or("STATION_" + String(req).to_upper(), String(req).replace("_", " ").capitalize())
+
+
+func _piece_label(pid: StringName, fallback: String) -> String:
+	return LocaleManager.tr_key_or("PIECE_" + String(pid).to_upper(), fallback)
 
 
 func _refresh_grid() -> void:
@@ -187,7 +198,8 @@ func _refresh_grid() -> void:
 		ch.queue_free()
 
 	var sel_data: BuildPieceData = ItemDatabase.get_build_piece(_selected_piece_id)
-	_active_lbl.text = "Selected: %s" % (sel_data.display_name if sel_data != null else "None")
+	var sel_name: String = _piece_label(_selected_piece_id, sel_data.display_name) if sel_data != null else tr("BUILD_NONE")
+	_active_lbl.text = tr("BUILD_SELECTED_FMT") % sel_name
 
 	var inv: InventoryComponent = _player.inventory_component if (_player != null and is_instance_valid(_player)) else null
 	for pid: StringName in ItemDatabase.build_piece_order:
@@ -243,7 +255,7 @@ func _create_piece_card(pid: StringName, p: BuildPieceData, inv: InventoryCompon
 	top.add_child(meta)
 
 	var name_lbl: Label = Label.new()
-	name_lbl.text = p.display_name
+	name_lbl.text = _piece_label(pid, p.display_name)
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_lbl.max_lines_visible = 2
 	name_lbl.add_theme_font_size_override("font_size", 12)

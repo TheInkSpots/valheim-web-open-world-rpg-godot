@@ -87,6 +87,8 @@ func _exit_tree() -> void:
 		EventBus.world_saved.disconnect(_on_world_saved)
 	if EventBus.browser_shortcut_blocked.is_connected(_on_browser_shortcut_blocked):
 		EventBus.browser_shortcut_blocked.disconnect(_on_browser_shortcut_blocked)
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
 
 
 func bind_player(player: PlayerController) -> void:
@@ -161,6 +163,7 @@ func _connect_signals() -> void:
 	EventBus.player_chill_changed.connect(_on_chill_changed)
 	EventBus.world_saved.connect(_on_world_saved)
 	EventBus.browser_shortcut_blocked.connect(_on_browser_shortcut_blocked)
+	EventBus.language_changed.connect(_on_language_changed)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
@@ -216,7 +219,7 @@ func _build_hud_tree() -> void:
 	tr_vbox.add_child(biome_row)
 
 	_biome_label = Label.new()
-	_biome_label.text = "MEADOWS"
+	_biome_label.text = LocaleManager.tr_key_or("BIOME_MEADOWS", "MEADOWS").to_upper()
 	_biome_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_biome_label.add_theme_font_size_override("font_size", 13)
 	_biome_label.modulate = Color(0.98, 0.84, 0.50)
@@ -258,7 +261,7 @@ func _build_hud_tree() -> void:
 	tr_vbox.add_child(_online_label)
 
 	var map_hint: Label = Label.new()
-	map_hint.text = "[M] Map  [Tab] Bag  [O] Players"
+	map_hint.text = "HUD_MAP_HINT"
 	map_hint.add_theme_font_size_override("font_size", 9)
 	map_hint.modulate = Color(0.76, 0.72, 0.64)
 	tr_vbox.add_child(map_hint)
@@ -723,7 +726,7 @@ func _on_status_effects_changed(effects: Dictionary) -> void:
 			"no_skill_drain": col = Color(0.98, 0.86, 0.42)
 		pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(col.darkened(0.68), col, 3, 3, 1))
 		var lbl: Label = Label.new()
-		lbl.text = "%s %ds" % [eff_name.replace("_", " ").capitalize().left(8), int(effects[k])]
+		lbl.text = "%s %ds" % [LocaleManager.tr_key_or("EFFECT_" + eff_name.to_upper(), eff_name.replace("_", " ").capitalize().left(8)), int(effects[k])]
 		lbl.add_theme_font_size_override("font_size", 9)
 		lbl.modulate = col.lightened(0.25)
 		pill.add_child(lbl)
@@ -735,22 +738,47 @@ func _on_prompt_changed(prompt_text: String) -> void:
 	_prompt_label.text = prompt_text
 
 
+var _last_biome_name: String = "Meadows"
+var _last_wind_dir: Vector2 = Vector2(1.0, -1.0)
+var _last_wind_strength: float = 0.55
+var _last_day_num: int = 1
+var _last_norm_time: float = 0.25
+var _last_is_night: bool = false
+
+
+func _on_language_changed(_locale: String) -> void:
+	_on_biome_changed(0, _last_biome_name)
+	_on_time_updated(_last_day_num, _last_norm_time, _last_is_night)
+	_on_wind_changed(_last_wind_dir, _last_wind_strength)
+	_refresh_online_label()
+	_refresh_gear_strip()
+
+
 func _on_biome_changed(_biome_id: int, biome_name: String) -> void:
-	_biome_label.text = biome_name.to_upper()
+	_last_biome_name = biome_name
+	var bkey: String = "BIOME_" + biome_name.to_upper().replace(" ", "_")
+	_biome_label.text = LocaleManager.tr_key_or(bkey, biome_name).to_upper()
 
 
 func _on_time_updated(day_num: int, norm_time: float, is_night: bool) -> void:
+	_last_day_num = day_num
+	_last_norm_time = norm_time
+	_last_is_night = is_night
 	var hour: int = int(norm_time * 24.0)
-	_clock_label.text = "Day %d | %02d:00 (%s) | %s" % [day_num, hour, "Night" if is_night else "Day", WorldClock.get_weather_name()]
+	var w_raw: String = WorldClock.get_weather_name()
+	var w_txt: String = LocaleManager.tr_key_or("WEATHER_" + w_raw.to_upper().replace(" ", "_"), w_raw)
+	_clock_label.text = tr("HUD_CLOCK_FMT") % [day_num, hour, tr("HUD_TIME_NIGHT") if is_night else tr("HUD_TIME_DAY"), w_txt]
 	if _day_bar != null:
 		_day_bar.value = clampf(norm_time, 0.0, 1.0)
 
 
 func _on_wind_changed(wind_dir: Vector2, strength: float) -> void:
+	_last_wind_dir = wind_dir
+	_last_wind_strength = strength
 	var deg: float = fposmod(rad_to_deg(atan2(wind_dir.y, wind_dir.x)) + 360.0, 360.0)
-	var dirs: PackedStringArray = PackedStringArray(["E", "SE", "S", "SW", "W", "NW", "N", "NE"])
+	var dir_keys: PackedStringArray = PackedStringArray(["DIR_E", "DIR_SE", "DIR_S", "DIR_SW", "DIR_W", "DIR_NW", "DIR_N", "DIR_NE"])
 	var idx: int = int(round(deg / 45.0)) % 8
-	_wind_label.text = "Wind: %s (%d%%)" % [dirs[idx], int(strength * 100.0)]
+	_wind_label.text = tr("HUD_WIND_FMT") % [tr(dir_keys[idx]), int(strength * 100.0)]
 
 
 func _on_boss_updated(boss_name: String, hp: float, max_hp: float, active: bool) -> void:
@@ -766,8 +794,8 @@ func _on_build_mode_changed(active: bool, piece_id: StringName, support_ratio: f
 	if not active:
 		return
 	var p: BuildPieceData = ItemDatabase.get_build_piece(piece_id)
-	var pname: String = p.display_name if p != null else String(piece_id)
-	_build_banner.text = "BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu" % [pname, int(support_ratio * 100.0)]
+	var pname: String = LocaleManager.tr_key_or("PIECE_" + String(piece_id).to_upper(), p.display_name if p != null else String(piece_id))
+	_build_banner.text = tr("HUD_BUILD_BANNER_FMT") % [pname, int(support_ratio * 100.0)]
 	_build_banner.modulate = Color(0.65, 0.96, 0.65) if can_place else Color(0.98, 0.45, 0.35)
 
 
@@ -775,14 +803,14 @@ func _on_sailing_changed(active: bool, ship_name: String, throttle: int, wind_an
 	_sailing_panel.visible = active
 	if not active:
 		return
-	var chevrons: String = "STOP"
+	var chevrons: String = tr("HUD_SAIL_STOP")
 	match throttle:
-		-1: chevrons = "REVERSE"
-		1: chevrons = "> PADDLE"
-		2: chevrons = ">> HALF SAIL"
-		3: chevrons = ">>> FULL SAIL"
+		-1: chevrons = tr("HUD_SAIL_REVERSE")
+		1: chevrons = tr("HUD_SAIL_PADDLE")
+		2: chevrons = tr("HUD_SAIL_HALF")
+		3: chevrons = tr("HUD_SAIL_FULL")
 	var headwind: bool = absf(wind_angle_deg) > 135.0
-	_sailing_banner.text = "%s  |  %s  |  %.1f kt  |  %s" % [ship_name, chevrons, speed_knots, "HEADWIND (TACK/PADDLE!)" if headwind else "GOOD WIND"]
+	_sailing_banner.text = tr("HUD_SAIL_FMT") % [ship_name, chevrons, speed_knots, tr("HUD_SAIL_HEADWIND") if headwind else tr("HUD_SAIL_GOODWIND")]
 
 
 func _on_forsaken_updated(power_id: StringName, active_rem: float, cd_rem: float) -> void:
@@ -799,7 +827,7 @@ func _on_forsaken_updated(power_id: StringName, active_rem: float, cd_rem: float
 		_dock_right_lbl.text = "[F]\n%dm" % int(ceil(cd_rem / 60.0))
 		_dock_right_bar.value = clampf(1.0 - (cd_rem / SurvivalStatsComponent.FORSAKEN_COOLDOWN), 0.0, 1.0)
 	else:
-		_dock_right_lbl.text = "[F]\nRDY"
+		_dock_right_lbl.text = "[F]\n%s" % tr("HUD_FORSAKEN_RDY")
 		_dock_right_bar.value = 1.0
 
 
@@ -831,7 +859,7 @@ func _on_mount_state_changed(active: bool, mount_name: String, stamina: float, m
 		return
 	_mount_panel.visible = active
 	if active:
-		_mount_label.text = "%s Stamina (%d / %d)  [E] Dismount" % [mount_name, int(round(stamina)), int(round(max_stam))]
+		_mount_label.text = tr("HUD_MOUNT_FMT") % [mount_name, int(round(stamina)), int(round(max_stam))]
 		_mount_bar.max_value = maxf(1.0, max_stam)
 		_mount_bar.value = stamina
 
@@ -885,7 +913,7 @@ func _refresh_gear_strip() -> void:
 	var armor_v: float = inv.get_total_armor()
 	var max_w: float = InventoryComponent.BASE_CARRY_WEIGHT + stats.get_extra_carry_weight()
 	var pvp_tag: String = "  |  PvP" if stats.pvp_enabled else ""
-	_gear_strip_label.text = "Arm: %d  |  Wt: %.0f/%.0f  |  Comf: %d%s" % [
+	_gear_strip_label.text = tr("HUD_GEAR_FMT") % [
 		int(round(armor_v)),
 		inv.get_total_weight(),
 		max_w,
@@ -942,8 +970,8 @@ func _refresh_online_label() -> void:
 	var count: int = maxi(1, NetworkManager.connected_peers.size())
 	if NetworkManager.is_multiplayer_active:
 		var id_s: String = " (%s)" % NetworkManager.room_id if not NetworkManager.room_id.is_empty() else ""
-		_online_label.text = "Online %d/%d | %s%s" % [count, NetworkManager.MAX_PLAYERS, NetworkManager.room_code, id_s]
+		_online_label.text = tr("HUD_ONLINE_MP_FMT") % [count, NetworkManager.MAX_PLAYERS, NetworkManager.room_code, id_s]
 		_online_label.modulate = Color(0.55, 0.96, 0.70)
 	else:
-		_online_label.text = "Online: 1/%d (Solo)" % NetworkManager.MAX_PLAYERS
+		_online_label.text = tr("HUD_ONLINE_SOLO_FMT") % NetworkManager.MAX_PLAYERS
 		_online_label.modulate = Color(0.78, 0.74, 0.66)

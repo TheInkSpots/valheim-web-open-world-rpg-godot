@@ -803,3 +803,1175 @@ msgstr ""
 #. Saved world '%s' (Seed %d)!
 msgid "INV_SAVED_FMT"
 msgstr ""
+
+#. VIKING INVENTORY, EQUIPMENT & CRAFTING
+msgid "INV_TITLE"
+msgstr ""
+
+#. PvP: ON
+msgid "INV_PVP_ON"
+msgstr ""
+
+#. PvP: OFF
+msgid "INV_PVP_OFF"
+msgstr ""
+
+#. Save World
+msgid "INV_SAVE_WORLD"
+msgstr ""
+
+#. Close [Tab]
+msgid "INV_CLOSE"
+msgstr ""
+
+#. Drag items to rearrange/equip/drop · RMB Use/Equip · Shift+Click Split/Move · Ctrl+Click Drop
+msgid "INV_FOOTER_HINT"
+msgstr ""
+
+#. CHARACTER & GEAR
+msgid "INV_CHAR_GEAR"
+msgstr ""
+
+#. Armor: %.0f  |  Move: %d%%\nWeight: %.0f / %.0f\nComfort: %d  |  Res: %s
+msgid "INV_STATS_FMT"
+msgstr ""
+
+#. Frost
+msgid "INV_RES_FROST"
+msgstr ""
+
+#. Poison
+msgid "INV_RES_POISON"
+msgstr ""
+
+#. None
+msgid "INV_RES_NONE"
+msgstr ""
+
+#. Weight: %.0f / %.0f
+msgid "INV_WEIGHT_FMT"
+msgstr ""
+
+#. All
+msgid "INV_FILTER_ALL"
+msgstr ""
+
+#. Gear
+msgid "INV_FILTER_GEAR"
+msgstr ""
+
+#. Food
+msgid "INV_FILTER_FOOD"
+msgstr ""
+
+#. Mats
+msgid "INV_FILTER_MATS"
+msgstr ""
+
+#. Sort
+msgid "INV_SORT"
+msgstr ""
+
+#. Stack->Chest
+msgid "INV_STACK_CHEST"
+msgstr ""
+
+#. Row 1 = Hotbar (1–8)  |  Bag (8×4)
+msgid "INV_BAG_HDR"
+msgstr ""
+
+#. %s (Click to take stack)
+msgid "INV_SUPPLY_TITLE_FMT"
+msgstr ""
+
+#. Storage Chest (%d/%d — Click to take, Shift+Click bag to store)
+msgid "INV_CHEST_TITLE_FMT"
+msgstr ""
+
+#. HAND CRAFTING
+msgid "INV_HAND_CRAFTING"
+msgstr ""
+
+#. %s  Lv. %d
+msgid "INV_STATION_LV_FMT"
+msgstr ""
+
+#. Craft
+msgid "INV_TAB_CRAFT"
+msgstr ""
+
+#. Upgrade
+msgid "INV_TAB_UPGRADE"
+msgstr ""
+
+#. Skills
+msgid "INV_TAB_SKILLS"
+msgstr ""
+
+#. Select a recipe or gear item above.
+msgid "INV_DETAIL_SELECT"
+msgstr ""
+
+#. No recipes available at this station.
+msgid "INV_CRAFT_EMPTY"
+msgstr ""
+
+#. Craft
+msgid "INV_CRAFT_BTN"
+msgstr ""
+
+#.   [Lv.%d Req]
+msgid "INV_LV_REQ_FMT"
+msgstr ""
+
+#. %s x%d  (Station Lv.%d)
+msgid "INV_RECIPE_HDR_FMT"
+msgstr ""
+
+#. Upgrade
+msgid "INV_UPGRADE_BTN"
+msgstr ""
+
+#. No upgradeable gear here.
+msgid "INV_UPGRADE_EMPTY"
+msgstr ""
+
+#. %s (*%d -> *%d)\nRequires %s Lv.%d | %s: %d/%d\n+20%% Damage / +2 Armor / +25%% Durability
+msgid "INV_UPGRADE_DETAIL_FMT"
+msgstr ""
+
+#. Repair (%d)
+msgid "INV_REPAIR_FMT"
+msgstr ""
+
+#. Nothing to repair here
+msgid "INV_REPAIR_NONE"
+msgstr ""
+
+#. Needs %s to repair %s
+msgid "INV_REPAIR_NEEDS_FMT"
+msgstr ""
+
+#. Click: repair 1 item (Free) · Shift+Click: repair all (%d)
+msgid "INV_REPAIR_TIP_FMT"
+msgstr ""
+
+#. Repaired %d item(s) for free at %s!
+msgid "INV_REPAIRED_FMT"
+msgstr ""
+
+#. Repaired %d item(s) at %s!
+msgid "INV_REPAIRED_NOTIFY_FMT"
+msgstr ""
+
+#. Weight: %.1f  |  Tier %d
+msgid "INV_TIP_WEIGHT_TIER_FMT"
+msgstr ""
+
+#. Dmg: %.0f  |  Block: %.0f (x%.1f)
+msgid "INV_TIP_DMG_BLOCK_FMT"
+msgstr ""
+
+#. Armor: %.0f%s
+msgid "INV_TIP_ARMOR_FMT"
+msgstr ""
+
+#.   |  Frost Resist
+msgid "INV_TIP_FROST_RESIST"
+msgstr ""
+
+#. HP +%.0f  Stam +%.0f  Eitr +%.0f  (%ds)
+msgid "INV_TIP_FOOD_FMT"
+msgstr ""
+
+#. Durability: %.0f / %.0f  |  Repairs at: %s
+msgid "INV_TIP_DUR_FMT"
+msgstr ""
+
+#. [RMB] Use/Equip · [Shift] Split/Move · [Ctrl] Drop
+msgid "INV_TIP_CONTROLS"
+msgstr ""
+
+#. HAMMER BUILD MENU
+msgid "BUILD_TITLE"
+msgstr ""
+
+#. Close [B]
+msgid "BUILD_CLOSE"
+msgstr ""
+
+#. Selected: %s
+msgid "BUILD_SELECTED_FMT"
+msgstr ""
+
+#. None
+msgid "BUILD_NONE"
+msgstr ""
+
+#. All
+msgid "BUILD_CAT_ALL"
+msgstr ""
+
+#. Structure
+msgid "BUILD_CAT_STRUCTURE"
+msgstr ""
+
+#. Crafting
+msgid "BUILD_CAT_CRAFTING"
+msgstr ""
+
+#. Furniture
+msgid "BUILD_CAT_FURNITURE"
+msgstr ""
+
+#. Vessels
+msgid "BUILD_CAT_SHIP"
+msgstr ""
+
+#. Free
+msgid "STATION_FREE"
+msgstr ""
+
+#. Workbench
+msgid "STATION_WORKBENCH"
+msgstr ""
+
+#. Forge
+msgid "STATION_FORGE"
+msgstr ""
+
+#. Stonecutter
+msgid "STATION_STONECUTTER"
+msgstr ""
+
+#. Black Forge
+msgid "STATION_BLACK_FORGE"
+msgstr ""
+
+#. Cauldron
+msgid "STATION_CAULDRON"
+msgstr ""
+
+#. Artisan
+msgid "STATION_ARTISAN_TABLE"
+msgstr ""
+
+#. [M] Map  [Tab] Bag  [O] Players
+msgid "HUD_MAP_HINT"
+msgstr ""
+
+#. Day %d | %02d:00 (%s) | %s
+msgid "HUD_CLOCK_FMT"
+msgstr ""
+
+#. Day
+msgid "HUD_TIME_DAY"
+msgstr ""
+
+#. Night
+msgid "HUD_TIME_NIGHT"
+msgstr ""
+
+#. Wind: %s (%d%%)
+msgid "HUD_WIND_FMT"
+msgstr ""
+
+#. Arm: %d  |  Wt: %.0f/%.0f  |  Comf: %d%s
+msgid "HUD_GEAR_FMT"
+msgstr ""
+
+#. Online: 1/%d (Solo)
+msgid "HUD_ONLINE_SOLO_FMT"
+msgstr ""
+
+#. Online %d/%d | %s%s
+msgid "HUD_ONLINE_MP_FMT"
+msgstr ""
+
+#. BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
+msgid "HUD_BUILD_BANNER_FMT"
+msgstr ""
+
+#. %s  |  %s  |  %.1f kt  |  %s
+msgid "HUD_SAIL_FMT"
+msgstr ""
+
+#. STOP
+msgid "HUD_SAIL_STOP"
+msgstr ""
+
+#. REVERSE
+msgid "HUD_SAIL_REVERSE"
+msgstr ""
+
+#. > PADDLE
+msgid "HUD_SAIL_PADDLE"
+msgstr ""
+
+#. >> HALF SAIL
+msgid "HUD_SAIL_HALF"
+msgstr ""
+
+#. >>> FULL SAIL
+msgid "HUD_SAIL_FULL"
+msgstr ""
+
+#. HEADWIND (TACK/PADDLE!)
+msgid "HUD_SAIL_HEADWIND"
+msgstr ""
+
+#. GOOD WIND
+msgid "HUD_SAIL_GOODWIND"
+msgstr ""
+
+#. RDY
+msgid "HUD_FORSAKEN_RDY"
+msgstr ""
+
+#. %s Stamina (%d / %d)  [E] Dismount
+msgid "HUD_MOUNT_FMT"
+msgstr ""
+
+#. E
+msgid "DIR_E"
+msgstr ""
+
+#. SE
+msgid "DIR_SE"
+msgstr ""
+
+#. S
+msgid "DIR_S"
+msgstr ""
+
+#. SW
+msgid "DIR_SW"
+msgstr ""
+
+#. W
+msgid "DIR_W"
+msgstr ""
+
+#. NW
+msgid "DIR_NW"
+msgstr ""
+
+#. N
+msgid "DIR_N"
+msgstr ""
+
+#. NE
+msgid "DIR_NE"
+msgstr ""
+
+#. Clear
+msgid "WEATHER_CLEAR"
+msgstr ""
+
+#. Rain
+msgid "WEATHER_RAIN"
+msgstr ""
+
+#. Thunderstorm
+msgid "WEATHER_THUNDERSTORM"
+msgstr ""
+
+#. Fog
+msgid "WEATHER_FOG"
+msgstr ""
+
+#. Snowstorm
+msgid "WEATHER_SNOWSTORM"
+msgstr ""
+
+#. Ash Rain
+msgid "WEATHER_ASH_RAIN"
+msgstr ""
+
+#. Meadows
+msgid "BIOME_MEADOWS"
+msgstr ""
+
+#. Black Forest
+msgid "BIOME_BLACK_FOREST"
+msgstr ""
+
+#. Swamps
+msgid "BIOME_SWAMPS"
+msgstr ""
+
+#. Mountains
+msgid "BIOME_MOUNTAINS"
+msgstr ""
+
+#. Plains
+msgid "BIOME_PLAINS"
+msgstr ""
+
+#. Ocean
+msgid "BIOME_OCEAN"
+msgstr ""
+
+#. Mistlands
+msgid "BIOME_MISTLANDS"
+msgstr ""
+
+#. Ashlands
+msgid "BIOME_ASHLANDS"
+msgstr ""
+
+#. Deep North
+msgid "BIOME_DEEP_NORTH"
+msgstr ""
+
+#. Rested
+msgid "EFFECT_RESTED"
+msgstr ""
+
+#. Wet
+msgid "EFFECT_WET"
+msgstr ""
+
+#. Cold
+msgid "EFFECT_COLD"
+msgstr ""
+
+#. Freezing
+msgid "EFFECT_FREEZING"
+msgstr ""
+
+#. Poison
+msgid "EFFECT_POISON"
+msgstr ""
+
+#. Smoked
+msgid "EFFECT_SMOKED"
+msgstr ""
+
+#. Burning
+msgid "EFFECT_BURNING"
+msgstr ""
+
+#. Psn Res
+msgid "EFFECT_POISON_RESIST"
+msgstr ""
+
+#. No Drain
+msgid "EFFECT_NO_SKILL_DRAIN"
+msgstr ""
+
+#. Swords
+msgid "SKILL_SWORDS"
+msgstr ""
+
+#. Axes
+msgid "SKILL_AXES"
+msgstr ""
+
+#. Clubs
+msgid "SKILL_CLUBS"
+msgstr ""
+
+#. Knives
+msgid "SKILL_KNIVES"
+msgstr ""
+
+#. Polearms
+msgid "SKILL_POLEARMS"
+msgstr ""
+
+#. Spears
+msgid "SKILL_SPEARS"
+msgstr ""
+
+#. Bows
+msgid "SKILL_BOWS"
+msgstr ""
+
+#. Crossbows
+msgid "SKILL_CROSSBOWS"
+msgstr ""
+
+#. Unarmed
+msgid "SKILL_UNARMED"
+msgstr ""
+
+#. Elemental Magic
+msgid "SKILL_ELEMENTAL_MAGIC"
+msgstr ""
+
+#. Blood Magic
+msgid "SKILL_BLOOD_MAGIC"
+msgstr ""
+
+#. Running
+msgid "SKILL_RUNNING"
+msgstr ""
+
+#. Jumping
+msgid "SKILL_JUMPING"
+msgstr ""
+
+#. Sneaking
+msgid "SKILL_SNEAKING"
+msgstr ""
+
+#. Swimming
+msgid "SKILL_SWIMMING"
+msgstr ""
+
+#. Blocking
+msgid "SKILL_BLOCKING"
+msgstr ""
+
+#. Wood Cutting
+msgid "SKILL_WOOD_CUTTING"
+msgstr ""
+
+#. Pickaxes
+msgid "SKILL_PICKAXES"
+msgstr ""
+
+#. Workbench
+msgid "PIECE_WORKBENCH"
+msgstr ""
+
+#. Wood Floor 2x2
+msgid "PIECE_WOOD_FLOOR"
+msgstr ""
+
+#. Wood Wall
+msgid "PIECE_WOOD_WALL"
+msgstr ""
+
+#. Wood Beam 2m
+msgid "PIECE_WOOD_POST"
+msgstr ""
+
+#. Thatch Roof 2x2
+msgid "PIECE_WOOD_ROOF"
+msgstr ""
+
+#. Core Wood Pole 4m
+msgid "PIECE_CORE_WOOD_POLE"
+msgstr ""
+
+#. Stone Wall 2x2
+msgid "PIECE_STONE_WALL"
+msgstr ""
+
+#. Wood-Iron Beam
+msgid "PIECE_WOOD_IRON_BEAM"
+msgstr ""
+
+#. Black Marble Block
+msgid "PIECE_BLACK_MARBLE_BLOCK"
+msgstr ""
+
+#. Campfire
+msgid "PIECE_CAMPFIRE"
+msgstr ""
+
+#. Viking Bed
+msgid "PIECE_BED"
+msgstr ""
+
+#. Deer Hide Rug
+msgid "PIECE_DEER_RUG"
+msgstr ""
+
+#. Forge
+msgid "PIECE_FORGE"
+msgstr ""
+
+#. Stonecutter
+msgid "PIECE_STONECUTTER"
+msgstr ""
+
+#. Black Forge
+msgid "PIECE_BLACK_FORGE"
+msgstr ""
+
+#. Wooden Chest
+msgid "PIECE_WOOD_CHEST"
+msgstr ""
+
+#. Cauldron
+msgid "PIECE_CAULDRON"
+msgstr ""
+
+#. Artisan Table
+msgid "PIECE_ARTISAN_TABLE"
+msgstr ""
+
+#. Chopping Block
+msgid "PIECE_CHOPPING_BLOCK"
+msgstr ""
+
+#. Tanning Rack
+msgid "PIECE_TANNING_RACK"
+msgstr ""
+
+#. Forge Cooler
+msgid "PIECE_FORGE_COOLER"
+msgstr ""
+
+#. Smith's Anvil
+msgid "PIECE_SMITHS_ANVIL"
+msgstr ""
+
+#. Black Forge Cooler
+msgid "PIECE_BLACK_FORGE_COOLER"
+msgstr ""
+
+#. Spice Rack
+msgid "PIECE_SPICE_RACK"
+msgstr ""
+
+#. Charcoal Kiln
+msgid "PIECE_CHARCOAL_KILN"
+msgstr ""
+
+#. Smelter
+msgid "PIECE_SMELTER"
+msgstr ""
+
+#. Blast Furnace
+msgid "PIECE_BLAST_FURNACE"
+msgstr ""
+
+#. Spinning Wheel
+msgid "PIECE_SPINNING_WHEEL"
+msgstr ""
+
+#. Windmill
+msgid "PIECE_WINDMILL"
+msgstr ""
+
+#. Beehive
+msgid "PIECE_BEEHIVE"
+msgstr ""
+
+#. Runic Portal
+msgid "PIECE_PORTAL"
+msgstr ""
+
+#. Raft
+msgid "PIECE_SHIP_RAFT"
+msgstr ""
+
+#. Karve
+msgid "PIECE_SHIP_KARVE"
+msgstr ""
+
+#. Longship
+msgid "PIECE_SHIP_LONGSHIP"
+msgstr ""
+
+#. Drakkar
+msgid "PIECE_SHIP_DRAKKAR"
+msgstr ""
+
+#. Wood
+msgid "ITEM_WOOD"
+msgstr ""
+
+#. Stone
+msgid "ITEM_STONE"
+msgstr ""
+
+#. Flint
+msgid "ITEM_FLINT"
+msgstr ""
+
+#. Leather Scraps
+msgid "ITEM_LEATHER_SCRAPS"
+msgstr ""
+
+#. Deer Hide
+msgid "ITEM_DEER_HIDE"
+msgstr ""
+
+#. Resin
+msgid "ITEM_RESIN"
+msgstr ""
+
+#. Deer Trophy
+msgid "ITEM_DEER_TROPHY"
+msgstr ""
+
+#. Core Wood
+msgid "ITEM_CORE_WOOD"
+msgstr ""
+
+#. Copper Ore
+msgid "ITEM_COPPER_ORE"
+msgstr ""
+
+#. Tin Ore
+msgid "ITEM_TIN_ORE"
+msgstr ""
+
+#. Bronze
+msgid "ITEM_BRONZE"
+msgstr ""
+
+#. Ancient Seed
+msgid "ITEM_ANCIENT_SEED"
+msgstr ""
+
+#. Scrap Iron
+msgid "ITEM_IRON_SCRAP"
+msgstr ""
+
+#. Iron
+msgid "ITEM_IRON"
+msgstr ""
+
+#. Ancient Bark
+msgid "ITEM_ANCIENT_BARK"
+msgstr ""
+
+#. Withered Bone
+msgid "ITEM_WITHERED_BONE"
+msgstr ""
+
+#. Silver
+msgid "ITEM_SILVER"
+msgstr ""
+
+#. Wolf Pelt
+msgid "ITEM_WOLF_PELT"
+msgstr ""
+
+#. Dragon Egg
+msgid "ITEM_DRAGON_EGG"
+msgstr ""
+
+#. Black Metal
+msgid "ITEM_BLACK_METAL"
+msgstr ""
+
+#. Fuling Totem
+msgid "ITEM_FULING_TOTEM"
+msgstr ""
+
+#. Chitin
+msgid "ITEM_CHITIN"
+msgstr ""
+
+#. Black Marble
+msgid "ITEM_BLACK_MARBLE"
+msgstr ""
+
+#. Yggdrasil Wood
+msgid "ITEM_YGGDRASIL_WOOD"
+msgstr ""
+
+#. Refined Eitr
+msgid "ITEM_REFINED_EITR"
+msgstr ""
+
+#. Sealbreaker
+msgid "ITEM_SEALBREAKER"
+msgstr ""
+
+#. Flametal
+msgid "ITEM_FLAMETAL"
+msgstr ""
+
+#. Ashwood
+msgid "ITEM_ASHWOOD"
+msgstr ""
+
+#. Fader's Bell
+msgid "ITEM_FADERS_BELL"
+msgstr ""
+
+#. Frost-Forged Alloy
+msgid "ITEM_FROST_ALLOY"
+msgstr ""
+
+#. Jotunn Heart
+msgid "ITEM_JOTUNN_HEART"
+msgstr ""
+
+#. Wood Arrow
+msgid "ITEM_WOOD_ARROW"
+msgstr ""
+
+#. Bone Bolt
+msgid "ITEM_BONE_BOLT"
+msgstr ""
+
+#. Flint Arrow
+msgid "ITEM_FLINT_ARROW"
+msgstr ""
+
+#. Frost Arrow
+msgid "ITEM_FROST_ARROW"
+msgstr ""
+
+#. Gold Coins
+msgid "ITEM_COINS"
+msgstr ""
+
+#. Amber
+msgid "ITEM_AMBER"
+msgstr ""
+
+#. Amber Pearl
+msgid "ITEM_AMBER_PEARL"
+msgstr ""
+
+#. Ruby
+msgid "ITEM_RUBY"
+msgstr ""
+
+#. Feathers
+msgid "ITEM_FEATHERS"
+msgstr ""
+
+#. Fine Wood
+msgid "ITEM_FINE_WOOD"
+msgstr ""
+
+#. Chain
+msgid "ITEM_CHAIN"
+msgstr ""
+
+#. Entrails
+msgid "ITEM_ENTRAILS"
+msgstr ""
+
+#. Obsidian
+msgid "ITEM_OBSIDIAN"
+msgstr ""
+
+#. Bronze Nails
+msgid "ITEM_BRONZE_NAILS"
+msgstr ""
+
+#. Needle
+msgid "ITEM_NEEDLE"
+msgstr ""
+
+#. Turnip Seeds
+msgid "ITEM_TURNIP_SEEDS"
+msgstr ""
+
+#. Onion Seeds
+msgid "ITEM_ONION_SEEDS"
+msgstr ""
+
+#. Yellow Mushroom
+msgid "ITEM_YELLOW_MUSHROOM"
+msgstr ""
+
+#. Raw Meat
+msgid "ITEM_RAW_MEAT"
+msgstr ""
+
+#. Wisplight
+msgid "ITEM_WISPLIGHT"
+msgstr ""
+
+#. Coal
+msgid "ITEM_COAL"
+msgstr ""
+
+#. Surtling Core
+msgid "ITEM_SURTLING_CORE"
+msgstr ""
+
+#. Copper Bar
+msgid "ITEM_COPPER"
+msgstr ""
+
+#. Tin Bar
+msgid "ITEM_TIN"
+msgstr ""
+
+#. Silver Ore
+msgid "ITEM_SILVER_ORE"
+msgstr ""
+
+#. Black Metal Scrap
+msgid "ITEM_BLACK_METAL_SCRAP"
+msgstr ""
+
+#. Flametal Ore
+msgid "ITEM_FLAMETAL_ORE"
+msgstr ""
+
+#. Flax
+msgid "ITEM_FLAX"
+msgstr ""
+
+#. Linen Thread
+msgid "ITEM_LINEN_THREAD"
+msgstr ""
+
+#. Barley
+msgid "ITEM_BARLEY"
+msgstr ""
+
+#. Barley Flour
+msgid "ITEM_BARLEY_FLOUR"
+msgstr ""
+
+#. Queen Bee
+msgid "ITEM_QUEEN_BEE"
+msgstr ""
+
+#. Lox Saddle
+msgid "ITEM_LOX_SADDLE"
+msgstr ""
+
+#. Poison Resist Mead
+msgid "ITEM_POISON_RESIST_MEAD"
+msgstr ""
+
+#. Red Mushroom
+msgid "ITEM_RED_MUSHROOM"
+msgstr ""
+
+#. Blueberries
+msgid "ITEM_BLUEBERRY"
+msgstr ""
+
+#. Carrot
+msgid "ITEM_CARROT"
+msgstr ""
+
+#. Turnip
+msgid "ITEM_TURNIP"
+msgstr ""
+
+#. Onion
+msgid "ITEM_ONION"
+msgstr ""
+
+#. Neck Tail
+msgid "ITEM_NECK_TAIL"
+msgstr ""
+
+#. Raspberries
+msgid "ITEM_RASPBERRY"
+msgstr ""
+
+#. Honey
+msgid "ITEM_HONEY"
+msgstr ""
+
+#. Cooked Boar Meat
+msgid "ITEM_COOKED_BOAR_MEAT"
+msgstr ""
+
+#. Cooked Deer Meat
+msgid "ITEM_COOKED_DEER_MEAT"
+msgstr ""
+
+#. Queen's Jam
+msgid "ITEM_QUEENS_JAM"
+msgstr ""
+
+#. Sausages
+msgid "ITEM_SAUSAGES"
+msgstr ""
+
+#. Lox Meat Pie
+msgid "ITEM_LOX_MEAT_PIE"
+msgstr ""
+
+#. Cloudberries
+msgid "ITEM_CLOUDBERRY"
+msgstr ""
+
+#. Seeker Aspic
+msgid "ITEM_SEEKER_ASPIC"
+msgstr ""
+
+#. Stuffed Mushroom
+msgid "ITEM_STUFFED_MUSHROOM"
+msgstr ""
+
+#. Hammer
+msgid "ITEM_HAMMER"
+msgstr ""
+
+#. Stone Axe
+msgid "ITEM_STONE_AXE"
+msgstr ""
+
+#. Wooden Club
+msgid "ITEM_CLUB"
+msgstr ""
+
+#. Flint Spear
+msgid "ITEM_FLINT_SPEAR"
+msgstr ""
+
+#. Flint Knife
+msgid "ITEM_FLINT_KNIFE"
+msgstr ""
+
+#. Antler Pickaxe
+msgid "ITEM_ANTLER_PICKAXE"
+msgstr ""
+
+#. Bronze Sword
+msgid "ITEM_BRONZE_SWORD"
+msgstr ""
+
+#. Bronze Axe
+msgid "ITEM_BRONZE_AXE"
+msgstr ""
+
+#. Bronze Atgeir
+msgid "ITEM_BRONZE_ATGEIR"
+msgstr ""
+
+#. Iron Mace
+msgid "ITEM_IRON_MACE"
+msgstr ""
+
+#. Silver Sword
+msgid "ITEM_SILVER_SWORD"
+msgstr ""
+
+#. Blackmetal Sword
+msgid "ITEM_BLACKMETAL_SWORD"
+msgstr ""
+
+#. Crude Bow
+msgid "ITEM_CRUDE_BOW"
+msgstr ""
+
+#. Finewood Bow
+msgid "ITEM_FINEWOOD_BOW"
+msgstr ""
+
+#. Arbalest
+msgid "ITEM_ARBALEST"
+msgstr ""
+
+#. Staff of Embers
+msgid "ITEM_STAFF_OF_EMBERS"
+msgstr ""
+
+#. Staff of Frost
+msgid "ITEM_STAFF_OF_FROST"
+msgstr ""
+
+#. Staff of Protection
+msgid "ITEM_STAFF_OF_PROTECTION"
+msgstr ""
+
+#. Butcher Knife
+msgid "ITEM_BUTCHER_KNIFE"
+msgstr ""
+
+#. Dead Raiser
+msgid "ITEM_DEAD_RAISER"
+msgstr ""
+
+#. Wood Shield
+msgid "ITEM_WOOD_SHIELD"
+msgstr ""
+
+#. Bronze Buckler
+msgid "ITEM_BRONZE_BUCKLER"
+msgstr ""
+
+#. Iron Buckler
+msgid "ITEM_IRON_BUCKLER"
+msgstr ""
+
+#. Silver Shield
+msgid "ITEM_SILVER_SHIELD"
+msgstr ""
+
+#. Rag Tunic
+msgid "ITEM_RAG_TUNIC"
+msgstr ""
+
+#. Leather Tunic
+msgid "ITEM_LEATHER_TUNIC"
+msgstr ""
+
+#. Leather Helmet
+msgid "ITEM_LEATHER_HELM"
+msgstr ""
+
+#. Bronze Plate Cuirass
+msgid "ITEM_BRONZE_CUIRASS"
+msgstr ""
+
+#. Wolf Fur Cape
+msgid "ITEM_WOLF_FUR_CAPE"
+msgstr ""
+
+#. Hard Antler
+msgid "ITEM_HARD_ANTLER"
+msgstr ""
+
+#. Swamp Key
+msgid "ITEM_SWAMP_KEY"
+msgstr ""
+
+#. Wishbone
+msgid "ITEM_WISHBONE"
+msgstr ""
+
+#. Dragon Tears
+msgid "ITEM_DRAGON_TEAR"
+msgstr ""
+
+#. Torn Spirit
+msgid "ITEM_TORN_SPIRIT"
+msgstr ""
+
+#. Majestic Carapace
+msgid "ITEM_QUEEN_DROP"
+msgstr ""
+
+#. Ashlands Relic
+msgid "ITEM_ASHLANDS_RELIC"
+msgstr ""
+
+#. Crown of Valheim
+msgid "ITEM_CROWN_OF_VALHEIM"
+msgstr ""
+
+#. Eikthyr Trophy
+msgid "ITEM_TROPHY_EIKTHYR"
+msgstr ""
+
+#. The Elder Trophy
+msgid "ITEM_TROPHY_ELDER"
+msgstr ""
+
+#. Bonemass Trophy
+msgid "ITEM_TROPHY_BONEMASS"
+msgstr ""
+
+#. Moder Trophy
+msgid "ITEM_TROPHY_MODER"
+msgstr ""
+
+#. Yagluth Trophy
+msgid "ITEM_TROPHY_YAGLUTH"
+msgstr ""
+
+#. The Queen Trophy
+msgid "ITEM_TROPHY_QUEEN"
+msgstr ""
+
+#. Fader Trophy
+msgid "ITEM_TROPHY_FADER"
+msgstr ""
+
+#. Frost Sovereign Trophy
+msgid "ITEM_TROPHY_FROST_SOVEREIGN"
+msgstr ""

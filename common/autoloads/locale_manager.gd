@@ -59,6 +59,12 @@ func get_locale_display_name(locale: String) -> String:
 	return String(SUPPORTED_LOCALES.get(locale, locale))
 
 
+## Translates a catalog key (e.g. "ITEM_WOOD") or returns fallback when untranslated.
+func tr_key_or(key: String, fallback: String) -> String:
+	var out: String = TranslationServer.translate(key)
+	return fallback if out == key else out
+
+
 ## Switches language live. `persist` writes the choice to settings.cfg.
 func apply_locale(locale: String, persist: bool = true) -> void:
 	var target: String = normalize_locale(locale)

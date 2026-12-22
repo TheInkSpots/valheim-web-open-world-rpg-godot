@@ -58,17 +58,27 @@
 		// while the key event still reaches the game canvas.
 		(function () {
 			const CTRL_BLOCK = new Set(['KeyS','KeyP','KeyF','KeyD','KeyR','KeyH','KeyJ','KeyL','KeyU','KeyO','KeyG','KeyE','KeyK','KeyB','KeyA','KeyZ','KeyY','KeyW','KeyT','KeyN']);
-			const BARE_BLOCK = new Set(['F1','F3','F5','F6','F7','F12','Backspace','Tab','Space','ArrowUp','ArrowDown','PageUp','PageDown','Home','End']);
+			const BARE_BLOCK = new Set(['F1','F3','F5','F6','F7','F11','F12','Backspace','Tab','Space','ArrowUp','ArrowDown','PageUp','PageDown','Home','End']);
+			const LOCKED_KEYS = ['KeyW','KeyT','KeyN','KeyR'];
 			const guard = window.valheimGuard = {
 				enabled: true,
 				leaveGuard: false,
 				lockKeys: function (on) {
-					// Keyboard Lock (Chromium, fullscreen only) lets Ctrl+W/T/N reach the game.
+					// Keyboard Lock (Chromium, fullscreen + HTTPS/localhost only) lets Ctrl+W/T/N/R reach the game.
 					if (!navigator.keyboard || !navigator.keyboard.lock) return;
 					if (on) {
-						navigator.keyboard.lock().catch(function () {});
+						navigator.keyboard.lock(LOCKED_KEYS).catch(function () {});
 					} else {
 						navigator.keyboard.unlock();
+					}
+				},
+				toggleFullscreen: function () {
+					if (document.fullscreenElement) {
+						document.exitFullscreen().catch(function () {});
+					} else {
+						document.documentElement.requestFullscreen().then(function () {
+							guard.lockKeys(true);
+						}).catch(function () {});
 					}
 				}
 			};
@@ -79,6 +89,12 @@
 			window.addEventListener('keydown', function (ev) {
 				if (!guard.enabled || isTyping(ev)) return;
 				const ctrlLike = ev.ctrlKey || ev.metaKey;
+				// Intercept F11 before Chrome enters browser-only fullscreen (which never fires fullscreenchange/keyboard.lock).
+				if (!ctrlLike && !ev.altKey && ev.code === 'F11') {
+					ev.preventDefault();
+					guard.toggleFullscreen();
+					return;
+				}
 				// Keep clipboard shortcuts working for Godot LineEdits (Ctrl+C / Ctrl+V / Ctrl+X).
 				if (ctrlLike && (ev.code === 'KeyC' || ev.code === 'KeyV' || ev.code === 'KeyX')) return;
 				if ((ctrlLike && CTRL_BLOCK.has(ev.code)) || (!ctrlLike && !ev.altKey && BARE_BLOCK.has(ev.code)) ||
