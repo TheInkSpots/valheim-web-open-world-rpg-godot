@@ -18,8 +18,18 @@ const PHASE_NAMES: Array[String] = [
 
 static func get_phase_name(phase: int) -> String:
 	if phase >= 0 and phase < PHASE_NAMES.size():
-		return PHASE_NAMES[phase]
-	return "Saga"
+		return LocaleManager.tr_key_or("PHASE_%d" % phase, PHASE_NAMES[phase])
+	return LocaleManager.tr_key_or("PHASE_SAGA", "Saga")
+
+
+static func get_task_title(task: Dictionary) -> String:
+	var key: String = "TASK_%s_TITLE" % String(task.get("id", "")).to_upper()
+	return LocaleManager.tr_key_or(key, String(task.get("title", "")))
+
+
+static func get_task_hint(task: Dictionary) -> String:
+	var key: String = "TASK_%s_HINT" % String(task.get("id", "")).to_upper()
+	return LocaleManager.tr_key_or(key, String(task.get("hint", "")))
 
 
 static func get_all_tasks() -> Array[Dictionary]:

@@ -202,7 +202,8 @@ func get_helm_world_position() -> Vector3:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Take Helm of %s (%d Cargo Slots)" % [display_name, cargo_slots]
+	var sname: String = LocaleManager.tr_key_or("PIECE_SHIP_" + String(vessel_type).to_upper(), display_name)
+	return tr("INTERACT_SHIP_HELM_FMT") % [sname, cargo_slots]
 
 
 func interact(player: Node) -> void:

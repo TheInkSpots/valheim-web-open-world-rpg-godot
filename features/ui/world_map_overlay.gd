@@ -13,6 +13,10 @@ const ZOOM_LEVELS: Array[float] = [1.0, 2.0, 4.0, 8.0, 16.0]
 var _world_streamer: WorldStreamer
 var _player: Node3D
 var _panel: PanelContainer
+var _title_label: Label
+var _center_btn: Button
+var _close_btn: Button
+var _biome_chip_labels: Dictionary = {} # WorldSeedGenerator.Biome -> Label
 var _map_rect: TextureRect
 var _legend_label: Label
 var _zoom_label: Label
@@ -29,6 +33,55 @@ func _ready() -> void:
 	layer = 14
 	visible = false
 	_build_ui()
+	EventBus.language_changed.connect(_on_language_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_locale: String) -> void:
+	_apply_localized_texts()
+	if visible:
+		_refresh_legend_label()
+
+
+static func _localized_biome_name(b_enum: WorldSeedGenerator.Biome) -> String:
+	var raw: String = WorldSeedGenerator.get_biome_name(b_enum)
+	var bkey: String = "BIOME_" + raw.to_upper().replace(" ", "_")
+	return LocaleManager.tr_key_or(bkey, raw)
+
+
+func _apply_localized_texts() -> void:
+	if _title_label != null:
+		_title_label.text = tr("MAP_TITLE")
+	if _center_btn != null:
+		_center_btn.text = tr("MAP_CENTER")
+	if _close_btn != null:
+		_close_btn.text = tr("MAP_CLOSE")
+	for b_enum_var: Variant in _biome_chip_labels.keys():
+		var b_enum: WorldSeedGenerator.Biome = b_enum_var as WorldSeedGenerator.Biome
+		var lbl: Label = _biome_chip_labels[b_enum_var] as Label
+		lbl.text = _localized_biome_name(b_enum)
+	_refresh_legend_label()
+
+
+func _refresh_legend_label() -> void:
+	if _legend_label == null:
+		return
+	if _player != null and is_instance_valid(_player) and _world_streamer != null and _world_streamer.generator != null:
+		var altars: Dictionary = SaveManager.world_deltas.get("discovered_boss_altars", {})
+		var b_name: String = _localized_biome_name(_world_streamer.generator.get_biome(_player.global_position.x, _player.global_position.z))
+		_legend_label.text = tr("MAP_LEGEND_PLAYER_FMT") % [
+			int(_player.global_position.x),
+			int(_player.global_position.z),
+			b_name,
+			SaveManager.active_world_seed,
+			altars.size(),
+		]
+	else:
+		_legend_label.text = tr("MAP_LEGEND_DEFAULT")
 
 
 func bind_world(streamer: WorldStreamer, player: Node3D) -> void:
@@ -99,12 +152,12 @@ func _build_ui() -> void:
 	hdr.add_theme_constant_override("separation", 6)
 	vbox.add_child(hdr)
 
-	var title: Label = Label.new()
-	title.text = "WORLD MAP"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 15)
-	title.modulate = Color(0.96, 0.84, 0.54)
-	hdr.add_child(title)
+	_title_label = Label.new()
+	_title_label.text = tr("MAP_TITLE")
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.modulate = Color(0.96, 0.84, 0.54)
+	hdr.add_child(_title_label)
 
 	var z_out: Button = Button.new()
 	z_out.text = "-"
@@ -125,15 +178,15 @@ func _build_ui() -> void:
 	z_in.pressed.connect(func() -> void: set_zoom_level(_zoom_index + 1))
 	hdr.add_child(z_in)
 
-	var center_btn: Button = Button.new()
-	center_btn.text = "Center"
-	center_btn.pressed.connect(center_on_player)
-	hdr.add_child(center_btn)
+	_center_btn = Button.new()
+	_center_btn.text = tr("MAP_CENTER")
+	_center_btn.pressed.connect(center_on_player)
+	hdr.add_child(_center_btn)
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "Close [M]"
-	close_btn.pressed.connect(toggle_map)
-	hdr.add_child(close_btn)
+	_close_btn = Button.new()
+	_close_btn.text = tr("MAP_CLOSE")
+	_close_btn.pressed.connect(toggle_map)
+	hdr.add_child(_close_btn)
 
 	var map_center: CenterContainer = CenterContainer.new()
 	vbox.add_child(map_center)
@@ -170,17 +223,18 @@ func _build_ui() -> void:
 		sw.color = WorldSeedGenerator.get_biome_color(b_enum)
 		chip.add_child(sw)
 		var lbl: Label = Label.new()
-		lbl.text = WorldSeedGenerator.get_biome_name(b_enum)
+		lbl.text = _localized_biome_name(b_enum)
 		lbl.add_theme_font_size_override("font_size", 9)
 		lbl.modulate = Color(0.84, 0.80, 0.72)
 		chip.add_child(lbl)
+		_biome_chip_labels[b_enum] = lbl
 		legend_row.add_child(chip)
 
 	_legend_label = Label.new()
 	_legend_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_legend_label.add_theme_font_size_override("font_size", 11)
 	_legend_label.modulate = Color(0.92, 0.88, 0.78)
-	_legend_label.text = "White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan"
+	_legend_label.text = tr("MAP_LEGEND_DEFAULT")
 	vbox.add_child(_legend_label)
 
 
@@ -296,14 +350,7 @@ func _render_map_texture() -> void:
 	if _player != null and is_instance_valid(_player):
 		var pp: Vector2i = _world_to_pixel(_player.global_position.x, _player.global_position.z, half_span)
 		_draw_dot_if_visible(pp.x, pp.y, 3, Color.WHITE)
-		var b_name: String = WorldSeedGenerator.get_biome_name(gen.get_biome(_player.global_position.x, _player.global_position.z))
-		_legend_label.text = "You: (%d, %d) %s | Seed: %d | Altars: %d/8 | Gold: Spawn  Red: Altar  Cyan: Bed/Portal" % [
-			int(_player.global_position.x),
-			int(_player.global_position.z),
-			b_name,
-			SaveManager.active_world_seed,
-			altars.size(),
-		]
+	_refresh_legend_label()
 
 	if _zoom_label != null:
 		_zoom_label.text = "%dx" % int(zoom)

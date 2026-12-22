@@ -1975,3 +1975,1095 @@ msgstr ""
 #. Frost Sovereign Trophy
 msgid "ITEM_TROPHY_FROST_SOVEREIGN"
 msgstr ""
+
+#. Eikthyr
+msgid "BOSS_EIKTHYR_NAME"
+msgstr ""
+
+#. The Storm Stag
+msgid "BOSS_EIKTHYR_TITLE"
+msgstr ""
+
+#. Eikthyr's Stride
+msgid "BOSS_EIKTHYR_POWER"
+msgstr ""
+
+#. -60% Sprint & Jump stamina cost
+msgid "BOSS_EIKTHYR_POWER_DESC"
+msgstr ""
+
+#. The Elder
+msgid "BOSS_THE_ELDER_NAME"
+msgstr ""
+
+#. Warden of the Black Forest
+msgid "BOSS_THE_ELDER_TITLE"
+msgstr ""
+
+#. Elder's Timber
+msgid "BOSS_THE_ELDER_POWER"
+msgstr ""
+
+#. +60% Wood-chopping speed
+msgid "BOSS_THE_ELDER_POWER_DESC"
+msgstr ""
+
+#. Bonemass
+msgid "BOSS_BONEMASS_NAME"
+msgstr ""
+
+#. Scourge of the Swamps
+msgid "BOSS_BONEMASS_TITLE"
+msgstr ""
+
+#. Bonemass Ward
+msgid "BOSS_BONEMASS_POWER"
+msgstr ""
+
+#. Resistance to Blunt, Slash, and Pierce damage
+msgid "BOSS_BONEMASS_POWER_DESC"
+msgstr ""
+
+#. Moder
+msgid "BOSS_MODER_NAME"
+msgstr ""
+
+#. Mother of Tears
+msgid "BOSS_MODER_TITLE"
+msgstr ""
+
+#. Moder's Tailwind
+msgid "BOSS_MODER_POWER"
+msgstr ""
+
+#. Guaranteed tailwind while sailing
+msgid "BOSS_MODER_POWER_DESC"
+msgstr ""
+
+#. Yagluth
+msgid "BOSS_YAGLUTH_NAME"
+msgstr ""
+
+#. Fallen King of the Plains
+msgid "BOSS_YAGLUTH_TITLE"
+msgstr ""
+
+#. Yagluth's Aegis
+msgid "BOSS_YAGLUTH_POWER"
+msgstr ""
+
+#. Resistance to Fire, Frost, and Lightning
+msgid "BOSS_YAGLUTH_POWER_DESC"
+msgstr ""
+
+#. The Queen
+msgid "BOSS_THE_QUEEN_NAME"
+msgstr ""
+
+#. Broodmother of the Mistlands
+msgid "BOSS_THE_QUEEN_TITLE"
+msgstr ""
+
+#. Queen's Insight
+msgid "BOSS_THE_QUEEN_POWER"
+msgstr ""
+
+#. Faster mining speed & +100% Eitr regen
+msgid "BOSS_THE_QUEEN_POWER_DESC"
+msgstr ""
+
+#. Fader
+msgid "BOSS_FADER_NAME"
+msgstr ""
+
+#. Emerald Flame of Ashlands
+msgid "BOSS_FADER_TITLE"
+msgstr ""
+
+#. Fader's Might
+msgid "BOSS_FADER_POWER"
+msgstr ""
+
+#. +300 Carry Weight & +10% Movement Speed
+msgid "BOSS_FADER_POWER_DESC"
+msgstr ""
+
+#. The Frost Sovereign
+msgid "BOSS_FROST_SOVEREIGN_NAME"
+msgstr ""
+
+#. Lord of the Deep North
+msgid "BOSS_FROST_SOVEREIGN_TITLE"
+msgstr ""
+
+#. Sovereign's Wrath
+msgid "BOSS_FROST_SOVEREIGN_POWER"
+msgstr ""
+
+#. Immunity to Freezing & +25% Melee/Magic Damage
+msgid "BOSS_FROST_SOVEREIGN_POWER_DESC"
+msgstr ""
+
+#. Vegvisir revealed %s's Forsaken Altar at (%d, %d)! Open Map [M].
+msgid "NOTIFY_VEGVISIR_REVEAL_FMT"
+msgstr ""
+
+#. %s increased to %d!
+msgid "NOTIFY_SKILL_UP_FMT"
+msgstr ""
+
+#. Requires %dx %s to summon %s!
+msgid "NOTIFY_ALTAR_REQUIRE_FMT"
+msgstr ""
+
+#. %s awakens! (%s)
+msgid "NOTIFY_ALTAR_AWAKEN_FMT"
+msgstr ""
+
+#. Equipped Forsaken Power: %s (%s)
+msgid "NOTIFY_STONE_EQUIPPED_FMT"
+msgstr ""
+
+#. Hung %s Trophy! Unlocked %s — Press [F] to activate.
+msgid "NOTIFY_STONE_HUNG_FMT"
+msgstr ""
+
+#. Defeat %s and bring its Trophy to unlock %s.
+msgid "NOTIFY_STONE_NEED_FMT"
+msgstr ""
+
+#. No Forsaken Power equipped! Hang a Boss Trophy at the Sacrificial Stones.
+msgid "NOTIFY_POWER_NONE"
+msgstr ""
+
+#. Forsaken Power cooling down (%ds remaining).
+msgid "NOTIFY_POWER_COOLDOWN_FMT"
+msgstr ""
+
+#. Activated %s! (%s)
+msgid "NOTIFY_POWER_ACTIVATED_FMT"
+msgstr ""
+
+#. Nearby ally shared %s! (%s)
+msgid "NOTIFY_POWER_SHARED_FMT"
+msgstr ""
+
+#. Recovered all items from Gravestone!
+msgid "NOTIFY_GRAVESTONE_ALL"
+msgstr ""
+
+#. Inventory full — %d stacks remain in Gravestone.
+msgid "NOTIFY_GRAVESTONE_FULL_FMT"
+msgstr ""
+
+#. Need an Axe to chop %s
+msgid "NOTIFY_NODE_NEED_AXE_FMT"
+msgstr ""
+
+#. Requires a Pickaxe to mine %s
+msgid "NOTIFY_NODE_NEED_PICKAXE_FMT"
+msgstr ""
+
+#. Tool tier too low for %s
+msgid "NOTIFY_NODE_TIER_LOW_FMT"
+msgstr ""
+
+#. Tip: Equip an Axe [1] to chop trees much faster!
+msgid "NOTIFY_NODE_AXE_TIP"
+msgstr ""
+
+#. Entered %s — Find the Exit Pad to return.
+msgid "NOTIFY_DUNGEON_ENTER_FMT"
+msgstr ""
+
+#. Exited %s.
+msgid "NOTIFY_DUNGEON_EXIT_FMT"
+msgstr ""
+
+#. Destroyed %s!
+msgid "NOTIFY_SPAWNER_DESTROYED_FMT"
+msgstr ""
+
+#. Requires a Pickaxe to mine Muddy Scrap Pile!
+msgid "NOTIFY_SCRAP_NEED_PICKAXE"
+msgstr ""
+
+#. [E] Pick %s
+msgid "INTERACT_PICK_FMT"
+msgstr ""
+
+#. [E] Gather Honey
+msgid "INTERACT_GATHER_HONEY"
+msgstr ""
+
+#. [E] Read Vegvisir Runestone
+msgid "INTERACT_READ_VEGVISIR"
+msgstr ""
+
+#. [E] Pick up %s
+msgid "INTERACT_PICKUP_FMT"
+msgstr ""
+
+#. [E] Pick up %s x%d
+msgid "INTERACT_PICKUP_AMT_FMT"
+msgstr ""
+
+#. [E] Forsaken Altar
+msgid "INTERACT_ALTAR_FALLBACK"
+msgstr ""
+
+#. [E] Offer %dx %s to Summon %s
+msgid "INTERACT_ALTAR_SUMMON_FMT"
+msgstr ""
+
+#. [E] Sacrificial Stone
+msgid "INTERACT_STONE_FALLBACK"
+msgstr ""
+
+#. [E] Equip Power: %s (%s)
+msgid "INTERACT_STONE_EQUIP_FMT"
+msgstr ""
+
+#. [E] Hang %s Trophy
+msgid "INTERACT_STONE_HANG_FMT"
+msgstr ""
+
+#. [E] Loot %s (%d/%d)
+msgid "INTERACT_LOOT_CHEST_FMT"
+msgstr ""
+
+#. [E] Retrieve %s's Gravestone (%d stacks)
+msgid "INTERACT_GRAVESTONE_FMT"
+msgstr ""
+
+#. [E] Sleep Until Next Morning
+msgid "INTERACT_BED_SLEEP"
+msgstr ""
+
+#. [E] Sleep Until Next Morning (Set Spawn)
+msgid "INTERACT_BED_SLEEP_SPAWN"
+msgstr ""
+
+#. [E] Claim Bed (Set Spawn Point)
+msgid "INTERACT_BED_CLAIM"
+msgstr ""
+
+#. [E] Open %s (%d/%d)
+msgid "INTERACT_OPEN_CHEST_FMT"
+msgstr ""
+
+#. [E] Enter Runic Portal
+msgid "INTERACT_ENTER_PORTAL"
+msgstr ""
+
+#. [E] Stoke Campfire
+msgid "INTERACT_FIRE_STOKE"
+msgstr ""
+
+#. [E] Campfire (Warming)
+msgid "INTERACT_FIRE_WARMING"
+msgstr ""
+
+#. [E] %s (%s)
+msgid "INTERACT_STATION_REASON_FMT"
+msgstr ""
+
+#. [E] Use %s (Lv. %d)
+msgid "INTERACT_STATION_USE_FMT"
+msgstr ""
+
+#. %s needs a roof
+msgid "STATION_NEED_ROOF_FMT"
+msgstr ""
+
+#. %s requires a lit fire underneath
+msgid "STATION_NEED_FIRE_FMT"
+msgstr ""
+
+#. [E] Collect Honey (%d/%d)
+msgid "INTERACT_HONEY_COLLECT_FMT"
+msgstr ""
+
+#. [E] %s
+msgid "INTERACT_GENERIC_FMT"
+msgstr ""
+
+#. Honey ready! (%d/%d)
+msgid "BEEHIVE_READY_FMT"
+msgstr ""
+
+#. The bees need more open space
+msgid "BEEHIVE_NEED_SPACE"
+msgstr ""
+
+#. The bees are sleeping
+msgid "BEEHIVE_SLEEPING"
+msgstr ""
+
+#. The bees are happy (%d/%d Honey)
+msgid "BEEHIVE_HAPPY_FMT"
+msgstr ""
+
+#. [E] Collect %s x%d (Queue %d/%d)
+msgid "INTERACT_PROC_COLLECT_FMT"
+msgstr ""
+
+#. [E] Load %s (%d/%d) | Shift+E Batch
+msgid "INTERACT_PROC_LOAD_FMT"
+msgstr ""
+
+#. [E] Load Coal (%d/%d) | Shift+E Fill
+msgid "INTERACT_PROC_COAL_FMT"
+msgstr ""
+
+#. [E] Take Helm of %s (%d Cargo Slots)
+msgid "INTERACT_SHIP_HELM_FMT"
+msgstr ""
+
+#. [E] Enter %s
+msgid "INTERACT_DUNGEON_ENTER_FMT"
+msgstr ""
+
+#. [E] Enter %s (Requires %s)
+msgid "INTERACT_DUNGEON_ENTER_KEY_FMT"
+msgstr ""
+
+#. [E] Exit %s
+msgid "INTERACT_DUNGEON_EXIT_FMT"
+msgstr ""
+
+#. [E] Open Door
+msgid "INTERACT_DOOR_OPEN"
+msgstr ""
+
+#. [E] Close Door
+msgid "INTERACT_DOOR_CLOSE"
+msgstr ""
+
+#. [E] Take Surtling Core
+msgid "INTERACT_TAKE_SURTLING_CORE"
+msgstr ""
+
+#. [E] %s — Toggle Follow/Stay
+msgid "INTERACT_TAME_CMD_FMT"
+msgstr ""
+
+#. [E] Mount Lox
+msgid "INTERACT_LOX_MOUNT"
+msgstr ""
+
+#. [E] Equip Lox Saddle (Need Lox Saddle)
+msgid "INTERACT_LOX_NEED_SADDLE"
+msgstr ""
+
+#. %s (Growing: %ds)
+msgid "TAME_GROWING_FMT"
+msgstr ""
+
+#. %s (Tame — %s)
+msgid "TAME_CMD_FMT"
+msgstr ""
+
+#. Following
+msgid "TAME_FOLLOWING"
+msgstr ""
+
+#. Staying
+msgid "TAME_STAYING"
+msgstr ""
+
+#. Rideable
+msgid "TAME_RIDEABLE"
+msgstr ""
+
+#. Needs Saddle
+msgid "TAME_NEEDS_SADDLE"
+msgstr ""
+
+#. %s (Tame)
+msgid "TAME_DONE_FMT"
+msgstr ""
+
+#. %s (Frightened)
+msgid "TAME_FRIGHTENED_FMT"
+msgstr ""
+
+#. %s (Hungry)
+msgid "TAME_HUNGRY_FMT"
+msgstr ""
+
+#. %s (Taming: %d%%)
+msgid "TAME_PROGRESS_FMT"
+msgstr ""
+
+#. Beech Tree
+msgid "NODE_BEECH_TREE"
+msgstr ""
+
+#. Raspberry Bush
+msgid "NODE_RASPBERRY_BUSH"
+msgstr ""
+
+#. Field Stone
+msgid "NODE_FIELD_STONE"
+msgstr ""
+
+#. River Flint
+msgid "NODE_RIVER_FLINT"
+msgstr ""
+
+#. Wild Beehive
+msgid "NODE_WILD_BEEHIVE"
+msgstr ""
+
+#. Pine Tree
+msgid "NODE_PINE_TREE"
+msgstr ""
+
+#. Copper Deposit
+msgid "NODE_COPPER_DEPOSIT"
+msgstr ""
+
+#. Tin Deposit
+msgid "NODE_TIN_DEPOSIT"
+msgstr ""
+
+#. Ancient Sapling
+msgid "NODE_ANCIENT_SAPLING"
+msgstr ""
+
+#. Ancient Tree
+msgid "NODE_ANCIENT_TREE"
+msgstr ""
+
+#. Muddy Scrap Pile
+msgid "NODE_MUDDY_SCRAP_PILE"
+msgstr ""
+
+#. Bone Pile
+msgid "NODE_BONE_PILE"
+msgstr ""
+
+#. Silver Vein
+msgid "NODE_SILVER_VEIN"
+msgstr ""
+
+#. Frost Fir
+msgid "NODE_FROST_FIR"
+msgstr ""
+
+#. Dragon Nest
+msgid "NODE_DRAGON_NEST"
+msgstr ""
+
+#. Cloudberry Patch
+msgid "NODE_CLOUDBERRY_PATCH"
+msgstr ""
+
+#. Wild Flax Patch
+msgid "NODE_WILD_FLAX_PATCH"
+msgstr ""
+
+#. Wild Barley Patch
+msgid "NODE_WILD_BARLEY_PATCH"
+msgstr ""
+
+#. Birch Tree
+msgid "NODE_BIRCH_TREE"
+msgstr ""
+
+#. Fuling Scrap Ore
+msgid "NODE_FULING_SCRAP_ORE"
+msgstr ""
+
+#. Yggdrasil Shoot
+msgid "NODE_YGGDRASIL_SHOOT"
+msgstr ""
+
+#. Black Marble Monolith
+msgid "NODE_BLACK_MARBLE_MONOLITH"
+msgstr ""
+
+#. Eitr Sap Root
+msgid "NODE_EITR_SAP_ROOT"
+msgstr ""
+
+#. Ashwood Tree
+msgid "NODE_ASHWOOD_TREE"
+msgstr ""
+
+#. Flametal Spire
+msgid "NODE_FLAMETAL_SPIRE"
+msgstr ""
+
+#. Frost Alloy Glacier
+msgid "NODE_FROST_ALLOY_GLACIER"
+msgstr ""
+
+#. Jotunn Shrine
+msgid "NODE_JOTUNN_SHRINE"
+msgstr ""
+
+#. Vegvisir
+msgid "NODE_VEGVISIR"
+msgstr ""
+
+#. Burial Chambers
+msgid "DUNGEON_BURIAL_CHAMBER"
+msgstr ""
+
+#. Sunken Crypts
+msgid "DUNGEON_SUNKEN_CRYPT"
+msgstr ""
+
+#. %s Vault
+msgid "DUNGEON_VAULT_FMT"
+msgstr ""
+
+#. %s Chest
+msgid "RUIN_CHEST_FMT"
+msgstr ""
+
+#. Ancient Chest
+msgid "OBJ_ANCIENT_CHEST"
+msgstr ""
+
+#. Meadows Shack
+msgid "RUIN_RUIN_MEADOWS_SHACK"
+msgstr ""
+
+#. Watchtower Ruin
+msgid "RUIN_RUIN_WATCHTOWER"
+msgstr ""
+
+#. Standing Stones
+msgid "RUIN_RUIN_STANDING_STONES"
+msgstr ""
+
+#. Black Forest Stone Tower
+msgid "RUIN_RUIN_BF_STONE_TOWER"
+msgstr ""
+
+#. Forest Bridge Outpost
+msgid "RUIN_RUIN_BF_BRIDGE_OUTPOST"
+msgstr ""
+
+#. Swamp Stilted Shack
+msgid "RUIN_RUIN_SWAMP_SHACK"
+msgstr ""
+
+#. Mountain Keep
+msgid "RUIN_RUIN_MOUNTAIN_KEEP"
+msgstr ""
+
+#. Plains Pillar Camp
+msgid "RUIN_RUIN_PLAINS_PILLAR_CAMP"
+msgstr ""
+
+#. Coastal Shipwreck
+msgid "RUIN_RUIN_SHIPWRECK"
+msgstr ""
+
+#. Boar
+msgid "CREATURE_BOAR"
+msgstr ""
+
+#. Piglet
+msgid "CREATURE_BOAR_OFFSPRING"
+msgstr ""
+
+#. Wolf
+msgid "CREATURE_WOLF"
+msgstr ""
+
+#. Wolf Cub
+msgid "CREATURE_WOLF_OFFSPRING"
+msgstr ""
+
+#. Lox
+msgid "CREATURE_LOX"
+msgstr ""
+
+#. Lox Calf
+msgid "CREATURE_LOX_OFFSPRING"
+msgstr ""
+
+#. Creature
+msgid "CREATURE_GENERIC"
+msgstr ""
+
+#. WORLD MAP
+msgid "MAP_TITLE"
+msgstr ""
+
+#. Center
+msgid "MAP_CENTER"
+msgstr ""
+
+#. Close [M]
+msgid "MAP_CLOSE"
+msgstr ""
+
+#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan
+msgid "MAP_LEGEND_DEFAULT"
+msgstr ""
+
+#. You: (%d, %d) %s | Seed: %d | Altars: %d/8 | Gold: Spawn  Red: Altar  Cyan: Bed/Portal
+msgid "MAP_LEGEND_PLAYER_FMT"
+msgstr ""
+
+#. Tasks [J] (%d/%d) %s
+msgid "TASKS_HDR_FMT"
+msgstr ""
+
+#. All
+msgid "TASKS_BTN_ALL"
+msgstr ""
+
+#. Hide task list (press [J] to restore)
+msgid "TASKS_DISMISS_TIP"
+msgstr ""
+
+#. Task list hidden. Press [J] to show it again.
+msgid "TASKS_DISMISSED_NOTIFY"
+msgstr ""
+
+#. All %d saga tasks complete!
+msgid "TASKS_ALL_COMPLETE_FMT"
+msgstr ""
+
+#. Objective Complete: %s!
+msgid "TASKS_COMPLETE_NOTIFY_FMT"
+msgstr ""
+
+#. VIKING SAGA — QUEST JOURNAL
+msgid "JOURNAL_TITLE"
+msgstr ""
+
+#. Close [Esc]
+msgid "JOURNAL_CLOSE"
+msgstr ""
+
+#. All
+msgid "JOURNAL_FILTER_ALL"
+msgstr ""
+
+#. Active
+msgid "JOURNAL_FILTER_ACTIVE"
+msgstr ""
+
+#. Done
+msgid "JOURNAL_FILTER_DONE"
+msgstr ""
+
+#. [DONE]
+msgid "JOURNAL_BADGE_DONE"
+msgstr ""
+
+#. [ACTIVE]
+msgid "JOURNAL_BADGE_ACTIVE"
+msgstr ""
+
+#. [LOCKED]
+msgid "JOURNAL_BADGE_LOCKED"
+msgstr ""
+
+#. I. Awakening
+msgid "PHASE_0"
+msgstr ""
+
+#. II. Meadows & Eikthyr
+msgid "PHASE_1"
+msgstr ""
+
+#. III. Black Forest & Bronze
+msgid "PHASE_2"
+msgstr ""
+
+#. IV. Swamps & Iron
+msgid "PHASE_3"
+msgstr ""
+
+#. V. Mountains & Silver
+msgid "PHASE_4"
+msgstr ""
+
+#. VI. Plains & Black Metal
+msgid "PHASE_5"
+msgstr ""
+
+#. VII. Mistlands & Magic
+msgid "PHASE_6"
+msgstr ""
+
+#. VIII. Ashlands & Flametal
+msgid "PHASE_7"
+msgstr ""
+
+#. IX. Deep North & Odin's Crown
+msgid "PHASE_8"
+msgstr ""
+
+#. Saga
+msgid "PHASE_SAGA"
+msgstr ""
+
+#. Gather Wood & Stone
+msgid "TASK_T_GATHER_BASICS_TITLE"
+msgstr ""
+
+#. Chop trees or pick up branches & stones ([E]).
+msgid "TASK_T_GATHER_BASICS_HINT"
+msgstr ""
+
+#. Craft Hammer & Stone Axe
+msgid "TASK_T_CRAFT_TOOLS_TITLE"
+msgstr ""
+
+#. Press [Tab] -> Craft tab to make starter tools.
+msgid "TASK_T_CRAFT_TOOLS_HINT"
+msgstr ""
+
+#. Build a Sheltered Camp
+msgid "TASK_T_BUILD_SHELTER_TITLE"
+msgstr ""
+
+#. Equip Hammer (1-8), press [B] to place a Campfire.
+msgid "TASK_T_BUILD_SHELTER_HINT"
+msgstr ""
+
+#. Gain the Rested Buff
+msgid "TASK_T_CLAIM_BED_RESTED_TITLE"
+msgstr ""
+
+#. Sit near a lit Campfire under a roof for shelter comfort.
+msgid "TASK_T_CLAIM_BED_RESTED_HINT"
+msgstr ""
+
+#. Open a Roofed Workbench
+msgid "TASK_T_USE_WORKBENCH_TITLE"
+msgstr ""
+
+#. Place walls + roof over Workbench, then press [E].
+msgid "TASK_T_USE_WORKBENCH_HINT"
+msgstr ""
+
+#. Fill All 3 Food Slots
+msgid "TASK_T_EAT_THREE_TITLE"
+msgstr ""
+
+#. RMB/click 3 different foods in [Tab] Bag.
+msgid "TASK_T_EAT_THREE_HINT"
+msgstr ""
+
+#. Upgrade Workbench (Lv. 2)
+msgid "TASK_T_UPGRADE_WORKBENCH_TITLE"
+msgstr ""
+
+#. Place a Chopping Block within 5m of your Workbench.
+msgid "TASK_T_UPGRADE_WORKBENCH_HINT"
+msgstr ""
+
+#. Place a Wooden Chest
+msgid "TASK_T_BUILD_CHEST_BEEHIVE_TITLE"
+msgstr ""
+
+#. Store spare timber and trophies inside a Wooden Chest.
+msgid "TASK_T_BUILD_CHEST_BEEHIVE_HINT"
+msgstr ""
+
+#. Read a Vegvisir Runestone
+msgid "TASK_T_READ_VEGVISIR_TITLE"
+msgstr ""
+
+#. Press [E] on a glowing runestone to mark a Boss Altar.
+msgid "TASK_T_READ_VEGVISIR_HINT"
+msgstr ""
+
+#. Hunt Deer & Gear Up
+msgid "TASK_T_PREP_EIKTHYR_TITLE"
+msgstr ""
+
+#. Sneak (Ctrl) near deer for 2x Deer Trophy + craft bow/shield.
+msgid "TASK_T_PREP_EIKTHYR_HINT"
+msgstr ""
+
+#. Defeat Eikthyr
+msgid "TASK_T_KILL_EIKTHYR_TITLE"
+msgstr ""
+
+#. Offer 2x Deer Trophy at the glowing deer altar.
+msgid "TASK_T_KILL_EIKTHYR_HINT"
+msgstr ""
+
+#. Hang Eikthyr's Trophy
+msgid "TASK_T_HANG_TROPHY_POWER_TITLE"
+msgstr ""
+
+#. Return to Sacrificial Stones and hang the trophy for [F] power.
+msgid "TASK_T_HANG_TROPHY_POWER_HINT"
+msgstr ""
+
+#. Craft Antler Pickaxe
+msgid "TASK_T_ANTLER_PICK_TITLE"
+msgstr ""
+
+#. Use Hard Antler at Workbench to mine Copper & Tin.
+msgid "TASK_T_ANTLER_PICK_HINT"
+msgstr ""
+
+#. Build a Charcoal Kiln
+msgid "TASK_T_BUILD_KILN_TITLE"
+msgstr ""
+
+#. Feed Wood into a Charcoal Kiln to make Coal fuel.
+msgid "TASK_T_BUILD_KILN_HINT"
+msgstr ""
+
+#. Build a Smelter
+msgid "TASK_T_BUILD_SMELTERS_TITLE"
+msgstr ""
+
+#. Loot Surtling Cores from Skeletons/Blobs; place via [B].
+msgid "TASK_T_BUILD_SMELTERS_HINT"
+msgstr ""
+
+#. Build a Roofed Forge
+msgid "TASK_T_BUILD_FORGE_TITLE"
+msgstr ""
+
+#. Place a Forge under shelter to alloy Bronze & weapons.
+msgid "TASK_T_BUILD_FORGE_HINT"
+msgstr ""
+
+#. Smelt & Alloy Bronze
+msgid "TASK_T_SMELT_BRONZE_TITLE"
+msgstr ""
+
+#. Smelt Copper+Tin in Smelter, alloy Bronze at Forge.
+msgid "TASK_T_SMELT_BRONZE_HINT"
+msgstr ""
+
+#. Launch a Karve
+msgid "TASK_T_BUILD_KARVE_TITLE"
+msgstr ""
+
+#. Build a Karve in deep water ([B] -> Vessels) for ocean travel.
+msgid "TASK_T_BUILD_KARVE_HINT"
+msgstr ""
+
+#. Tame a Wild Creature
+msgid "TASK_T_TAME_ANIMAL_TITLE"
+msgstr ""
+
+#. Drop berries/meat near a calm Boar, Wolf, or Lox away from fire.
+msgid "TASK_T_TAME_ANIMAL_HINT"
+msgstr ""
+
+#. Defeat The Elder
+msgid "TASK_T_KILL_ELDER_TITLE"
+msgstr ""
+
+#. Offer 3x Ancient Seed at The Elder's altar.
+msgid "TASK_T_KILL_ELDER_HINT"
+msgstr ""
+
+#. Brew Poison Resist Mead
+msgid "TASK_T_CAULDRON_MEAD_TITLE"
+msgstr ""
+
+#. Hang Cauldron over a lit Campfire, then craft Mead.
+msgid "TASK_T_CAULDRON_MEAD_HINT"
+msgstr ""
+
+#. Mine & Smelt Iron
+msgid "TASK_T_SWAMP_IRON_TITLE"
+msgstr ""
+
+#. Smelt Scrap Iron from Swamps inside a Smelter.
+msgid "TASK_T_SWAMP_IRON_HINT"
+msgstr ""
+
+#. Construct a Runic Portal
+msgid "TASK_T_BUILD_PORTAL_TITLE"
+msgstr ""
+
+#. Build paired Portals for fast travel (ores cannot teleport).
+msgid "TASK_T_BUILD_PORTAL_HINT"
+msgstr ""
+
+#. Forge an Iron Mace
+msgid "TASK_T_FORGE_IRON_GEAR_TITLE"
+msgstr ""
+
+#. Upgrade Forge to Lv. 2; Blunt crushes Bonemass & Blobs.
+msgid "TASK_T_FORGE_IRON_GEAR_HINT"
+msgstr ""
+
+#. Defeat Bonemass
+msgid "TASK_T_KILL_BONEMASS_TITLE"
+msgstr ""
+
+#. Bring Blunt weapon + Poison Resist; offer 10x Withered Bone.
+msgid "TASK_T_KILL_BONEMASS_HINT"
+msgstr ""
+
+#. Build Stonecutter & Find Silver
+msgid "TASK_T_STONECUTTER_TITLE"
+msgstr ""
+
+#. Equip Wishbone in Mountains to ping Silver veins.
+msgid "TASK_T_STONECUTTER_HINT"
+msgstr ""
+
+#. Craft a Wolf Fur Cape
+msgid "TASK_T_FROST_GEAR_TITLE"
+msgstr ""
+
+#. Stay immune to Freezing winds at a Lv. 2 Workbench.
+msgid "TASK_T_FROST_GEAR_HINT"
+msgstr ""
+
+#. Forge a Silver Sword
+msgid "TASK_T_SILVER_BLADE_TITLE"
+msgstr ""
+
+#. Spirit-infused steel built at a Lv. 2 Forge.
+msgid "TASK_T_SILVER_BLADE_HINT"
+msgstr ""
+
+#. Defeat Moder
+msgid "TASK_T_KILL_MODER_TITLE"
+msgstr ""
+
+#. Offer 3x Dragon Egg high in the Mountains for Dragon Tears.
+msgid "TASK_T_KILL_MODER_HINT"
+msgstr ""
+
+#. Build an Artisan Table
+msgid "TASK_T_ARTISAN_QUEUES_TITLE"
+msgstr ""
+
+#. Use Dragon Tears to unlock Windmill, Spinning Wheel & Blast Furnace.
+msgid "TASK_T_ARTISAN_QUEUES_HINT"
+msgstr ""
+
+#. Build a Blast Furnace
+msgid "TASK_T_PLAINS_PROCESSORS_TITLE"
+msgstr ""
+
+#. Refines Black Metal Scrap & Flametal Ore.
+msgid "TASK_T_PLAINS_PROCESSORS_HINT"
+msgstr ""
+
+#. Refine Black Metal
+msgid "TASK_T_SMELT_BLACKMETAL_TITLE"
+msgstr ""
+
+#. Process 5x Black Metal Scrap in your Blast Furnace.
+msgid "TASK_T_SMELT_BLACKMETAL_HINT"
+msgstr ""
+
+#. Ride a Saddled Lox
+msgid "TASK_T_RIDE_LOX_TITLE"
+msgstr ""
+
+#. Craft a Lox Saddle, equip it on a tame Lox, and mount ([E]).
+msgid "TASK_T_RIDE_LOX_HINT"
+msgstr ""
+
+#. Defeat Yagluth
+msgid "TASK_T_KILL_YAGLUTH_TITLE"
+msgstr ""
+
+#. Offer 5x Fuling Totem in the Plains for Torn Spirit.
+msgid "TASK_T_KILL_YAGLUTH_HINT"
+msgstr ""
+
+#. Craft a Wisplight
+msgid "TASK_T_MISTLANDS_TITLE"
+msgstr ""
+
+#. Use Torn Spirit at Artisan Table to dispel Mistlands fog.
+msgid "TASK_T_MISTLANDS_HINT"
+msgstr ""
+
+#. Build a Black Forge
+msgid "TASK_T_BLACK_FORGE_TITLE"
+msgstr ""
+
+#. Assemble with Black Marble & Yggdrasil Wood under a roof.
+msgid "TASK_T_BLACK_FORGE_HINT"
+msgstr ""
+
+#. Harvest Refined Eitr
+msgid "TASK_T_UNLOCK_EITR_TITLE"
+msgstr ""
+
+#. Mine Eitr Sap Roots in Mistlands to fuel staves & foods.
+msgid "TASK_T_UNLOCK_EITR_HINT"
+msgstr ""
+
+#. Craft the Dead Raiser
+msgid "TASK_T_BLOOD_MAGIC_TITLE"
+msgstr ""
+
+#. Summon skeletal allies at a Black Forge with Blood Magic.
+msgid "TASK_T_BLOOD_MAGIC_HINT"
+msgstr ""
+
+#. Defeat The Queen
+msgid "TASK_T_KILL_QUEEN_TITLE"
+msgstr ""
+
+#. Offer the Sealbreaker at The Queen's Mistlands altar.
+msgid "TASK_T_KILL_QUEEN_HINT"
+msgstr ""
+
+#. Launch the Drakkar
+msgid "TASK_T_LAUNCH_DRAKKAR_TITLE"
+msgstr ""
+
+#. Boiling-water warship built with Ashwood & Flametal.
+msgid "TASK_T_LAUNCH_DRAKKAR_HINT"
+msgstr ""
+
+#. Forge Flametal
+msgid "TASK_T_ASHLANDS_FLAMETAL_TITLE"
+msgstr ""
+
+#. Refine 5x Flametal from volcanic Ashlands spires.
+msgid "TASK_T_ASHLANDS_FLAMETAL_HINT"
+msgstr ""
+
+#. Defeat Fader
+msgid "TASK_T_KILL_FADER_TITLE"
+msgstr ""
+
+#. Ring 3x Fader's Bell at the Ashlands altar.
+msgid "TASK_T_KILL_FADER_HINT"
+msgstr ""
+
+#. Mine Frost-Forged Alloy
+msgid "TASK_T_DEEP_NORTH_ALLOY_TITLE"
+msgstr ""
+
+#. Gather 5x Frost-Forged Alloy from Deep North glaciers.
+msgid "TASK_T_DEEP_NORTH_ALLOY_HINT"
+msgstr ""
+
+#. Defeat The Frost Sovereign
+msgid "TASK_T_KILL_FROST_SOVEREIGN_TITLE"
+msgstr ""
+
+#. Offer 3x Jotunn Heart at the northern polar altar.
+msgid "TASK_T_KILL_FROST_SOVEREIGN_HINT"
+msgstr ""
+
+#. Claim the Crown of Valheim
+msgid "TASK_T_CROWN_OF_VALHEIM_TITLE"
+msgstr ""
+
+#. Loot Odin's final proof from The Frost Sovereign!
+msgid "TASK_T_CROWN_OF_VALHEIM_HINT"
+msgstr ""

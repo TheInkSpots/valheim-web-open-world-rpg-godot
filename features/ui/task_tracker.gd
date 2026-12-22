@@ -12,6 +12,7 @@ var _panel: PanelContainer = null
 var _cards_vbox: VBoxContainer = null
 var _toggle_btn: Button = null
 var _journal_btn: Button = null
+var _dismiss_btn: Button = null
 var _collapsed: bool = false
 var _completed: Dictionary = {} # task_id (String) -> true
 var _tasks: Array[Dictionary] = []
@@ -19,6 +20,8 @@ var _tasks: Array[Dictionary] = []
 # Full Saga Quest Journal modal
 var _journal_bg: ColorRect = null
 var _journal_panel: PanelContainer = null
+var _journal_title_lbl: Label = null
+var _journal_close_btn: Button = null
 var _journal_progress_bar: ProgressBar = null
 var _journal_progress_lbl: Label = null
 var _journal_list_vbox: VBoxContainer = null
@@ -29,7 +32,8 @@ var _journal_filter_btns: Dictionary = {}
 func _ready() -> void:
 	layer = 6
 	_tasks = ProgressionTasks.get_all_tasks()
-	_collapsed = not GameConfig.show_guided_tasks
+	visible = GameConfig.show_guided_tasks
+	_collapsed = false
 	var saved_done: Array = SaveManager.world_deltas.get("completed_tasks", [])
 	for tid_var: Variant in saved_done:
 		_completed[String(tid_var)] = true
@@ -37,6 +41,17 @@ func _ready() -> void:
 	_build_journal_ui()
 	EventBus.task_event_triggered.connect(_on_task_event)
 	EventBus.player_foods_changed.connect(_on_foods_changed)
+	EventBus.language_changed.connect(_on_language_changed)
+	refresh_ui()
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+
+
+func _on_language_changed(_locale: String) -> void:
+	_apply_static_texts()
 	refresh_ui()
 
 
@@ -49,9 +64,21 @@ func bind_player(player: PlayerController) -> void:
 
 
 func toggle_tracker() -> void:
+	if not visible:
+		visible = true
+		_collapsed = false
+		GameConfig.show_guided_tasks = true
+		refresh_ui()
+		return
 	_collapsed = not _collapsed
 	GameConfig.show_guided_tasks = not _collapsed
 	refresh_ui()
+
+
+func dismiss_tracker() -> void:
+	visible = false
+	GameConfig.show_guided_tasks = false
+	EventBus.notification_posted.emit(tr("TASKS_DISMISSED_NOTIFY"), Color(0.86, 0.84, 0.78))
 
 
 func open_journal() -> void:
@@ -88,7 +115,7 @@ func complete_task(task_id: String) -> void:
 	SaveManager.has_unsaved_changes = true
 	for t: Dictionary in _tasks:
 		if String(t["id"]) == task_id:
-			EventBus.notification_posted.emit("Objective Complete: %s!" % String(t["title"]), Color(0.62, 0.98, 0.68))
+			EventBus.notification_posted.emit(tr("TASKS_COMPLETE_NOTIFY_FMT") % ProgressionTasks.get_task_title(t), Color(0.62, 0.98, 0.68))
 			break
 	refresh_ui()
 
@@ -132,7 +159,9 @@ func _get_item_progress_suffix(task: Dictionary) -> String:
 			var iid: StringName = StringName(pair[0])
 			var need: int = int(pair[1])
 			var have: int = mini(need, inv.get_item_count(iid))
-			parts.append("%s %d/%d" % [pair[0].replace("_", " "), have, need])
+			var it_fb: String = pair[0].replace("_", " ")
+			var it_name: String = LocaleManager.tr_key_or("ITEM_" + pair[0].to_upper(), it_fb)
+			parts.append("%s %d/%d" % [it_name, have, need])
 	return " [%s]" % ", ".join(parts) if not parts.is_empty() else ""
 
 
@@ -145,11 +174,11 @@ func refresh_ui() -> void:
 	var done_cnt: int = _completed.size()
 	var total_cnt: int = _tasks.size()
 	_cards_vbox.visible = not _collapsed
-	_toggle_btn.text = "Tasks [J] (%d/%d) %s" % [done_cnt, total_cnt, "[v]" if not _collapsed else "[>]"]
+	_toggle_btn.text = tr("TASKS_HDR_FMT") % [done_cnt, total_cnt, "[v]" if not _collapsed else "[>]"]
 	if not _collapsed:
 		if active.is_empty():
 			var done_lbl: Label = Label.new()
-			done_lbl.text = "All %d saga tasks complete!" % total_cnt
+			done_lbl.text = tr("TASKS_ALL_COMPLETE_FMT") % total_cnt
 			done_lbl.add_theme_font_size_override("font_size", 10)
 			done_lbl.modulate = Color(0.62, 0.96, 0.68)
 			_cards_vbox.add_child(done_lbl)
@@ -161,7 +190,7 @@ func refresh_ui() -> void:
 				card.add_theme_font_size_override("font_size", 10)
 				var is_prim: bool = String(t.get("priority", "hint")) == "primary"
 				var icon: String = "[!]" if is_prim else "[-]"
-				card.text = "%s %s%s\n%s" % [icon, String(t["title"]), _get_item_progress_suffix(t), String(t["hint"])]
+				card.text = "%s %s%s\n%s" % [icon, ProgressionTasks.get_task_title(t), _get_item_progress_suffix(t), ProgressionTasks.get_task_hint(t)]
 				card.modulate = Color(1.0, 0.90, 0.56) if is_prim else Color(0.84, 0.92, 0.98)
 				card.pressed.connect(_on_task_card_clicked.bind(t))
 				_cards_vbox.add_child(card)
@@ -170,7 +199,7 @@ func refresh_ui() -> void:
 
 
 func _on_task_card_clicked(task: Dictionary) -> void:
-	var msg: String = "%s — %s" % [String(task["title"]), String(task["hint"])]
+	var msg: String = "%s — %s" % [ProgressionTasks.get_task_title(task), ProgressionTasks.get_task_hint(task)]
 	EventBus.notification_posted.emit(msg, Color(0.96, 0.86, 0.48))
 
 
@@ -268,15 +297,40 @@ func _build_ui() -> void:
 	hdr.add_child(_toggle_btn)
 
 	_journal_btn = Button.new()
-	_journal_btn.text = "All"
+	_journal_btn.text = tr("TASKS_BTN_ALL")
 	_journal_btn.custom_minimum_size = Vector2(34, 0)
 	_journal_btn.add_theme_font_size_override("font_size", 10)
 	_journal_btn.pressed.connect(open_journal)
 	hdr.add_child(_journal_btn)
 
+	_dismiss_btn = Button.new()
+	_dismiss_btn.text = "X"
+	_dismiss_btn.tooltip_text = tr("TASKS_DISMISS_TIP")
+	_dismiss_btn.custom_minimum_size = Vector2(22, 0)
+	_dismiss_btn.add_theme_font_size_override("font_size", 10)
+	_dismiss_btn.pressed.connect(dismiss_tracker)
+	hdr.add_child(_dismiss_btn)
+
 	_cards_vbox = VBoxContainer.new()
 	_cards_vbox.add_theme_constant_override("separation", 4)
 	vb.add_child(_cards_vbox)
+
+
+func _apply_static_texts() -> void:
+	if _journal_btn != null:
+		_journal_btn.text = tr("TASKS_BTN_ALL")
+	if _dismiss_btn != null:
+		_dismiss_btn.tooltip_text = tr("TASKS_DISMISS_TIP")
+	if _journal_title_lbl != null:
+		_journal_title_lbl.text = tr("JOURNAL_TITLE")
+	if _journal_close_btn != null:
+		_journal_close_btn.text = tr("JOURNAL_CLOSE")
+	var f_keys: Dictionary = {&"all": "JOURNAL_FILTER_ALL", &"active": "JOURNAL_FILTER_ACTIVE", &"done": "JOURNAL_FILTER_DONE"}
+	for fid_var: Variant in _journal_filter_btns.keys():
+		var fid: StringName = fid_var as StringName
+		var fb: Button = _journal_filter_btns[fid] as Button
+		if f_keys.has(fid):
+			fb.text = tr(String(f_keys[fid]))
 
 
 func _build_journal_ui() -> void:
@@ -303,22 +357,22 @@ func _build_journal_ui() -> void:
 	hdr.add_theme_constant_override("separation", 8)
 	vb.add_child(hdr)
 
-	var title: Label = Label.new()
-	title.text = "VIKING SAGA — QUEST JOURNAL"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 16)
-	title.modulate = Color(0.96, 0.84, 0.54)
-	hdr.add_child(title)
+	_journal_title_lbl = Label.new()
+	_journal_title_lbl.text = tr("JOURNAL_TITLE")
+	_journal_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_journal_title_lbl.add_theme_font_size_override("font_size", 16)
+	_journal_title_lbl.modulate = Color(0.96, 0.84, 0.54)
+	hdr.add_child(_journal_title_lbl)
 
 	_journal_progress_lbl = Label.new()
 	_journal_progress_lbl.add_theme_font_size_override("font_size", 12)
 	_journal_progress_lbl.modulate = Color(0.84, 0.92, 0.78)
 	hdr.add_child(_journal_progress_lbl)
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "Close [Esc]"
-	close_btn.pressed.connect(close_journal)
-	hdr.add_child(close_btn)
+	_journal_close_btn = Button.new()
+	_journal_close_btn.text = tr("JOURNAL_CLOSE")
+	_journal_close_btn.pressed.connect(close_journal)
+	hdr.add_child(_journal_close_btn)
 
 	_journal_progress_bar = ProgressBar.new()
 	_journal_progress_bar.custom_minimum_size = Vector2(0, 8)
@@ -329,10 +383,10 @@ func _build_journal_ui() -> void:
 	var f_row: HBoxContainer = HBoxContainer.new()
 	f_row.add_theme_constant_override("separation", 6)
 	vb.add_child(f_row)
-	for pair: Array in [[&"all", "All"], [&"active", "Active"], [&"done", "Done"]]:
+	for pair: Array in [[&"all", "JOURNAL_FILTER_ALL"], [&"active", "JOURNAL_FILTER_ACTIVE"], [&"done", "JOURNAL_FILTER_DONE"]]:
 		var fid: StringName = pair[0] as StringName
 		var btn: Button = Button.new()
-		btn.text = String(pair[1])
+		btn.text = tr(String(pair[1]))
 		btn.custom_minimum_size = Vector2(72, 26)
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.pressed.connect(func() -> void:
@@ -397,9 +451,9 @@ func _refresh_journal() -> void:
 		var border_col: Color = Color(0.36, 0.78, 0.42, 0.75) if is_done else (Color(0.96, 0.78, 0.30, 0.85) if (is_active and is_prim) else (Color(0.45, 0.72, 0.92, 0.72) if is_active else Color(0.30, 0.28, 0.26, 0.50)))
 		row.add_theme_stylebox_override("panel", _make_style(Color(0.12, 0.10, 0.08, 0.88), border_col, 4, 5, 1))
 		var lbl: Label = Label.new()
-		var badge: String = "[DONE]" if is_done else ("[ACTIVE]" if is_active else "[LOCKED]")
+		var badge: String = tr("JOURNAL_BADGE_DONE") if is_done else (tr("JOURNAL_BADGE_ACTIVE") if is_active else tr("JOURNAL_BADGE_LOCKED"))
 		var suffix: String = _get_item_progress_suffix(t) if is_active else ""
-		lbl.text = "%s %s%s — %s" % [badge, String(t["title"]), suffix, String(t["hint"])]
+		lbl.text = "%s %s%s — %s" % [badge, ProgressionTasks.get_task_title(t), suffix, ProgressionTasks.get_task_hint(t)]
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.add_theme_font_size_override("font_size", 11)
 		lbl.modulate = Color(0.62, 0.94, 0.66) if is_done else (Color(1.0, 0.90, 0.58) if (is_active and is_prim) else (Color(0.84, 0.92, 0.98) if is_active else Color(0.56, 0.54, 0.50)))

@@ -76,10 +76,12 @@ func _build_altar_mesh() -> void:
 
 func get_interact_prompt() -> String:
 	if _boss_data == null:
-		return "[E] Forsaken Altar"
+		return tr("INTERACT_ALTAR_FALLBACK")
 	var offering: ItemData = ItemDatabase.get_item(_boss_data.summoning_item_id)
-	var offering_name: String = offering.display_name if offering != null else String(_boss_data.summoning_item_id)
-	return "[E] Offer %dx %s to Summon %s" % [_boss_data.summoning_count, offering_name, _boss_data.display_name]
+	var offering_fallback: String = offering.display_name if offering != null else String(_boss_data.summoning_item_id)
+	var offering_name: String = LocaleManager.tr_key_or("ITEM_" + String(_boss_data.summoning_item_id).to_upper(), offering_fallback)
+	var bname: String = LocaleManager.tr_key_or("BOSS_%s_NAME" % String(_boss_data.id).to_upper(), _boss_data.display_name)
+	return tr("INTERACT_ALTAR_SUMMON_FMT") % [_boss_data.summoning_count, offering_name, bname]
 
 
 func interact(player: Node) -> void:
@@ -88,18 +90,21 @@ func interact(player: Node) -> void:
 	var inv: Node = player.get_node_or_null("InventoryComponent")
 	if inv == null:
 		return
+	var bname: String = LocaleManager.tr_key_or("BOSS_%s_NAME" % String(_boss_data.id).to_upper(), _boss_data.display_name)
 	if not inv.call(&"has_item", _boss_data.summoning_item_id, _boss_data.summoning_count):
 		var offering: ItemData = ItemDatabase.get_item(_boss_data.summoning_item_id)
-		var offering_name: String = offering.display_name if offering != null else String(_boss_data.summoning_item_id)
+		var offering_fallback: String = offering.display_name if offering != null else String(_boss_data.summoning_item_id)
+		var offering_name: String = LocaleManager.tr_key_or("ITEM_" + String(_boss_data.summoning_item_id).to_upper(), offering_fallback)
 		EventBus.notification_posted.emit(
-			"Requires %dx %s to summon %s!" % [_boss_data.summoning_count, offering_name, _boss_data.display_name],
+			tr("NOTIFY_ALTAR_REQUIRE_FMT") % [_boss_data.summoning_count, offering_name, bname],
 			Color(0.95, 0.42, 0.25)
 		)
 		return
 
 	inv.call(&"remove_item", _boss_data.summoning_item_id, _boss_data.summoning_count)
 	ProceduralAudio.play_sfx(&"boss_horn", -3.0, 0.02)
-	EventBus.notification_posted.emit("%s awakens! (%s)" % [_boss_data.display_name, _boss_data.title], _boss_data.accent_color)
+	var btitle: String = LocaleManager.tr_key_or("BOSS_%s_TITLE" % String(_boss_data.id).to_upper(), _boss_data.title)
+	EventBus.notification_posted.emit(tr("NOTIFY_ALTAR_AWAKEN_FMT") % [bname, btitle], _boss_data.accent_color)
 	boss_summoned.emit(boss_id, global_position + Vector3(0.0, 1.5, 8.0))
 	var spawn_pos: Vector3 = global_position + Vector3(0.0, 1.5, 8.0)
 	if NetworkManager.is_world_authority():

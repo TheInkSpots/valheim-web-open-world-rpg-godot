@@ -78,8 +78,41 @@ func _ready() -> void:
 	add_child(mi)
 
 
+const _RUIN_NAME_KEYS: Dictionary = {
+	"Meadows Shack": "RUIN_RUIN_MEADOWS_SHACK",
+	"Watchtower Ruin": "RUIN_RUIN_WATCHTOWER",
+	"Standing Stones": "RUIN_RUIN_STANDING_STONES",
+	"Black Forest Stone Tower": "RUIN_RUIN_BF_STONE_TOWER",
+	"Forest Bridge Outpost": "RUIN_RUIN_BF_BRIDGE_OUTPOST",
+	"Swamp Stilted Shack": "RUIN_RUIN_SWAMP_SHACK",
+	"Mountain Keep": "RUIN_RUIN_MOUNTAIN_KEEP",
+	"Plains Pillar Camp": "RUIN_RUIN_PLAINS_PILLAR_CAMP",
+	"Coastal Shipwreck": "RUIN_RUIN_SHIPWRECK",
+}
+const _DUNGEON_NAME_KEYS: Dictionary = {
+	"Burial Chambers": "DUNGEON_BURIAL_CHAMBER",
+	"Sunken Crypts": "DUNGEON_SUNKEN_CRYPT",
+}
+
+
+func _localized_display_name() -> String:
+	if display_name.ends_with(" Chest"):
+		var base: String = display_name.trim_suffix(" Chest")
+		var key: String = String(_RUIN_NAME_KEYS.get(base, ""))
+		var loc_base: String = LocaleManager.tr_key_or(key, base) if not key.is_empty() else base
+		return tr("RUIN_CHEST_FMT") % loc_base
+	if display_name.ends_with(" Vault"):
+		var base: String = display_name.trim_suffix(" Vault")
+		var key: String = String(_DUNGEON_NAME_KEYS.get(base, ""))
+		var loc_base: String = LocaleManager.tr_key_or(key, base) if not key.is_empty() else base
+		return tr("DUNGEON_VAULT_FMT") % loc_base
+	if display_name == "Ancient Chest":
+		return tr("OBJ_ANCIENT_CHEST")
+	return display_name
+
+
 func get_interact_prompt() -> String:
-	return "[E] Loot %s (%d/%d)" % [display_name, chest_items.size(), MAX_CHEST_SLOTS]
+	return tr("INTERACT_LOOT_CHEST_FMT") % [_localized_display_name(), chest_items.size(), MAX_CHEST_SLOTS]
 
 
 func interact(_player: Node) -> void:

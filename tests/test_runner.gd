@@ -1602,6 +1602,7 @@ func _test_v8_architecture_i18n_saves_and_controls() -> void:
 	var on_lang: Callable = func(loc: String) -> void:
 		lang_events.append(loc)
 	EventBus.language_changed.connect(on_lang)
+	LocaleManager.apply_locale("en", false)
 	_assert(
 		LocaleManager.normalize_locale("zh-Hant-HK") == "zh_TW"
 		and LocaleManager.normalize_locale("zh_TW") == "zh_TW"
@@ -1634,6 +1635,42 @@ func _test_v8_architecture_i18n_saves_and_controls() -> void:
 	bm_i18n.queue_free()
 	hud_i18n.queue_free()
 	inv_i18n.queue_free()
+	await get_tree().process_frame
+	# Verify Vegvisir, Skill up, interact prompts, TaskTracker (i18n + dismiss), and WorldMapOverlay in zh_TW
+	var veg_msg_zh: String = tr("NOTIFY_VEGVISIR_REVEAL_FMT") % [LocaleManager.tr_key_or("BOSS_EIKTHYR_NAME", "Eikthyr"), 10, -20]
+	var skill_msg_zh: String = tr("NOTIFY_SKILL_UP_FMT") % [LocaleManager.tr_key_or("SKILL_SWORDS", "Swords"), 5]
+	var veg_node_i18n: HarvestableNode = HarvestableNode.new()
+	veg_node_i18n.kind = HarvestableNode.NodeKind.VEGVISIR
+	var bush_node_i18n: HarvestableNode = HarvestableNode.new()
+	bush_node_i18n.kind = HarvestableNode.NodeKind.BERRY_BUSH
+	bush_node_i18n.display_name = "Raspberry Bush"
+	var orig_show_tasks: bool = GameConfig.show_guided_tasks
+	var tt_i18n: TaskTracker = TaskTracker.new()
+	var wmap_i18n: WorldMapOverlay = WorldMapOverlay.new()
+	add_child(tt_i18n)
+	add_child(wmap_i18n)
+	await get_tree().process_frame
+	var tt_zh_ok: bool = tt_i18n._toggle_btn.text.contains("任務") and tt_i18n._journal_btn.text == "全部" and tt_i18n._journal_title_lbl.text.contains("維京史詩") and ProgressionTasks.get_phase_name(0).contains("甦醒")
+	tt_i18n.dismiss_tracker()
+	var tt_dismiss_ok: bool = (not tt_i18n.visible) and (not GameConfig.show_guided_tasks)
+	tt_i18n.toggle_tracker()
+	var tt_restore_ok: bool = tt_i18n.visible and GameConfig.show_guided_tasks
+	GameConfig.show_guided_tasks = orig_show_tasks
+	var map_zh_ok: bool = wmap_i18n._title_label.text == "世界地圖" and wmap_i18n._close_btn.text.contains("關閉") and wmap_i18n._legend_label.text.contains("白色")
+	var obj_zh_ok: bool = veg_node_i18n.get_interact_prompt().contains("維格維希爾") and bush_node_i18n.get_interact_prompt().contains("覆盆子叢")
+	_assert(
+		veg_msg_zh.contains("維格維希爾") and veg_msg_zh.contains("艾克瑟")
+		and skill_msg_zh == "劍 提升至 5 級！"
+		and obj_zh_ok and tt_zh_ok and tt_dismiss_ok and tt_restore_ok and map_zh_ok,
+		"zh_TW covers Vegvisir, skill-up, interact prompts, TaskTracker (+dismiss/restore), and WorldMapOverlay (veg=%s skill=%s obj=%s tt=%s dis=%s res=%s map=%s)" % [
+			str(veg_msg_zh.contains("維格維希爾")), str(skill_msg_zh == "劍 提升至 5 級！"),
+			str(obj_zh_ok), str(tt_zh_ok), str(tt_dismiss_ok), str(tt_restore_ok), str(map_zh_ok),
+		]
+	)
+	veg_node_i18n.queue_free()
+	bush_node_i18n.queue_free()
+	tt_i18n.queue_free()
+	wmap_i18n.queue_free()
 	await get_tree().process_frame
 	LocaleManager.apply_locale("en", false)
 	var en_cont: String = tr("MENU_CONTINUE")

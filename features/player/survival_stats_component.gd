@@ -198,10 +198,10 @@ func equip_forsaken_power(boss_id: StringName) -> void:
 
 func activate_forsaken_power() -> bool:
 	if equipped_forsaken_power == &"":
-		EventBus.notification_posted.emit("No Forsaken Power equipped! Hang a Boss Trophy at the Sacrificial Stones.", Color(0.95, 0.72, 0.30))
+		EventBus.notification_posted.emit(tr("NOTIFY_POWER_NONE"), Color(0.95, 0.72, 0.30))
 		return false
 	if forsaken_cooldown_remaining > 0.0:
-		EventBus.notification_posted.emit("Forsaken Power cooling down (%ds remaining)." % int(forsaken_cooldown_remaining), Color(0.95, 0.55, 0.25))
+		EventBus.notification_posted.emit(tr("NOTIFY_POWER_COOLDOWN_FMT") % int(forsaken_cooldown_remaining), Color(0.95, 0.55, 0.25))
 		return false
 
 	forsaken_active_remaining = FORSAKEN_DURATION
@@ -209,7 +209,10 @@ func activate_forsaken_power() -> bool:
 	var boss: BossData = ItemDatabase.get_boss(equipped_forsaken_power)
 	ProceduralAudio.play_sfx(&"forsaken_power", -4.0)
 	if boss != null:
-		EventBus.notification_posted.emit("Activated %s! (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+		var bkey: String = "BOSS_%s" % String(equipped_forsaken_power).to_upper()
+		var pname: String = LocaleManager.tr_key_or(bkey + "_POWER", boss.forsaken_power_name)
+		var pdesc: String = LocaleManager.tr_key_or(bkey + "_POWER_DESC", boss.forsaken_power_desc)
+		EventBus.notification_posted.emit(tr("NOTIFY_POWER_ACTIVATED_FMT") % [pname, pdesc], boss.accent_color)
 	var parent_3d: Node3D = get_parent() as Node3D
 	if parent_3d != null:
 		NetworkManager.broadcast_world_delta(&"forsaken_power_cast", {
@@ -226,7 +229,10 @@ func apply_shared_forsaken_power(boss_id: StringName) -> void:
 	forsaken_active_remaining = FORSAKEN_DURATION
 	var boss: BossData = ItemDatabase.get_boss(boss_id)
 	if boss != null:
-		EventBus.notification_posted.emit("Nearby ally shared %s! (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+		var bkey: String = "BOSS_%s" % String(boss_id).to_upper()
+		var pname: String = LocaleManager.tr_key_or(bkey + "_POWER", boss.forsaken_power_name)
+		var pdesc: String = LocaleManager.tr_key_or(bkey + "_POWER_DESC", boss.forsaken_power_desc)
+		EventBus.notification_posted.emit(tr("NOTIFY_POWER_SHARED_FMT") % [pname, pdesc], boss.accent_color)
 	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
 
 

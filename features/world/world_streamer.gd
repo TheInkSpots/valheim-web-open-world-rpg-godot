@@ -89,9 +89,9 @@ func reveal_boss_altar(boss_id: StringName) -> void:
 	var altar_pos: Vector3 = generator.get_altar_position(boss_id)
 	SaveManager.discover_boss_altar(boss_id, altar_pos)
 	NetworkManager.broadcast_world_delta(&"discover_altar", {"boss_id": String(boss_id)})
-	var bname: String = boss.display_name if boss != null else String(boss_id)
+	var bname: String = LocaleManager.tr_key_or("BOSS_%s_NAME" % String(boss_id).to_upper(), boss.display_name if boss != null else String(boss_id))
 	EventBus.notification_posted.emit(
-		"Vegvisir revealed %s's Forsaken Altar at (%d, %d)! Open Map [M]." % [bname, int(altar_pos.x), int(altar_pos.z)],
+		tr("NOTIFY_VEGVISIR_REVEAL_FMT") % [bname, int(altar_pos.x), int(altar_pos.z)],
 		boss.accent_color if boss != null else Color.GOLD
 	)
 

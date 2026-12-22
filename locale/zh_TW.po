@@ -1975,3 +1975,1095 @@ msgstr "法德戰利品"
 #. Frost Sovereign Trophy
 msgid "ITEM_TROPHY_FROST_SOVEREIGN"
 msgstr "冰霜君王戰利品"
+
+#. Eikthyr
+msgid "BOSS_EIKTHYR_NAME"
+msgstr "艾克瑟"
+
+#. The Storm Stag
+msgid "BOSS_EIKTHYR_TITLE"
+msgstr "風暴雄鹿"
+
+#. Eikthyr's Stride
+msgid "BOSS_EIKTHYR_POWER"
+msgstr "艾克瑟之步"
+
+#. -60% Sprint & Jump stamina cost
+msgid "BOSS_EIKTHYR_POWER_DESC"
+msgstr "衝刺與跳躍耐力消耗 -60%"
+
+#. The Elder
+msgid "BOSS_THE_ELDER_NAME"
+msgstr "長老"
+
+#. Warden of the Black Forest
+msgid "BOSS_THE_ELDER_TITLE"
+msgstr "黑暗林山守護者"
+
+#. Elder's Timber
+msgid "BOSS_THE_ELDER_POWER"
+msgstr "長老伐木"
+
+#. +60% Wood-chopping speed
+msgid "BOSS_THE_ELDER_POWER_DESC"
+msgstr "伐木速度 +60%"
+
+#. Bonemass
+msgid "BOSS_BONEMASS_NAME"
+msgstr "骨塊"
+
+#. Scourge of the Swamps
+msgid "BOSS_BONEMASS_TITLE"
+msgstr "沼澤災厄"
+
+#. Bonemass Ward
+msgid "BOSS_BONEMASS_POWER"
+msgstr "骨塊庇護"
+
+#. Resistance to Blunt, Slash, and Pierce damage
+msgid "BOSS_BONEMASS_POWER_DESC"
+msgstr "獲得鈍擊、斬擊與穿刺傷害抗性"
+
+#. Moder
+msgid "BOSS_MODER_NAME"
+msgstr "莫德"
+
+#. Mother of Tears
+msgid "BOSS_MODER_TITLE"
+msgstr "淚水之母"
+
+#. Moder's Tailwind
+msgid "BOSS_MODER_POWER"
+msgstr "莫德順風"
+
+#. Guaranteed tailwind while sailing
+msgid "BOSS_MODER_POWER_DESC"
+msgstr "航行時必定順風"
+
+#. Yagluth
+msgid "BOSS_YAGLUTH_NAME"
+msgstr "亞格魯斯"
+
+#. Fallen King of the Plains
+msgid "BOSS_YAGLUTH_TITLE"
+msgstr "平原殞落之王"
+
+#. Yagluth's Aegis
+msgid "BOSS_YAGLUTH_POWER"
+msgstr "亞格魯斯神盾"
+
+#. Resistance to Fire, Frost, and Lightning
+msgid "BOSS_YAGLUTH_POWER_DESC"
+msgstr "獲得火焰、冰霜與閃電傷害抗性"
+
+#. The Queen
+msgid "BOSS_THE_QUEEN_NAME"
+msgstr "女王"
+
+#. Broodmother of the Mistlands
+msgid "BOSS_THE_QUEEN_TITLE"
+msgstr "迷霧之地蟲母"
+
+#. Queen's Insight
+msgid "BOSS_THE_QUEEN_POWER"
+msgstr "女王洞察"
+
+#. Faster mining speed & +100% Eitr regen
+msgid "BOSS_THE_QUEEN_POWER_DESC"
+msgstr "採礦速度提升且魔力回復 +100%"
+
+#. Fader
+msgid "BOSS_FADER_NAME"
+msgstr "法德"
+
+#. Emerald Flame of Ashlands
+msgid "BOSS_FADER_TITLE"
+msgstr "灰燼翠焰"
+
+#. Fader's Might
+msgid "BOSS_FADER_POWER"
+msgstr "法德之力"
+
+#. +300 Carry Weight & +10% Movement Speed
+msgid "BOSS_FADER_POWER_DESC"
+msgstr "負重上限 +300 且移速 +10%"
+
+#. The Frost Sovereign
+msgid "BOSS_FROST_SOVEREIGN_NAME"
+msgstr "冰霜君王"
+
+#. Lord of the Deep North
+msgid "BOSS_FROST_SOVEREIGN_TITLE"
+msgstr "極北之主"
+
+#. Sovereign's Wrath
+msgid "BOSS_FROST_SOVEREIGN_POWER"
+msgstr "君王之怒"
+
+#. Immunity to Freezing & +25% Melee/Magic Damage
+msgid "BOSS_FROST_SOVEREIGN_POWER_DESC"
+msgstr "免疫結凍且近戰/魔法傷害 +25%"
+
+#. Vegvisir revealed %s's Forsaken Altar at (%d, %d)! Open Map [M].
+msgid "NOTIFY_VEGVISIR_REVEAL_FMT"
+msgstr "維格維希爾已標記%s的遺棄者祭壇位置 (%d, %d)！請按 [M] 開啟地圖。"
+
+#. %s increased to %d!
+msgid "NOTIFY_SKILL_UP_FMT"
+msgstr "%s 提升至 %d 級！"
+
+#. Requires %dx %s to summon %s!
+msgid "NOTIFY_ALTAR_REQUIRE_FMT"
+msgstr "需要 %d 個%s才能召喚%s！"
+
+#. %s awakens! (%s)
+msgid "NOTIFY_ALTAR_AWAKEN_FMT"
+msgstr "%s已甦醒！(%s)"
+
+#. Equipped Forsaken Power: %s (%s)
+msgid "NOTIFY_STONE_EQUIPPED_FMT"
+msgstr "已裝備遺棄者之力: %s (%s)"
+
+#. Hung %s Trophy! Unlocked %s — Press [F] to activate.
+msgid "NOTIFY_STONE_HUNG_FMT"
+msgstr "已懸掛%s戰利品！解鎖「%s」— 按 [F] 發動。"
+
+#. Defeat %s and bring its Trophy to unlock %s.
+msgid "NOTIFY_STONE_NEED_FMT"
+msgstr "擊敗%s並帶來其戰利品即可解鎖「%s」。"
+
+#. No Forsaken Power equipped! Hang a Boss Trophy at the Sacrificial Stones.
+msgid "NOTIFY_POWER_NONE"
+msgstr "尚未裝備遺棄者之力！請至祭祀之石懸掛頭目戰利品。"
+
+#. Forsaken Power cooling down (%ds remaining).
+msgid "NOTIFY_POWER_COOLDOWN_FMT"
+msgstr "遺棄者之力冷卻中 (剩餘 %d 秒)。"
+
+#. Activated %s! (%s)
+msgid "NOTIFY_POWER_ACTIVATED_FMT"
+msgstr "已發動%s！(%s)"
+
+#. Nearby ally shared %s! (%s)
+msgid "NOTIFY_POWER_SHARED_FMT"
+msgstr "附近隊友分享了%s！(%s)"
+
+#. Recovered all items from Gravestone!
+msgid "NOTIFY_GRAVESTONE_ALL"
+msgstr "已取回墓碑內所有物品！"
+
+#. Inventory full — %d stacks remain in Gravestone.
+msgid "NOTIFY_GRAVESTONE_FULL_FMT"
+msgstr "背包已滿 — 墓碑中仍有 %d 格物品。"
+
+#. Need an Axe to chop %s
+msgid "NOTIFY_NODE_NEED_AXE_FMT"
+msgstr "需要斧頭才能砍伐%s"
+
+#. Requires a Pickaxe to mine %s
+msgid "NOTIFY_NODE_NEED_PICKAXE_FMT"
+msgstr "需要鎬子才能開採%s"
+
+#. Tool tier too low for %s
+msgid "NOTIFY_NODE_TIER_LOW_FMT"
+msgstr "工具階級不足，無法採集%s"
+
+#. Tip: Equip an Axe [1] to chop trees much faster!
+msgid "NOTIFY_NODE_AXE_TIP"
+msgstr "提示: 裝備斧頭 [1] 可大幅加快砍樹速度！"
+
+#. Entered %s — Find the Exit Pad to return.
+msgid "NOTIFY_DUNGEON_ENTER_FMT"
+msgstr "已進入%s — 找到出口傳送台即可返回。"
+
+#. Exited %s.
+msgid "NOTIFY_DUNGEON_EXIT_FMT"
+msgstr "已離開%s。"
+
+#. Destroyed %s!
+msgid "NOTIFY_SPAWNER_DESTROYED_FMT"
+msgstr "已摧毀%s！"
+
+#. Requires a Pickaxe to mine Muddy Scrap Pile!
+msgid "NOTIFY_SCRAP_NEED_PICKAXE"
+msgstr "需要鎬子才能開採泥濘廢鐵堆！"
+
+#. [E] Pick %s
+msgid "INTERACT_PICK_FMT"
+msgstr "[E] 採集%s"
+
+#. [E] Gather Honey
+msgid "INTERACT_GATHER_HONEY"
+msgstr "[E] 採集蜂蜜"
+
+#. [E] Read Vegvisir Runestone
+msgid "INTERACT_READ_VEGVISIR"
+msgstr "[E] 閱讀維格維希爾符文石"
+
+#. [E] Pick up %s
+msgid "INTERACT_PICKUP_FMT"
+msgstr "[E] 撿起%s"
+
+#. [E] Pick up %s x%d
+msgid "INTERACT_PICKUP_AMT_FMT"
+msgstr "[E] 撿起%s x%d"
+
+#. [E] Forsaken Altar
+msgid "INTERACT_ALTAR_FALLBACK"
+msgstr "[E] 遺棄者祭壇"
+
+#. [E] Offer %dx %s to Summon %s
+msgid "INTERACT_ALTAR_SUMMON_FMT"
+msgstr "[E] 獻上 %d 個%s以召喚%s"
+
+#. [E] Sacrificial Stone
+msgid "INTERACT_STONE_FALLBACK"
+msgstr "[E] 祭祀之石"
+
+#. [E] Equip Power: %s (%s)
+msgid "INTERACT_STONE_EQUIP_FMT"
+msgstr "[E] 裝備力量: %s (%s)"
+
+#. [E] Hang %s Trophy
+msgid "INTERACT_STONE_HANG_FMT"
+msgstr "[E] 懸掛%s戰利品"
+
+#. [E] Loot %s (%d/%d)
+msgid "INTERACT_LOOT_CHEST_FMT"
+msgstr "[E] 搜刮%s (%d/%d)"
+
+#. [E] Retrieve %s's Gravestone (%d stacks)
+msgid "INTERACT_GRAVESTONE_FMT"
+msgstr "[E] 取回%s的墓碑 (%d 格)"
+
+#. [E] Sleep Until Next Morning
+msgid "INTERACT_BED_SLEEP"
+msgstr "[E] 睡覺至隔天清晨"
+
+#. [E] Sleep Until Next Morning (Set Spawn)
+msgid "INTERACT_BED_SLEEP_SPAWN"
+msgstr "[E] 睡覺至隔天清晨 (設定重生點)"
+
+#. [E] Claim Bed (Set Spawn Point)
+msgid "INTERACT_BED_CLAIM"
+msgstr "[E] 認領床鋪 (設定重生點)"
+
+#. [E] Open %s (%d/%d)
+msgid "INTERACT_OPEN_CHEST_FMT"
+msgstr "[E] 開啟%s (%d/%d)"
+
+#. [E] Enter Runic Portal
+msgid "INTERACT_ENTER_PORTAL"
+msgstr "[E] 進入符文傳送門"
+
+#. [E] Stoke Campfire
+msgid "INTERACT_FIRE_STOKE"
+msgstr "[E] 添加營火柴薪"
+
+#. [E] Campfire (Warming)
+msgid "INTERACT_FIRE_WARMING"
+msgstr "[E] 營火 (取暖中)"
+
+#. [E] %s (%s)
+msgid "INTERACT_STATION_REASON_FMT"
+msgstr "[E] %s (%s)"
+
+#. [E] Use %s (Lv. %d)
+msgid "INTERACT_STATION_USE_FMT"
+msgstr "[E] 使用%s (Lv. %d)"
+
+#. %s needs a roof
+msgid "STATION_NEED_ROOF_FMT"
+msgstr "%s需要屋頂遮蔽"
+
+#. %s requires a lit fire underneath
+msgid "STATION_NEED_FIRE_FMT"
+msgstr "%s下方需要燃燒的營火"
+
+#. [E] Collect Honey (%d/%d)
+msgid "INTERACT_HONEY_COLLECT_FMT"
+msgstr "[E] 收取蜂蜜 (%d/%d)"
+
+#. [E] %s
+msgid "INTERACT_GENERIC_FMT"
+msgstr "[E] %s"
+
+#. Honey ready! (%d/%d)
+msgid "BEEHIVE_READY_FMT"
+msgstr "蜂蜜已就緒！(%d/%d)"
+
+#. The bees need more open space
+msgid "BEEHIVE_NEED_SPACE"
+msgstr "蜜蜂需要更開闊的空間"
+
+#. The bees are sleeping
+msgid "BEEHIVE_SLEEPING"
+msgstr "蜜蜂正在睡覺"
+
+#. The bees are happy (%d/%d Honey)
+msgid "BEEHIVE_HAPPY_FMT"
+msgstr "蜜蜂很開心 (蜂蜜 %d/%d)"
+
+#. [E] Collect %s x%d (Queue %d/%d)
+msgid "INTERACT_PROC_COLLECT_FMT"
+msgstr "[E] 收取%s x%d (佇列 %d/%d)"
+
+#. [E] Load %s (%d/%d) | Shift+E Batch
+msgid "INTERACT_PROC_LOAD_FMT"
+msgstr "[E] 投入%s (%d/%d) | Shift+E 批次"
+
+#. [E] Load Coal (%d/%d) | Shift+E Fill
+msgid "INTERACT_PROC_COAL_FMT"
+msgstr "[E] 補充木炭 (%d/%d) | Shift+E 補滿"
+
+#. [E] Take Helm of %s (%d Cargo Slots)
+msgid "INTERACT_SHIP_HELM_FMT"
+msgstr "[E] 掌舵%s (%d 格貨艙)"
+
+#. [E] Enter %s
+msgid "INTERACT_DUNGEON_ENTER_FMT"
+msgstr "[E] 進入%s"
+
+#. [E] Enter %s (Requires %s)
+msgid "INTERACT_DUNGEON_ENTER_KEY_FMT"
+msgstr "[E] 進入%s (需要%s)"
+
+#. [E] Exit %s
+msgid "INTERACT_DUNGEON_EXIT_FMT"
+msgstr "[E] 離開%s"
+
+#. [E] Open Door
+msgid "INTERACT_DOOR_OPEN"
+msgstr "[E] 開門"
+
+#. [E] Close Door
+msgid "INTERACT_DOOR_CLOSE"
+msgstr "[E] 關門"
+
+#. [E] Take Surtling Core
+msgid "INTERACT_TAKE_SURTLING_CORE"
+msgstr "[E] 取得焰靈核心"
+
+#. [E] %s — Toggle Follow/Stay
+msgid "INTERACT_TAME_CMD_FMT"
+msgstr "[E] %s — 切換跟隨/停留"
+
+#. [E] Mount Lox
+msgid "INTERACT_LOX_MOUNT"
+msgstr "[E] 騎乘牛獸"
+
+#. [E] Equip Lox Saddle (Need Lox Saddle)
+msgid "INTERACT_LOX_NEED_SADDLE"
+msgstr "[E] 裝備牛鞍 (需要牛鞍)"
+
+#. %s (Growing: %ds)
+msgid "TAME_GROWING_FMT"
+msgstr "%s (成長中: %d 秒)"
+
+#. %s (Tame — %s)
+msgid "TAME_CMD_FMT"
+msgstr "%s (已馴服 — %s)"
+
+#. Following
+msgid "TAME_FOLLOWING"
+msgstr "跟隨中"
+
+#. Staying
+msgid "TAME_STAYING"
+msgstr "停留中"
+
+#. Rideable
+msgid "TAME_RIDEABLE"
+msgstr "可騎乘"
+
+#. Needs Saddle
+msgid "TAME_NEEDS_SADDLE"
+msgstr "需要鞍具"
+
+#. %s (Tame)
+msgid "TAME_DONE_FMT"
+msgstr "%s (已馴服)"
+
+#. %s (Frightened)
+msgid "TAME_FRIGHTENED_FMT"
+msgstr "%s (受驚)"
+
+#. %s (Hungry)
+msgid "TAME_HUNGRY_FMT"
+msgstr "%s (飢餓)"
+
+#. %s (Taming: %d%%)
+msgid "TAME_PROGRESS_FMT"
+msgstr "%s (馴服中: %d%%)"
+
+#. Beech Tree
+msgid "NODE_BEECH_TREE"
+msgstr "山毛櫸"
+
+#. Raspberry Bush
+msgid "NODE_RASPBERRY_BUSH"
+msgstr "覆盆子叢"
+
+#. Field Stone
+msgid "NODE_FIELD_STONE"
+msgstr "原野石塊"
+
+#. River Flint
+msgid "NODE_RIVER_FLINT"
+msgstr "河岸燧石"
+
+#. Wild Beehive
+msgid "NODE_WILD_BEEHIVE"
+msgstr "野生蜂箱"
+
+#. Pine Tree
+msgid "NODE_PINE_TREE"
+msgstr "松樹"
+
+#. Copper Deposit
+msgid "NODE_COPPER_DEPOSIT"
+msgstr "銅礦脈"
+
+#. Tin Deposit
+msgid "NODE_TIN_DEPOSIT"
+msgstr "錫礦脈"
+
+#. Ancient Sapling
+msgid "NODE_ANCIENT_SAPLING"
+msgstr "古老幼苗"
+
+#. Ancient Tree
+msgid "NODE_ANCIENT_TREE"
+msgstr "古樹"
+
+#. Muddy Scrap Pile
+msgid "NODE_MUDDY_SCRAP_PILE"
+msgstr "泥濘廢鐵堆"
+
+#. Bone Pile
+msgid "NODE_BONE_PILE"
+msgstr "枯骨堆"
+
+#. Silver Vein
+msgid "NODE_SILVER_VEIN"
+msgstr "銀礦脈"
+
+#. Frost Fir
+msgid "NODE_FROST_FIR"
+msgstr "霜杉"
+
+#. Dragon Nest
+msgid "NODE_DRAGON_NEST"
+msgstr "龍巢"
+
+#. Cloudberry Patch
+msgid "NODE_CLOUDBERRY_PATCH"
+msgstr "雲莓叢"
+
+#. Wild Flax Patch
+msgid "NODE_WILD_FLAX_PATCH"
+msgstr "野生亞麻"
+
+#. Wild Barley Patch
+msgid "NODE_WILD_BARLEY_PATCH"
+msgstr "野生大麥"
+
+#. Birch Tree
+msgid "NODE_BIRCH_TREE"
+msgstr "樺樹"
+
+#. Fuling Scrap Ore
+msgid "NODE_FULING_SCRAP_ORE"
+msgstr "平原廢金屬礦"
+
+#. Yggdrasil Shoot
+msgid "NODE_YGGDRASIL_SHOOT"
+msgstr "世界樹嫩枝"
+
+#. Black Marble Monolith
+msgid "NODE_BLACK_MARBLE_MONOLITH"
+msgstr "黑大理石柱"
+
+#. Eitr Sap Root
+msgid "NODE_EITR_SAP_ROOT"
+msgstr "魔力樹液根"
+
+#. Ashwood Tree
+msgid "NODE_ASHWOOD_TREE"
+msgstr "灰燼樹"
+
+#. Flametal Spire
+msgid "NODE_FLAMETAL_SPIRE"
+msgstr "烈焰礦柱"
+
+#. Frost Alloy Glacier
+msgid "NODE_FROST_ALLOY_GLACIER"
+msgstr "霜鑄冰川礦"
+
+#. Jotunn Shrine
+msgid "NODE_JOTUNN_SHRINE"
+msgstr "霜巨神龕"
+
+#. Vegvisir
+msgid "NODE_VEGVISIR"
+msgstr "維格維希爾"
+
+#. Burial Chambers
+msgid "DUNGEON_BURIAL_CHAMBER"
+msgstr "墓穴"
+
+#. Sunken Crypts
+msgid "DUNGEON_SUNKEN_CRYPT"
+msgstr "沉沒地穴"
+
+#. %s Vault
+msgid "DUNGEON_VAULT_FMT"
+msgstr "%s寶庫"
+
+#. %s Chest
+msgid "RUIN_CHEST_FMT"
+msgstr "%s寶箱"
+
+#. Ancient Chest
+msgid "OBJ_ANCIENT_CHEST"
+msgstr "古老寶箱"
+
+#. Meadows Shack
+msgid "RUIN_RUIN_MEADOWS_SHACK"
+msgstr "草原小屋"
+
+#. Watchtower Ruin
+msgid "RUIN_RUIN_WATCHTOWER"
+msgstr "瞭望塔遺跡"
+
+#. Standing Stones
+msgid "RUIN_RUIN_STANDING_STONES"
+msgstr "立石陣"
+
+#. Black Forest Stone Tower
+msgid "RUIN_RUIN_BF_STONE_TOWER"
+msgstr "黑森林石塔"
+
+#. Forest Bridge Outpost
+msgid "RUIN_RUIN_BF_BRIDGE_OUTPOST"
+msgstr "森林橋哨站"
+
+#. Swamp Stilted Shack
+msgid "RUIN_RUIN_SWAMP_SHACK"
+msgstr "沼澤高腳屋"
+
+#. Mountain Keep
+msgid "RUIN_RUIN_MOUNTAIN_KEEP"
+msgstr "雪山堡壘"
+
+#. Plains Pillar Camp
+msgid "RUIN_RUIN_PLAINS_PILLAR_CAMP"
+msgstr "平原石柱營地"
+
+#. Coastal Shipwreck
+msgid "RUIN_RUIN_SHIPWRECK"
+msgstr "海岸沉船"
+
+#. Boar
+msgid "CREATURE_BOAR"
+msgstr "野豬"
+
+#. Piglet
+msgid "CREATURE_BOAR_OFFSPRING"
+msgstr "小豬"
+
+#. Wolf
+msgid "CREATURE_WOLF"
+msgstr "狼"
+
+#. Wolf Cub
+msgid "CREATURE_WOLF_OFFSPRING"
+msgstr "幼狼"
+
+#. Lox
+msgid "CREATURE_LOX"
+msgstr "牛獸"
+
+#. Lox Calf
+msgid "CREATURE_LOX_OFFSPRING"
+msgstr "幼牛獸"
+
+#. Creature
+msgid "CREATURE_GENERIC"
+msgstr "生物"
+
+#. WORLD MAP
+msgid "MAP_TITLE"
+msgstr "世界地圖"
+
+#. Center
+msgid "MAP_CENTER"
+msgstr "置中"
+
+#. Close [M]
+msgid "MAP_CLOSE"
+msgstr "關閉 [M]"
+
+#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan
+msgid "MAP_LEGEND_DEFAULT"
+msgstr "白色: 你  |  金色: 出生點  |  紅色: 祭壇  |  青色: 床鋪/傳送門  |  滾輪: 縮放  |  拖曳: 平移"
+
+#. You: (%d, %d) %s | Seed: %d | Altars: %d/8 | Gold: Spawn  Red: Altar  Cyan: Bed/Portal
+msgid "MAP_LEGEND_PLAYER_FMT"
+msgstr "位置: (%d, %d) %s | 種子: %d | 祭壇: %d/8 | 金: 出生點  紅: 祭壇  青: 床/傳送門"
+
+#. Tasks [J] (%d/%d) %s
+msgid "TASKS_HDR_FMT"
+msgstr "任務 [J] (%d/%d) %s"
+
+#. All
+msgid "TASKS_BTN_ALL"
+msgstr "全部"
+
+#. Hide task list (press [J] to restore)
+msgid "TASKS_DISMISS_TIP"
+msgstr "隱藏任務清單 (按 [J] 重新顯示)"
+
+#. Task list hidden. Press [J] to show it again.
+msgid "TASKS_DISMISSED_NOTIFY"
+msgstr "已隱藏任務清單，按 [J] 可重新顯示。"
+
+#. All %d saga tasks complete!
+msgid "TASKS_ALL_COMPLETE_FMT"
+msgstr "全部 %d 項維京史詩任務已完成！"
+
+#. Objective Complete: %s!
+msgid "TASKS_COMPLETE_NOTIFY_FMT"
+msgstr "目標完成: %s！"
+
+#. VIKING SAGA — QUEST JOURNAL
+msgid "JOURNAL_TITLE"
+msgstr "維京史詩 — 任務日誌"
+
+#. Close [Esc]
+msgid "JOURNAL_CLOSE"
+msgstr "關閉 [Esc]"
+
+#. All
+msgid "JOURNAL_FILTER_ALL"
+msgstr "全部"
+
+#. Active
+msgid "JOURNAL_FILTER_ACTIVE"
+msgstr "進行中"
+
+#. Done
+msgid "JOURNAL_FILTER_DONE"
+msgstr "已完成"
+
+#. [DONE]
+msgid "JOURNAL_BADGE_DONE"
+msgstr "[完成]"
+
+#. [ACTIVE]
+msgid "JOURNAL_BADGE_ACTIVE"
+msgstr "[進行中]"
+
+#. [LOCKED]
+msgid "JOURNAL_BADGE_LOCKED"
+msgstr "[未解鎖]"
+
+#. I. Awakening
+msgid "PHASE_0"
+msgstr "一、甦醒"
+
+#. II. Meadows & Eikthyr
+msgid "PHASE_1"
+msgstr "二、青青草原與艾克瑟"
+
+#. III. Black Forest & Bronze
+msgid "PHASE_2"
+msgstr "三、黑暗林山與青銅"
+
+#. IV. Swamps & Iron
+msgid "PHASE_3"
+msgstr "四、沼澤與鐵器"
+
+#. V. Mountains & Silver
+msgid "PHASE_4"
+msgstr "五、雪山與銀器"
+
+#. VI. Plains & Black Metal
+msgid "PHASE_5"
+msgstr "六、北境平原與黑金屬"
+
+#. VII. Mistlands & Magic
+msgid "PHASE_6"
+msgstr "七、迷霧之地與魔法"
+
+#. VIII. Ashlands & Flametal
+msgid "PHASE_7"
+msgstr "八、灰燼之地與烈焰金屬"
+
+#. IX. Deep North & Odin's Crown
+msgid "PHASE_8"
+msgstr "九、極北之地與奧丁之冠"
+
+#. Saga
+msgid "PHASE_SAGA"
+msgstr "史詩"
+
+#. Gather Wood & Stone
+msgid "TASK_T_GATHER_BASICS_TITLE"
+msgstr "收集木材與石頭"
+
+#. Chop trees or pick up branches & stones ([E]).
+msgid "TASK_T_GATHER_BASICS_HINT"
+msgstr "砍樹或撿起樹枝與石塊 ([E])。"
+
+#. Craft Hammer & Stone Axe
+msgid "TASK_T_CRAFT_TOOLS_TITLE"
+msgstr "製作木槌與石斧"
+
+#. Press [Tab] -> Craft tab to make starter tools.
+msgid "TASK_T_CRAFT_TOOLS_HINT"
+msgstr "按 [Tab] -> 製作分頁以製作基礎工具。"
+
+#. Build a Sheltered Camp
+msgid "TASK_T_BUILD_SHELTER_TITLE"
+msgstr "建造有遮蔽的營地"
+
+#. Equip Hammer (1-8), press [B] to place a Campfire.
+msgid "TASK_T_BUILD_SHELTER_HINT"
+msgstr "裝備木槌 (1-8)，按 [B] 放置營火。"
+
+#. Gain the Rested Buff
+msgid "TASK_T_CLAIM_BED_RESTED_TITLE"
+msgstr "獲得休息充足增益"
+
+#. Sit near a lit Campfire under a roof for shelter comfort.
+msgid "TASK_T_CLAIM_BED_RESTED_HINT"
+msgstr "在屋頂下靠近燃燒的營火休息以獲得舒適度。"
+
+#. Open a Roofed Workbench
+msgid "TASK_T_USE_WORKBENCH_TITLE"
+msgstr "開啟有屋頂的工作台"
+
+#. Place walls + roof over Workbench, then press [E].
+msgid "TASK_T_USE_WORKBENCH_HINT"
+msgstr "在工作台周圍搭起牆與屋頂，再按 [E]。"
+
+#. Fill All 3 Food Slots
+msgid "TASK_T_EAT_THREE_TITLE"
+msgstr "填滿 3 個食物欄位"
+
+#. RMB/click 3 different foods in [Tab] Bag.
+msgid "TASK_T_EAT_THREE_HINT"
+msgstr "在 [Tab] 背包中右鍵點擊 3 種不同食物。"
+
+#. Upgrade Workbench (Lv. 2)
+msgid "TASK_T_UPGRADE_WORKBENCH_TITLE"
+msgstr "升級工作台 (Lv. 2)"
+
+#. Place a Chopping Block within 5m of your Workbench.
+msgid "TASK_T_UPGRADE_WORKBENCH_HINT"
+msgstr "在工作台 5 公尺內放置木砧。"
+
+#. Place a Wooden Chest
+msgid "TASK_T_BUILD_CHEST_BEEHIVE_TITLE"
+msgstr "放置木箱"
+
+#. Store spare timber and trophies inside a Wooden Chest.
+msgid "TASK_T_BUILD_CHEST_BEEHIVE_HINT"
+msgstr "將多餘木材與戰利品存放在木箱中。"
+
+#. Read a Vegvisir Runestone
+msgid "TASK_T_READ_VEGVISIR_TITLE"
+msgstr "閱讀維格維希爾符文石"
+
+#. Press [E] on a glowing runestone to mark a Boss Altar.
+msgid "TASK_T_READ_VEGVISIR_HINT"
+msgstr "對發光的符文石按 [E] 以標記頭目祭壇。"
+
+#. Hunt Deer & Gear Up
+msgid "TASK_T_PREP_EIKTHYR_TITLE"
+msgstr "獵鹿並整備裝備"
+
+#. Sneak (Ctrl) near deer for 2x Deer Trophy + craft bow/shield.
+msgid "TASK_T_PREP_EIKTHYR_HINT"
+msgstr "潛行 (Ctrl) 靠近鹿取得 2 個鹿戰利品，並製作弓/盾。"
+
+#. Defeat Eikthyr
+msgid "TASK_T_KILL_EIKTHYR_TITLE"
+msgstr "擊敗艾克瑟"
+
+#. Offer 2x Deer Trophy at the glowing deer altar.
+msgid "TASK_T_KILL_EIKTHYR_HINT"
+msgstr "在發光的鹿祭壇獻上 2 個鹿戰利品。"
+
+#. Hang Eikthyr's Trophy
+msgid "TASK_T_HANG_TROPHY_POWER_TITLE"
+msgstr "懸掛艾克瑟戰利品"
+
+#. Return to Sacrificial Stones and hang the trophy for [F] power.
+msgid "TASK_T_HANG_TROPHY_POWER_HINT"
+msgstr "返回祭祀之石懸掛戰利品以解鎖 [F] 力量。"
+
+#. Craft Antler Pickaxe
+msgid "TASK_T_ANTLER_PICK_TITLE"
+msgstr "製作鹿角鎬"
+
+#. Use Hard Antler at Workbench to mine Copper & Tin.
+msgid "TASK_T_ANTLER_PICK_HINT"
+msgstr "在工作台用堅硬鹿角製作鎬子以開採銅與錫。"
+
+#. Build a Charcoal Kiln
+msgid "TASK_T_BUILD_KILN_TITLE"
+msgstr "建造木炭窯"
+
+#. Feed Wood into a Charcoal Kiln to make Coal fuel.
+msgid "TASK_T_BUILD_KILN_HINT"
+msgstr "將木材投入木炭窯以燒製木炭燃料。"
+
+#. Build a Smelter
+msgid "TASK_T_BUILD_SMELTERS_TITLE"
+msgstr "建造熔爐"
+
+#. Loot Surtling Cores from Skeletons/Blobs; place via [B].
+msgid "TASK_T_BUILD_SMELTERS_HINT"
+msgstr "從骷髏/史萊姆或墓穴取得焰靈核心，按 [B] 建造。"
+
+#. Build a Roofed Forge
+msgid "TASK_T_BUILD_FORGE_TITLE"
+msgstr "建造有屋頂的鍛爐"
+
+#. Place a Forge under shelter to alloy Bronze & weapons.
+msgid "TASK_T_BUILD_FORGE_HINT"
+msgstr "在遮蔽處放置鍛爐以冶煉青銅與武器。"
+
+#. Smelt & Alloy Bronze
+msgid "TASK_T_SMELT_BRONZE_TITLE"
+msgstr "冶煉青銅"
+
+#. Smelt Copper+Tin in Smelter, alloy Bronze at Forge.
+msgid "TASK_T_SMELT_BRONZE_HINT"
+msgstr "在熔爐煉出銅與錫，再於鍛爐合成青銅。"
+
+#. Launch a Karve
+msgid "TASK_T_BUILD_KARVE_TITLE"
+msgstr "下水卡爾維帆船"
+
+#. Build a Karve in deep water ([B] -> Vessels) for ocean travel.
+msgid "TASK_T_BUILD_KARVE_HINT"
+msgstr "在深水處建造卡爾維帆船 ([B] -> 船隻) 以出海航行。"
+
+#. Tame a Wild Creature
+msgid "TASK_T_TAME_ANIMAL_TITLE"
+msgstr "馴服野生生物"
+
+#. Drop berries/meat near a calm Boar, Wolf, or Lox away from fire.
+msgid "TASK_T_TAME_ANIMAL_HINT"
+msgstr "在遠離火源處於野豬、狼或牛獸旁丟下莓果或肉類。"
+
+#. Defeat The Elder
+msgid "TASK_T_KILL_ELDER_TITLE"
+msgstr "擊敗長老"
+
+#. Offer 3x Ancient Seed at The Elder's altar.
+msgid "TASK_T_KILL_ELDER_HINT"
+msgstr "在長老祭壇獻上 3 個古老種子。"
+
+#. Brew Poison Resist Mead
+msgid "TASK_T_CAULDRON_MEAD_TITLE"
+msgstr "釀造抗毒蜜酒"
+
+#. Hang Cauldron over a lit Campfire, then craft Mead.
+msgid "TASK_T_CAULDRON_MEAD_HINT"
+msgstr "將烹飪鍋架在燃燒的營火上以釀造蜜酒。"
+
+#. Mine & Smelt Iron
+msgid "TASK_T_SWAMP_IRON_TITLE"
+msgstr "開採並冶煉鐵錠"
+
+#. Smelt Scrap Iron from Swamps inside a Smelter.
+msgid "TASK_T_SWAMP_IRON_HINT"
+msgstr "將沼澤取得的廢鐵投入熔爐冶煉。"
+
+#. Construct a Runic Portal
+msgid "TASK_T_BUILD_PORTAL_TITLE"
+msgstr "建造符文傳送門"
+
+#. Build paired Portals for fast travel (ores cannot teleport).
+msgid "TASK_T_BUILD_PORTAL_HINT"
+msgstr "建造成對傳送門快速移動 (礦石無法傳送)。"
+
+#. Forge an Iron Mace
+msgid "TASK_T_FORGE_IRON_GEAR_TITLE"
+msgstr "鍛造鐵鎚"
+
+#. Upgrade Forge to Lv. 2; Blunt crushes Bonemass & Blobs.
+msgid "TASK_T_FORGE_IRON_GEAR_HINT"
+msgstr "將鍛爐升至 Lv. 2；鈍擊能重創骨塊與軟泥怪。"
+
+#. Defeat Bonemass
+msgid "TASK_T_KILL_BONEMASS_TITLE"
+msgstr "擊敗骨塊"
+
+#. Bring Blunt weapon + Poison Resist; offer 10x Withered Bone.
+msgid "TASK_T_KILL_BONEMASS_HINT"
+msgstr "攜帶鈍擊武器與抗毒蜜酒；獻上 10 根枯骨。"
+
+#. Build Stonecutter & Find Silver
+msgid "TASK_T_STONECUTTER_TITLE"
+msgstr "建造切石機並尋找銀礦"
+
+#. Equip Wishbone in Mountains to ping Silver veins.
+msgid "TASK_T_STONECUTTER_HINT"
+msgstr "在雪山裝備許願骨以感應銀礦脈。"
+
+#. Craft a Wolf Fur Cape
+msgid "TASK_T_FROST_GEAR_TITLE"
+msgstr "製作狼毛披風"
+
+#. Stay immune to Freezing winds at a Lv. 2 Workbench.
+msgid "TASK_T_FROST_GEAR_HINT"
+msgstr "在 Lv. 2 工作台製作以免疫結凍寒風。"
+
+#. Forge a Silver Sword
+msgid "TASK_T_SILVER_BLADE_TITLE"
+msgstr "鍛造銀劍"
+
+#. Spirit-infused steel built at a Lv. 2 Forge.
+msgid "TASK_T_SILVER_BLADE_HINT"
+msgstr "在 Lv. 2 鍛爐打造的聖靈之劍。"
+
+#. Defeat Moder
+msgid "TASK_T_KILL_MODER_TITLE"
+msgstr "擊敗莫德"
+
+#. Offer 3x Dragon Egg high in the Mountains for Dragon Tears.
+msgid "TASK_T_KILL_MODER_HINT"
+msgstr "在雪山高處獻上 3 顆龍蛋以取得龍淚。"
+
+#. Build an Artisan Table
+msgid "TASK_T_ARTISAN_QUEUES_TITLE"
+msgstr "建造工匠桌"
+
+#. Use Dragon Tears to unlock Windmill, Spinning Wheel & Blast Furnace.
+msgid "TASK_T_ARTISAN_QUEUES_HINT"
+msgstr "用龍淚解鎖風車、紡車與高爐。"
+
+#. Build a Blast Furnace
+msgid "TASK_T_PLAINS_PROCESSORS_TITLE"
+msgstr "建造高爐"
+
+#. Refines Black Metal Scrap & Flametal Ore.
+msgid "TASK_T_PLAINS_PROCESSORS_HINT"
+msgstr "可冶煉黑金屬廢料與烈焰礦。"
+
+#. Refine Black Metal
+msgid "TASK_T_SMELT_BLACKMETAL_TITLE"
+msgstr "冶煉黑金屬"
+
+#. Process 5x Black Metal Scrap in your Blast Furnace.
+msgid "TASK_T_SMELT_BLACKMETAL_HINT"
+msgstr "在高爐處理 5 個黑金屬廢料。"
+
+#. Ride a Saddled Lox
+msgid "TASK_T_RIDE_LOX_TITLE"
+msgstr "騎乘配鞍牛獸"
+
+#. Craft a Lox Saddle, equip it on a tame Lox, and mount ([E]).
+msgid "TASK_T_RIDE_LOX_HINT"
+msgstr "製作牛鞍裝備給已馴服的牛獸並按 [E] 騎乘。"
+
+#. Defeat Yagluth
+msgid "TASK_T_KILL_YAGLUTH_TITLE"
+msgstr "擊敗亞格魯斯"
+
+#. Offer 5x Fuling Totem in the Plains for Torn Spirit.
+msgid "TASK_T_KILL_YAGLUTH_HINT"
+msgstr "在北境平原獻上 5 個圖騰以取得撕裂之魂。"
+
+#. Craft a Wisplight
+msgid "TASK_T_MISTLANDS_TITLE"
+msgstr "製作鬼火燈"
+
+#. Use Torn Spirit at Artisan Table to dispel Mistlands fog.
+msgid "TASK_T_MISTLANDS_HINT"
+msgstr "在工匠桌用撕裂之魂製作鬼火燈以驅散迷霧。"
+
+#. Build a Black Forge
+msgid "TASK_T_BLACK_FORGE_TITLE"
+msgstr "建造黑鐵鍛爐"
+
+#. Assemble with Black Marble & Yggdrasil Wood under a roof.
+msgid "TASK_T_BLACK_FORGE_HINT"
+msgstr "在屋頂下用黑大理石與世界樹木材建造。"
+
+#. Harvest Refined Eitr
+msgid "TASK_T_UNLOCK_EITR_TITLE"
+msgstr "採集精煉魔力"
+
+#. Mine Eitr Sap Roots in Mistlands to fuel staves & foods.
+msgid "TASK_T_UNLOCK_EITR_HINT"
+msgstr "在迷霧之地開採魔力樹液根以供法杖與食物使用。"
+
+#. Craft the Dead Raiser
+msgid "TASK_T_BLOOD_MAGIC_TITLE"
+msgstr "製作喚骸法杖"
+
+#. Summon skeletal allies at a Black Forge with Blood Magic.
+msgid "TASK_T_BLOOD_MAGIC_HINT"
+msgstr "在黑鐵鍛爐製作以使用血魔法召喚骷髏。"
+
+#. Defeat The Queen
+msgid "TASK_T_KILL_QUEEN_TITLE"
+msgstr "擊敗女王"
+
+#. Offer the Sealbreaker at The Queen's Mistlands altar.
+msgid "TASK_T_KILL_QUEEN_HINT"
+msgstr "在迷霧之地女王祭壇獻上破印器。"
+
+#. Launch the Drakkar
+msgid "TASK_T_LAUNCH_DRAKKAR_TITLE"
+msgstr "下水龍首戰船"
+
+#. Boiling-water warship built with Ashwood & Flametal.
+msgid "TASK_T_LAUNCH_DRAKKAR_HINT"
+msgstr "以灰燼木與烈焰金屬打造的耐沸水戰船。"
+
+#. Forge Flametal
+msgid "TASK_T_ASHLANDS_FLAMETAL_TITLE"
+msgstr "鍛造烈焰金屬"
+
+#. Refine 5x Flametal from volcanic Ashlands spires.
+msgid "TASK_T_ASHLANDS_FLAMETAL_HINT"
+msgstr "從灰燼之地熔岩礦柱冶煉 5 個烈焰金屬。"
+
+#. Defeat Fader
+msgid "TASK_T_KILL_FADER_TITLE"
+msgstr "擊敗法德"
+
+#. Ring 3x Fader's Bell at the Ashlands altar.
+msgid "TASK_T_KILL_FADER_HINT"
+msgstr "在灰燼之地祭壇敲響 3 個法德之鐘。"
+
+#. Mine Frost-Forged Alloy
+msgid "TASK_T_DEEP_NORTH_ALLOY_TITLE"
+msgstr "開採霜鑄合金"
+
+#. Gather 5x Frost-Forged Alloy from Deep North glaciers.
+msgid "TASK_T_DEEP_NORTH_ALLOY_HINT"
+msgstr "在極北冰川採集 5 個霜鑄合金。"
+
+#. Defeat The Frost Sovereign
+msgid "TASK_T_KILL_FROST_SOVEREIGN_TITLE"
+msgstr "擊敗冰霜君王"
+
+#. Offer 3x Jotunn Heart at the northern polar altar.
+msgid "TASK_T_KILL_FROST_SOVEREIGN_HINT"
+msgstr "在極北祭壇獻上 3 顆霜巨之心。"
+
+#. Claim the Crown of Valheim
+msgid "TASK_T_CROWN_OF_VALHEIM_TITLE"
+msgstr "奪取英靈之冠"
+
+#. Loot Odin's final proof from The Frost Sovereign!
+msgid "TASK_T_CROWN_OF_VALHEIM_HINT"
+msgstr "從冰霜君王身上取得奧丁的最終證明！"

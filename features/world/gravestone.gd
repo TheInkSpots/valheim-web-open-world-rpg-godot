@@ -36,7 +36,7 @@ func _ready() -> void:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Retrieve %s's Gravestone (%d stacks)" % [owner_name, stored_items.size()]
+	return tr("INTERACT_GRAVESTONE_FMT") % [owner_name, stored_items.size()]
 
 
 func interact(player: Node) -> void:
@@ -50,7 +50,7 @@ func interact(player: Node) -> void:
 	stored_items = remaining
 	ProceduralAudio.play_sfx(&"pickup", -6.0)
 	if stored_items.is_empty():
-		EventBus.notification_posted.emit("Recovered all items from Gravestone!", Color(0.55, 0.92, 0.65))
+		EventBus.notification_posted.emit(tr("NOTIFY_GRAVESTONE_ALL"), Color(0.55, 0.92, 0.65))
 		queue_free()
 	else:
-		EventBus.notification_posted.emit("Inventory full — %d stacks remain in Gravestone." % stored_items.size(), Color(0.95, 0.75, 0.30))
+		EventBus.notification_posted.emit(tr("NOTIFY_GRAVESTONE_FULL_FMT") % stored_items.size(), Color(0.95, 0.75, 0.30))

@@ -109,9 +109,10 @@ func simulate_to_time(now_world_time: float, wind_efficiency: float = 1.0) -> vo
 func get_interact_prompt() -> String:
 	if config == null:
 		return ""
+	var dname: String = LocaleManager.tr_key_or("PIECE_" + String(config.processor_id).to_upper(), config.display_name)
 	if not output_buffer.is_empty():
-		return "[E] Collect %s x%d (Queue %d/%d)" % [config.display_name, output_buffer.size(), input_queue.size(), config.max_input_queue]
-	return "[E] Load %s (%d/%d) | Shift+E Batch" % [config.display_name, input_queue.size(), config.max_input_queue]
+		return tr("INTERACT_PROC_COLLECT_FMT") % [dname, output_buffer.size(), input_queue.size(), config.max_input_queue]
+	return tr("INTERACT_PROC_LOAD_FMT") % [dname, input_queue.size(), config.max_input_queue]
 
 
 func interact(player: Node) -> void:
@@ -320,7 +321,7 @@ var station: Node = null
 func get_interact_prompt() -> String:
 	if station == null:
 		return ""
-	return "[E] Load Coal (%d/%d) | Shift+E Fill" % [int(station.get(&"fuel")), int(station.config.max_fuel) if station.config != null else 20]
+	return tr("INTERACT_PROC_COAL_FMT") % [int(station.get(&"fuel")), int(station.config.max_fuel) if station.config != null else 20]
 func interact(player: Node) -> void:
 	if station != null and station.has_method(&"feed_fuel_from_player"):
 		station.call(&"feed_fuel_from_player", player)

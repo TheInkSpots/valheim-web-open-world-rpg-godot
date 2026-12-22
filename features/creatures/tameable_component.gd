@@ -132,21 +132,27 @@ func _attempt_breed(world_time: float) -> void:
 
 
 func get_status_text(world_time: float, near_fire: bool) -> String:
-	var label: String = custom_name if not custom_name.is_empty() else (config.offspring_name if (is_offspring and config != null) else (config.display_name if config != null else "Creature"))
+	var label: String = custom_name
+	if label.is_empty():
+		if config != null:
+			var skey: String = "CREATURE_" + String(config.species_id).to_upper()
+			label = LocaleManager.tr_key_or(skey + "_OFFSPRING", config.offspring_name) if is_offspring else LocaleManager.tr_key_or(skey, config.display_name)
+		else:
+			label = tr("CREATURE_GENERIC")
 	if is_offspring:
 		var rem: int = maxi(0, int(ceil(mature_world_time - world_time)))
-		return "%s (Growing: %ds)" % [label, rem]
+		return tr("TAME_GROWING_FMT") % [label, rem]
 	if is_tamed:
 		if config != null and config.can_follow_command:
-			return "%s (Tame — %s)" % [label, "Following" if command_state == 1 else "Staying"]
+			return tr("TAME_CMD_FMT") % [label, tr("TAME_FOLLOWING") if command_state == 1 else tr("TAME_STAYING")]
 		if config != null and config.can_be_ridden:
-			return "%s (Tame — %s)" % [label, "Rideable" if has_saddle else "Needs Saddle"]
-		return "%s (Tame)" % label
+			return tr("TAME_CMD_FMT") % [label, tr("TAME_RIDEABLE") if has_saddle else tr("TAME_NEEDS_SADDLE")]
+		return tr("TAME_DONE_FMT") % label
 	if near_fire and config != null and config.fears_fire_while_wild:
-		return "%s (Frightened)" % label
+		return tr("TAME_FRIGHTENED_FMT") % label
 	if world_time >= fed_until_time:
-		return "%s (Hungry)" % label
-	return "%s (Taming: %d%%)" % [label, int(round(taming_progress * 100.0))]
+		return tr("TAME_HUNGRY_FMT") % label
+	return tr("TAME_PROGRESS_FMT") % [label, int(round(taming_progress * 100.0))]
 
 
 func _spawn_heart_popup(txt: String, _col: Color) -> void:

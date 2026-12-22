@@ -168,9 +168,9 @@ func get_interact_prompt() -> String:
 	var st: String = tameable.get_status_text(WorldClock.get_total_world_seconds(), near_fire)
 	if tameable.is_tamed and tameable.config != null:
 		if tameable.config.can_follow_command:
-			return "[E] %s — Toggle Follow/Stay" % st
+			return tr("INTERACT_TAME_CMD_FMT") % st
 		if tameable.config.can_be_ridden:
-			return "[E] %s" % ("Mount Lox" if tameable.has_saddle else "Equip Lox Saddle (Need Lox Saddle)")
+			return tr("INTERACT_LOX_MOUNT") if tameable.has_saddle else tr("INTERACT_LOX_NEED_SADDLE")
 	return st
 
 

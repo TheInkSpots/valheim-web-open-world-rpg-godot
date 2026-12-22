@@ -95,8 +95,9 @@ func _on_body_entered(body: Node3D) -> void:
 
 func get_interact_prompt() -> String:
 	var data: ItemData = ItemDatabase.get_item(item_id)
-	var dname: String = data.display_name if data != null else String(item_id)
-	return "[E] Pick up %s x%d" % [dname, amount]
+	var fallback: String = data.display_name if data != null else String(item_id)
+	var dname: String = LocaleManager.tr_key_or("ITEM_" + String(item_id).to_upper(), fallback)
+	return tr("INTERACT_PICKUP_AMT_FMT") % [dname, amount]
 
 
 func consume_one() -> bool:

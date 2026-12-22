@@ -53,8 +53,9 @@ func gain_xp(skill_id: StringName, base_amount: float, rested_active: bool = fal
 		needed = get_xp_for_next_level(cur_lvl)
 		skill_leveled_up.emit(skill_id, cur_lvl)
 		ProceduralAudio.play_sfx(&"skill_up", -8.0, 0.02)
+		var sname: String = LocaleManager.tr_key_or("SKILL_" + String(skill_id).to_upper(), format_skill_name(skill_id))
 		EventBus.notification_posted.emit(
-			"%s increased to %d!" % [format_skill_name(skill_id), cur_lvl],
+			tr("NOTIFY_SKILL_UP_FMT") % [sname, cur_lvl],
 			Color(0.98, 0.86, 0.35)
 		)
 

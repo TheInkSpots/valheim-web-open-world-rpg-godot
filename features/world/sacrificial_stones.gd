@@ -108,12 +108,17 @@ func interact_stone(boss_id: StringName, player: Node) -> void:
 	if boss == null:
 		return
 
+	var bkey: String = "BOSS_%s" % String(boss_id).to_upper()
+	var bname: String = LocaleManager.tr_key_or(bkey + "_NAME", boss.display_name)
+	var pname: String = LocaleManager.tr_key_or(bkey + "_POWER", boss.forsaken_power_name)
+	var pdesc: String = LocaleManager.tr_key_or(bkey + "_POWER_DESC", boss.forsaken_power_desc)
+
 	if SaveManager.is_trophy_hung(boss_id):
 		var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
 		if stats != null and stats.has_method(&"equip_forsaken_power"):
 			stats.call(&"equip_forsaken_power", boss_id)
 			ProceduralAudio.play_sfx(&"forsaken_power", -6.0)
-			EventBus.notification_posted.emit("Equipped Forsaken Power: %s (%s)" % [boss.forsaken_power_name, boss.forsaken_power_desc], boss.accent_color)
+			EventBus.notification_posted.emit(tr("NOTIFY_STONE_EQUIPPED_FMT") % [pname, pdesc], boss.accent_color)
 		return
 
 	var inv: Node = player.get_node_or_null("InventoryComponent")
@@ -128,12 +133,12 @@ func interact_stone(boss_id: StringName, player: Node) -> void:
 			stats.call(&"equip_forsaken_power", boss_id)
 		ProceduralAudio.play_sfx(&"forsaken_power", -4.0)
 		EventBus.notification_posted.emit(
-			"Hung %s Trophy! Unlocked %s — Press [F] to activate." % [boss.display_name, boss.forsaken_power_name],
+			tr("NOTIFY_STONE_HUNG_FMT") % [bname, pname],
 			boss.accent_color
 		)
 	else:
 		EventBus.notification_posted.emit(
-			"Defeat %s and bring its Trophy to unlock %s." % [boss.display_name, boss.forsaken_power_name],
+			tr("NOTIFY_STONE_NEED_FMT") % [bname, pname],
 			Color(0.85, 0.80, 0.65)
 		)
 
@@ -148,10 +153,13 @@ var parent_circle: Node = null
 func get_interact_prompt() -> String:
 	var boss: BossData = ItemDatabase.get_boss(boss_id)
 	if boss == null:
-		return "[E] Sacrificial Stone"
+		return tr("INTERACT_STONE_FALLBACK")
+	var bkey: String = "BOSS_%s" % String(boss_id).to_upper()
+	var bname: String = LocaleManager.tr_key_or(bkey + "_NAME", boss.display_name)
 	if SaveManager.is_trophy_hung(boss_id):
-		return "[E] Equip Power: %s (%s)" % [boss.forsaken_power_name, boss.display_name]
-	return "[E] Hang %s Trophy" % boss.display_name
+		var pname: String = LocaleManager.tr_key_or(bkey + "_POWER", boss.forsaken_power_name)
+		return tr("INTERACT_STONE_EQUIP_FMT") % [pname, bname]
+	return tr("INTERACT_STONE_HANG_FMT") % bname
 
 func interact(player: Node) -> void:
 	if parent_circle != null:

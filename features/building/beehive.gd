@@ -112,19 +112,19 @@ func simulate_to_time(now_world_time: float, daytime_seconds_elapsed: float = -1
 func get_status_message() -> String:
 	match state:
 		HiveState.FULL:
-			return "Honey ready! (%d/%d)" % [honey_count, max_honey]
+			return tr("BEEHIVE_READY_FMT") % [honey_count, max_honey]
 		HiveState.NEED_OPEN_SPACE:
-			return "The bees need more open space"
+			return tr("BEEHIVE_NEED_SPACE")
 		HiveState.SLEEPING:
-			return "The bees are sleeping"
+			return tr("BEEHIVE_SLEEPING")
 		_:
-			return "The bees are happy (%d/%d Honey)" % [honey_count, max_honey]
+			return tr("BEEHIVE_HAPPY_FMT") % [honey_count, max_honey]
 
 
 func get_interact_prompt() -> String:
 	if honey_count > 0:
-		return "[E] Collect Honey (%d/%d)" % [honey_count, max_honey]
-	return "[E] %s" % get_status_message()
+		return tr("INTERACT_HONEY_COLLECT_FMT") % [honey_count, max_honey]
+	return tr("INTERACT_GENERIC_FMT") % get_status_message()
 
 
 func interact(player: Node) -> void:

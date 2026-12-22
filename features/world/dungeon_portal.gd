@@ -23,9 +23,13 @@ var _interior_root: Node3D = null
 
 class DungeonExitPad extends StaticBody3D:
 	var portal_ref: DungeonPortal = null
-	var prompt_label: String = "[E] Exit Dungeon"
+	var dungeon_type: StringName = &""
+	var prompt_label: String = ""
 
 	func get_interact_prompt() -> String:
+		if dungeon_type != &"":
+			var dname: String = LocaleManager.tr_key_or("DUNGEON_" + String(dungeon_type).to_upper(), String(dungeon_type))
+			return tr("INTERACT_DUNGEON_EXIT_FMT") % dname
 		return prompt_label
 
 	func interact(player: Node) -> void:
@@ -72,7 +76,7 @@ class DungeonDoor extends StaticBody3D:
 			_col.disabled = is_open
 
 	func get_interact_prompt() -> String:
-		return "[E] Close Door" if is_open else "[E] Open Door"
+		return tr("INTERACT_DOOR_CLOSE") if is_open else tr("INTERACT_DOOR_OPEN")
 
 	func interact(_player: Node) -> void:
 		is_open = not is_open
@@ -109,7 +113,7 @@ class MuddyScrapPile extends StaticBody3D:
 
 	func take_damage(data: DamageData) -> float:
 		if data == null or not data.is_pickaxe:
-			EventBus.notification_posted.emit("Requires a Pickaxe to mine Muddy Scrap Pile!", Color(0.95, 0.72, 0.28))
+			EventBus.notification_posted.emit(tr("NOTIFY_SCRAP_NEED_PICKAXE"), Color(0.95, 0.72, 0.28))
 			return 0.0
 		var dealt: float = maxf(10.0, data.amount)
 		hp -= dealt
@@ -163,7 +167,7 @@ class SurtlingPedestal extends StaticBody3D:
 		add_child(orb)
 
 	func get_interact_prompt() -> String:
-		return "[E] Take Surtling Core"
+		return tr("INTERACT_TAKE_SURTLING_CORE")
 
 	func interact(player: Node) -> void:
 		if _taken:
@@ -212,7 +216,7 @@ class DungeonSpawnerPile extends StaticBody3D:
 		hp -= dealt
 		if hp <= 0.0:
 			DungeonDeltaStore.mark_spawner_killed(dungeon_id, spawner_idx)
-			EventBus.notification_posted.emit("Destroyed %s!" % display_name, Color(0.95, 0.78, 0.35))
+			EventBus.notification_posted.emit(tr("NOTIFY_SPAWNER_DESTROYED_FMT") % display_name, Color(0.95, 0.78, 0.35))
 			queue_free()
 		return dealt
 
@@ -262,10 +266,13 @@ func _ready() -> void:
 
 
 func get_interact_prompt() -> String:
-	var title: String = config.display_name if config != null else String(dungeon_type)
+	var fallback: String = config.display_name if config != null else String(dungeon_type)
+	var title: String = LocaleManager.tr_key_or("DUNGEON_" + String(dungeon_type).to_upper(), fallback)
 	if config != null and config.required_key_item != &"":
-		return "[E] Enter %s (Requires %s)" % [title, String(config.required_key_item).replace("_", " ").capitalize()]
-	return "[E] Enter %s" % title
+		var key_fb: String = String(config.required_key_item).replace("_", " ").capitalize()
+		var key_name: String = LocaleManager.tr_key_or("ITEM_" + String(config.required_key_item).to_upper(), key_fb)
+		return tr("INTERACT_DUNGEON_ENTER_KEY_FMT") % [title, key_name]
+	return tr("INTERACT_DUNGEON_ENTER_FMT") % title
 
 
 func interact(player: Node) -> void:
@@ -301,7 +308,8 @@ func enter_dungeon(player: PlayerController, instant: bool = false) -> bool:
 		player.snap_to_ground(pocket.y + 0.6)
 		player.global_position = pocket + Vector3(0.0, 0.6, 0.0)
 	ProceduralAudio.play_sfx(&"forsaken_power", -8.0)
-	EventBus.notification_posted.emit("Entered %s — Find the Exit Pad to return." % config.display_name, Color(0.75, 0.90, 1.0))
+	var d_title: String = LocaleManager.tr_key_or("DUNGEON_" + String(dungeon_type).to_upper(), config.display_name)
+	EventBus.notification_posted.emit(tr("NOTIFY_DUNGEON_ENTER_FMT") % d_title, Color(0.75, 0.90, 1.0))
 	return true
 
 
@@ -312,7 +320,8 @@ func exit_dungeon(player: PlayerController) -> void:
 	player.snap_to_ground(_return_pos.y + 0.2)
 	player.global_position = _return_pos
 	player.yaw = _return_yaw
-	EventBus.notification_posted.emit("Exited %s." % config.display_name, Color(0.85, 0.94, 0.72))
+	var d_title: String = LocaleManager.tr_key_or("DUNGEON_" + String(dungeon_type).to_upper(), config.display_name)
+	EventBus.notification_posted.emit(tr("NOTIFY_DUNGEON_EXIT_FMT") % d_title, Color(0.85, 0.94, 0.72))
 
 
 func _ensure_interior(pocket: Vector3) -> void:
@@ -412,6 +421,7 @@ func _ensure_interior(pocket: Vector3) -> void:
 		if rtype == &"ENTRANCE":
 			var pad: DungeonExitPad = DungeonExitPad.new()
 			pad.portal_ref = self
+			pad.dungeon_type = dungeon_type
 			pad.prompt_label = "[E] Exit %s" % config.display_name
 			pad.collision_layer = 1 | 16
 			var pcs: CollisionShape3D = CollisionShape3D.new()

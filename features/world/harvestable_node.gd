@@ -228,17 +228,22 @@ func _build_visual(accent: Color) -> void:
 	add_child(col_shape)
 
 
+func _localized_name() -> String:
+	var key: String = "NODE_" + display_name.to_upper().replace(" ", "_")
+	return LocaleManager.tr_key_or(key, display_name)
+
+
 func get_interact_prompt() -> String:
 	match kind:
 		NodeKind.BERRY_BUSH:
-			return "[E] Pick %s" % display_name
+			return tr("INTERACT_PICK_FMT") % _localized_name()
 		NodeKind.BEEHIVE:
-			return "[E] Gather Honey"
+			return tr("INTERACT_GATHER_HONEY")
 		NodeKind.VEGVISIR:
-			return "[E] Read Vegvisir Runestone"
+			return tr("INTERACT_READ_VEGVISIR")
 		NodeKind.ROCK:
 			if required_tool_tier == 0:
-				return "[E] Pick up %s" % display_name
+				return tr("INTERACT_PICKUP_FMT") % _localized_name()
 	return ""
 
 
@@ -267,13 +272,13 @@ func take_damage(data: DamageData) -> float:
 		return 0.0
 
 	if kind == NodeKind.TREE and required_tool_tier > 0 and not data.is_chop:
-		EventBus.notification_posted.emit("Need an Axe to chop %s" % display_name, Color(0.95, 0.72, 0.28))
+		EventBus.notification_posted.emit(tr("NOTIFY_NODE_NEED_AXE_FMT") % _localized_name(), Color(0.95, 0.72, 0.28))
 		return 0.0
 	if requires_pickaxe and not data.is_pickaxe:
-		EventBus.notification_posted.emit("Requires a Pickaxe to mine %s" % display_name, Color(0.95, 0.72, 0.28))
+		EventBus.notification_posted.emit(tr("NOTIFY_NODE_NEED_PICKAXE_FMT") % _localized_name(), Color(0.95, 0.72, 0.28))
 		return 0.0
 	if data.tool_tier < required_tool_tier:
-		EventBus.notification_posted.emit("Tool tier too low for %s" % display_name, Color(0.95, 0.45, 0.25))
+		EventBus.notification_posted.emit(tr("NOTIFY_NODE_TIER_LOW_FMT") % _localized_name(), Color(0.95, 0.45, 0.25))
 		return 0.0
 
 	var mult: float = 1.0
@@ -284,7 +289,7 @@ func take_damage(data: DamageData) -> float:
 			mult = 0.40 # Tier-0 trees can still be chopped bare-handed/non-axe, slowly
 			if not _warned_no_axe:
 				_warned_no_axe = true
-				EventBus.notification_posted.emit("Tip: Equip an Axe [1] to chop trees much faster!", Color(0.95, 0.80, 0.35))
+				EventBus.notification_posted.emit(tr("NOTIFY_NODE_AXE_TIP"), Color(0.95, 0.80, 0.35))
 
 	var dealt: float = maxf(4.0, data.amount * mult)
 	hp -= dealt

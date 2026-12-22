@@ -134,11 +134,11 @@ func _has_lit_fire_below() -> bool:
 func can_interact(_player: Node3D = null) -> Dictionary:
 	if station_type == StationType.NONE:
 		return {"ok": false, "reason": ""}
-	var dname: String = piece_data.display_name if piece_data != null else String(provides_station)
+	var dname: String = LocaleManager.tr_key_or("PIECE_" + String(piece_data.id).to_upper(), piece_data.display_name) if piece_data != null else LocaleManager.tr_key_or("STATION_" + String(provides_station).to_upper(), String(provides_station))
 	if requires_roof and not _has_roof_cover():
-		return {"ok": false, "reason": "%s needs a roof" % dname}
+		return {"ok": false, "reason": tr("STATION_NEED_ROOF_FMT") % dname}
 	if requires_fire_below and not _has_lit_fire_below():
-		return {"ok": false, "reason": "%s requires a lit fire underneath" % dname}
+		return {"ok": false, "reason": tr("STATION_NEED_FIRE_FMT") % dname}
 	return {"ok": true, "reason": ""}
 
 
@@ -223,23 +223,24 @@ var bed_claimed: bool = false
 func get_interact_prompt() -> String:
 	if piece_data == null:
 		return ""
+	var dname: String = LocaleManager.tr_key_or("PIECE_" + String(piece_data.id).to_upper(), piece_data.display_name)
 	if piece_data.is_bed:
 		if bed_claimed:
-			return "[E] Sleep Until Next Morning"
+			return tr("INTERACT_BED_SLEEP")
 		if WorldClock.is_night():
-			return "[E] Sleep Until Next Morning (Set Spawn)"
-		return "[E] Claim Bed (Set Spawn Point)"
+			return tr("INTERACT_BED_SLEEP_SPAWN")
+		return tr("INTERACT_BED_CLAIM")
 	if piece_data.is_chest:
-		return "[E] Open %s (%d/%d)" % [piece_data.display_name, chest_items.size(), MAX_CHEST_SLOTS]
+		return tr("INTERACT_OPEN_CHEST_FMT") % [dname, chest_items.size(), MAX_CHEST_SLOTS]
 	if piece_data.is_portal:
-		return "[E] Enter Runic Portal"
+		return tr("INTERACT_ENTER_PORTAL")
 	if piece_data.emits_heat:
-		return "[E] %s Campfire" % ("Stoke" if not fire_lit else "Campfire (Warming)")
+		return tr("INTERACT_FIRE_STOKE") if not fire_lit else tr("INTERACT_FIRE_WARMING")
 	if provides_station != &"":
 		var check: Dictionary = can_interact(null)
 		if not bool(check["ok"]):
-			return "[E] %s (%s)" % [piece_data.display_name, String(check["reason"])]
-		return "[E] Use %s (Lv. %d)" % [piece_data.display_name, get_effective_station_level()]
+			return tr("INTERACT_STATION_REASON_FMT") % [dname, String(check["reason"])]
+		return tr("INTERACT_STATION_USE_FMT") % [dname, get_effective_station_level()]
 	return ""
 
 
