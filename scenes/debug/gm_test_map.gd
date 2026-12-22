@@ -78,10 +78,12 @@ func _ready() -> void:
 		player.snap_to_ground(pos.y)
 		player.global_position = pos
 	)
+	WebPlatformBridge.set_leave_guard(true)
 	EventBus.notification_posted.emit("GM Test Map loaded! Press [~] or [F5] for GM Console, [Tab] Inventory, [J] Tasks.", Color(0.98, 0.86, 0.44))
 
 
 func _exit_tree() -> void:
+	WebPlatformBridge.set_leave_guard(false)
 	GameConfig.bots_enabled = _prev_bots_enabled
 
 
@@ -229,12 +231,16 @@ func _setup_ui() -> void:
 			task_tracker.toggle_tracker()
 	)
 	_pause_layer.save_requested.connect(func() -> void:
-		if SaveManager.save_world(player.serialize_player()):
-			EventBus.notification_posted.emit("World saved!", Color(0.6, 0.95, 0.65))
+		GameSession.save_now(player, false)
+	)
+	_pause_layer.save_as_requested.connect(func(save_name: String) -> void:
+		_pause_layer.report_save_result(GameSession.save_as(player, save_name))
+	)
+	_pause_layer.download_requested.connect(func() -> void:
+		SaveManager.download_save_file(player.serialize_player())
 	)
 	_pause_layer.exit_to_menu_requested.connect(func() -> void:
-		SaveManager.save_world(player.serialize_player())
-		get_tree().change_scene_to_file("res://features/ui/main_menu.tscn")
+		GameSession.save_and_exit_to_menu(get_tree(), player, false)
 	)
 	_pause_layer.quit_requested.connect(func() -> void:
 		get_tree().quit()

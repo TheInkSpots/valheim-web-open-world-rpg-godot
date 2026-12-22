@@ -21,6 +21,8 @@ var _settings_btn: Button = null
 var _gm_btn: Button = null
 var _quit_btn: Button = null
 var _mute_btn: Button = null
+var _lang_btn: Button = null
+var _status_is_default: bool = true
 
 var _tunnel_url_input: LineEdit = null
 var _room_code_input: LineEdit = null
@@ -42,6 +44,7 @@ var _settings_cache: Dictionary = {}
 
 func _ready() -> void:
 	WebPlatformBridge.release_pointer_lock()
+	WebPlatformBridge.set_leave_guard(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_settings_cache = ProfileStore.load_settings()
 	ProfileStore.apply_settings(_settings_cache, get_tree())
@@ -53,11 +56,14 @@ func _ready() -> void:
 	_apply_launch_query_params()
 	_refresh_continue_state()
 	_wire_network_signals()
+	EventBus.language_changed.connect(_on_language_changed)
 	_show_drawer(null)
 	_fade_from_black(0.55)
 
 
 func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
 	if NetworkManager.connection_status_changed.is_connected(_on_net_status):
 		NetworkManager.connection_status_changed.disconnect(_on_net_status)
 	if NetworkManager.signaling_room_ready.is_connected(_on_signaling_room_ready):
@@ -135,10 +141,10 @@ func _build_ui_overlay() -> void:
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(tint)
 
-	# Top-right Mute & Version bar
+	# Top-right Language, Mute & Version bar
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	top_bar.offset_left = -220
+	top_bar.offset_left = -360
 	top_bar.offset_top = 14
 	top_bar.offset_right = -16
 	top_bar.offset_bottom = 44
@@ -147,14 +153,20 @@ func _build_ui_overlay() -> void:
 	overlay.add_child(top_bar)
 
 	var ver_lbl: Label = Label.new()
-	ver_lbl.text = "v7.0 WebGL2"
+	ver_lbl.text = "v8.0 WebGL2"
 	ver_lbl.add_theme_font_size_override("font_size", 11)
 	ver_lbl.modulate = Color(0.82, 0.78, 0.68, 0.85)
 	top_bar.add_child(ver_lbl)
 
+	_lang_btn = Button.new()
+	_lang_btn.custom_minimum_size = Vector2(116, 28)
+	_lang_btn.text = tr("MENU_LANGUAGE_FMT") % LocaleManager.get_locale_display_name(LocaleManager.current_locale)
+	_lang_btn.pressed.connect(_on_cycle_language)
+	top_bar.add_child(_lang_btn)
+
 	_mute_btn = Button.new()
-	_mute_btn.custom_minimum_size = Vector2(78, 28)
-	_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
+	_mute_btn.custom_minimum_size = Vector2(88, 28)
+	_mute_btn.text = tr("MENU_AUDIO_OFF") if _is_muted else tr("MENU_AUDIO_ON")
 	_mute_btn.pressed.connect(_on_toggle_mute)
 	top_bar.add_child(_mute_btn)
 
@@ -181,38 +193,38 @@ func _build_ui_overlay() -> void:
 	lbox.add_child(title)
 
 	var subtitle: Label = Label.new()
-	subtitle.text = "WEB EDITION  |  NORSE SURVIVAL RPG"
+	subtitle.text = "MENU_SUBTITLE"
 	subtitle.add_theme_font_size_override("font_size", 11)
 	subtitle.modulate = Color(0.84, 0.82, 0.75)
 	lbox.add_child(subtitle)
 
 	lbox.add_child(HSeparator.new())
 
-	_continue_btn = _make_nav_button("CONTINUE", Color(0.88, 0.96, 0.80))
+	_continue_btn = _make_nav_button(tr("MENU_CONTINUE"), Color(0.88, 0.96, 0.80))
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	lbox.add_child(_continue_btn)
 
-	_play_btn = _make_nav_button("PLAY WORLDS", Color(0.95, 0.88, 0.72))
+	_play_btn = _make_nav_button("MENU_PLAY_WORLDS", Color(0.95, 0.88, 0.72))
 	_play_btn.pressed.connect(func() -> void: _show_drawer(_world_panel))
 	lbox.add_child(_play_btn)
 
-	_chars_btn = _make_nav_button("CHARACTERS", Color(0.90, 0.88, 0.82))
+	_chars_btn = _make_nav_button("MENU_CHARACTERS", Color(0.90, 0.88, 0.82))
 	_chars_btn.pressed.connect(func() -> void: _show_drawer(_char_panel))
 	lbox.add_child(_chars_btn)
 
-	_settings_btn = _make_nav_button("SETTINGS", Color(0.88, 0.88, 0.86))
+	_settings_btn = _make_nav_button("MENU_SETTINGS", Color(0.88, 0.88, 0.86))
 	_settings_btn.pressed.connect(func() -> void: _show_drawer(_settings_panel))
 	lbox.add_child(_settings_btn)
 
 	if OS.is_debug_build() or GameConfig.gm_console_enabled:
-		_gm_btn = _make_nav_button("GM TEST MAP", Color(0.98, 0.82, 0.46))
+		_gm_btn = _make_nav_button("MENU_GM_TEST_MAP", Color(0.98, 0.82, 0.46))
 		_gm_btn.pressed.connect(func() -> void:
 			ProceduralAudio.unlock_audio()
 			get_tree().change_scene_to_file("res://scenes/debug/gm_test_map.tscn")
 		)
 		lbox.add_child(_gm_btn)
 
-	_quit_btn = _make_nav_button("QUIT", Color(0.94, 0.72, 0.68))
+	_quit_btn = _make_nav_button("MENU_QUIT", Color(0.94, 0.72, 0.68))
 	_quit_btn.visible = not OS.has_feature("web")
 	_quit_btn.pressed.connect(func() -> void: get_tree().quit())
 	lbox.add_child(_quit_btn)
@@ -243,7 +255,7 @@ func _build_ui_overlay() -> void:
 	coop_card.add_child(cvb)
 
 	var chdr: Label = Label.new()
-	chdr.text = "QUICK CO-OP  (WebRTC P2P / Tunnel)"
+	chdr.text = "MENU_COOP_HEADER"
 	chdr.add_theme_font_size_override("font_size", 12)
 	chdr.modulate = Color(0.95, 0.82, 0.46)
 	cvb.add_child(chdr)
@@ -252,11 +264,11 @@ func _build_ui_overlay() -> void:
 	url_row.add_theme_constant_override("separation", 6)
 	cvb.add_child(url_row)
 	_tunnel_url_input = LineEdit.new()
-	_tunnel_url_input.placeholder_text = "https://tunnel.trycloudflare.com or wss://..."
+	_tunnel_url_input.placeholder_text = "MENU_TUNNEL_PLACEHOLDER"
 	_tunnel_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	url_row.add_child(_tunnel_url_input)
 	_test_tunnel_btn = Button.new()
-	_test_tunnel_btn.text = "Test"
+	_test_tunnel_btn.text = "MENU_TEST"
 	_test_tunnel_btn.custom_minimum_size = Vector2(54, 0)
 	_test_tunnel_btn.pressed.connect(_on_test_tunnel)
 	url_row.add_child(_test_tunnel_btn)
@@ -266,11 +278,11 @@ func _build_ui_overlay() -> void:
 	cvb.add_child(room_row)
 	_room_code_input = LineEdit.new()
 	_room_code_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	_room_code_input.placeholder_text = "Room Code"
+	_room_code_input.placeholder_text = "MENU_ROOM_CODE"
 	_room_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_row.add_child(_room_code_input)
 	var rnd_btn: Button = Button.new()
-	rnd_btn.text = "Rnd"
+	rnd_btn.text = "MENU_RANDOM_SHORT"
 	rnd_btn.custom_minimum_size = Vector2(48, 0)
 	rnd_btn.pressed.connect(func() -> void:
 		var pref: PackedStringArray = PackedStringArray(["ODIN", "THOR", "FREYA", "VALK", "TYR"])
@@ -282,20 +294,20 @@ func _build_ui_overlay() -> void:
 	act_row.add_theme_constant_override("separation", 6)
 	cvb.add_child(act_row)
 	_quick_p2p_btn = Button.new()
-	_quick_p2p_btn.text = "Quick Co-op"
+	_quick_p2p_btn.text = "MENU_QUICK_COOP"
 	_quick_p2p_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_quick_p2p_btn.pressed.connect(_on_quick_coop_webrtc)
 	act_row.add_child(_quick_p2p_btn)
 	_host_p2p_btn = Button.new()
-	_host_p2p_btn.text = "Host"
+	_host_p2p_btn.text = "MENU_HOST"
 	_host_p2p_btn.pressed.connect(_on_host_quick)
 	act_row.add_child(_host_p2p_btn)
 	_join_p2p_btn = Button.new()
-	_join_p2p_btn.text = "Join"
+	_join_p2p_btn.text = "MENU_JOIN"
 	_join_p2p_btn.pressed.connect(_on_join_quick)
 	act_row.add_child(_join_p2p_btn)
 	_cancel_p2p_btn = Button.new()
-	_cancel_p2p_btn.text = "Cancel"
+	_cancel_p2p_btn.text = "UI_CANCEL"
 	_cancel_p2p_btn.visible = false
 	_cancel_p2p_btn.pressed.connect(_on_cancel_p2p)
 	act_row.add_child(_cancel_p2p_btn)
@@ -304,7 +316,8 @@ func _build_ui_overlay() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_font_size_override("font_size", 11)
 	_status_label.modulate = Color(0.76, 0.90, 0.78)
-	_status_label.text = "Ready. Choose a Viking, Realm, or WebRTC co-op room."
+	_status_label.text = tr("MENU_STATUS_READY")
+	_status_is_default = true
 	cvb.add_child(_status_label)
 
 	# Sub-panel Drawers (positioned cleanly inside 1280x720)
@@ -319,7 +332,8 @@ func _build_ui_overlay() -> void:
 	_char_panel.character_selected.connect(func(cd: Dictionary) -> void:
 		NetworkManager.local_player_name = String(cd.get("name", "Bjorn"))
 		_refresh_continue_state()
-		_status_label.text = "Active Viking: %s" % NetworkManager.local_player_name
+		_status_is_default = false
+		_status_label.text = tr("MENU_STATUS_ACTIVE_VIKING_FMT") % NetworkManager.local_player_name
 	)
 	overlay.add_child(_char_panel)
 
@@ -341,7 +355,9 @@ func _build_ui_overlay() -> void:
 	_settings_panel.settings_applied.connect(func(cfg: Dictionary) -> void:
 		_settings_cache = cfg
 		_is_muted = bool((cfg.get("audio", {}) as Dictionary).get("muted", false))
-		_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
+		_mute_btn.text = tr("MENU_AUDIO_OFF") if _is_muted else tr("MENU_AUDIO_ON")
+		if _lang_btn != null:
+			_lang_btn.text = tr("MENU_LANGUAGE_FMT") % LocaleManager.get_locale_display_name(LocaleManager.current_locale)
 	)
 	overlay.add_child(_settings_panel)
 
@@ -402,9 +418,32 @@ func _refresh_continue_state() -> void:
 		var last: Dictionary = ProfileStore.load_last_session()
 		var wn: String = String(last.get("world_name", "Midgard"))
 		var meta: Dictionary = ProfileStore.load_world_meta(wn)
-		_continue_btn.text = "CONTINUE  (%s | D%d)" % [wn.left(12), int(meta.get("day", 1))]
+		_continue_btn.text = tr("MENU_CONTINUE_FMT") % [wn.left(12), int(meta.get("day", 1))]
 	else:
-		_continue_btn.text = "CONTINUE  (No Save)"
+		_continue_btn.text = tr("MENU_CONTINUE_NONE")
+
+
+func _on_cycle_language() -> void:
+	var locs: PackedStringArray = LocaleManager.get_supported_locales()
+	if locs.is_empty():
+		return
+	var idx: int = locs.find(LocaleManager.current_locale)
+	var next_loc: String = locs[(idx + 1) % locs.size()]
+	if not _settings_cache.has("general") or not (_settings_cache["general"] is Dictionary):
+		_settings_cache["general"] = {}
+	(_settings_cache["general"] as Dictionary)["language"] = next_loc
+	ProfileStore.save_settings(_settings_cache)
+	LocaleManager.apply_locale(next_loc, true)
+
+
+func _on_language_changed(_locale: String) -> void:
+	if _lang_btn != null:
+		_lang_btn.text = tr("MENU_LANGUAGE_FMT") % LocaleManager.get_locale_display_name(LocaleManager.current_locale)
+	if _mute_btn != null:
+		_mute_btn.text = tr("MENU_AUDIO_OFF") if _is_muted else tr("MENU_AUDIO_ON")
+	_refresh_continue_state()
+	if _status_is_default and _status_label != null:
+		_status_label.text = tr("MENU_STATUS_READY")
 
 
 func _apply_launch_query_params() -> void:
@@ -417,7 +456,8 @@ func _apply_launch_query_params() -> void:
 		_room_code_input.text = url_room.strip_edges().to_upper()
 	if not url_ws.is_empty():
 		_tunnel_url_input.text = url_ws
-		_status_label.text = "Tunnel URL loaded from ?ws= parameter. Ready to connect."
+		_status_is_default = false
+		_status_label.text = tr("MENU_STATUS_TUNNEL_LOADED")
 	elif not NetworkManager.signaling_url.is_empty():
 		_tunnel_url_input.text = NetworkManager.signaling_url
 
@@ -436,7 +476,7 @@ func _on_toggle_mute() -> void:
 	_settings_cache["audio"] = aud
 	ProfileStore.save_settings(_settings_cache)
 	ProfileStore.apply_settings(_settings_cache, get_tree())
-	_mute_btn.text = "Audio: OFF" if _is_muted else "Audio: ON"
+	_mute_btn.text = tr("MENU_AUDIO_OFF") if _is_muted else tr("MENU_AUDIO_ON")
 
 
 func _on_continue_pressed() -> void:
@@ -468,8 +508,9 @@ func _on_launch_solo(wname: String, seed_txt: String, is_load: bool, modifiers: 
 func _on_test_tunnel() -> void:
 	ProceduralAudio.unlock_audio()
 	_test_tunnel_btn.disabled = true
+	_status_is_default = false
 	_status_label.modulate = Color(0.98, 0.84, 0.45)
-	_status_label.text = "Testing signaling tunnel /health..."
+	_status_label.text = tr("MENU_STATUS_TESTING_TUNNEL")
 	NetworkManager.test_signaling_tunnel(_tunnel_url_input.text)
 
 
@@ -477,6 +518,7 @@ func _on_tunnel_test_completed(ok: bool, message: String) -> void:
 	if _test_tunnel_btn != null:
 		_test_tunnel_btn.disabled = false
 	if _status_label != null:
+		_status_is_default = false
 		_status_label.modulate = Color(0.60, 0.96, 0.68) if ok else Color(1.0, 0.45, 0.38)
 		_status_label.text = message
 
@@ -488,20 +530,21 @@ func _set_connecting_state(connecting: bool, status_text: String) -> void:
 	if _cancel_p2p_btn != null:
 		_cancel_p2p_btn.visible = connecting
 	if not status_text.is_empty() and _status_label != null:
+		_status_is_default = false
 		_status_label.modulate = Color(0.98, 0.84, 0.45) if connecting else Color(0.76, 0.90, 0.78)
 		_status_label.text = status_text
 
 
 func _on_cancel_p2p() -> void:
 	NetworkManager.disconnect_session()
-	_set_connecting_state(false, "Cancelled.")
+	_set_connecting_state(false, tr("MENU_STATUS_CANCELLED"))
 
 
 func _on_quick_coop_webrtc() -> void:
 	ProceduralAudio.unlock_audio()
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	if NetworkManager.quick_play_webrtc_room(_tunnel_url_input.text, _room_code_input.text) == OK:
-		_set_connecting_state(true, "Connecting to signaling (%s)..." % NetworkManager.signaling_url)
+		_set_connecting_state(true, tr("MENU_STATUS_CONNECTING_FMT") % NetworkManager.signaling_url)
 
 
 func _on_host_quick() -> void:
@@ -521,7 +564,7 @@ func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, roo
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	if NetworkManager.host_webrtc_room(tunnel_url, room_code) == OK:
-		_set_connecting_state(true, "Hosting room '%s'..." % room_code)
+		_set_connecting_state(true, tr("MENU_STATUS_HOSTING_FMT") % room_code)
 
 
 func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
@@ -530,7 +573,7 @@ func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
 	_room_code_input.text = room_code
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	if NetworkManager.join_webrtc_room(tunnel_url, room_code) == OK:
-		_set_connecting_state(true, "Joining room '%s'..." % room_code)
+		_set_connecting_state(true, tr("MENU_STATUS_JOINING_FMT") % room_code)
 
 
 func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> void:
@@ -608,10 +651,4 @@ func _make_nav_button(label_txt: String, col: Color) -> Button:
 
 
 func _make_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
-	sb.border_color = border_col
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(pad)
-	return sb
+	return UiStyle.panel(bg_col, border_col, radius, pad, border_w)

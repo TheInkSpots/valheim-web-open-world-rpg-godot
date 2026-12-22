@@ -37,6 +37,7 @@ func _run_all_tests() -> void:
 	await _test_v5_features()
 	await _test_v6_flora_shaders_and_tasks()
 	await _test_v7_features()
+	await _test_v8_architecture_i18n_saves_and_controls()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -1556,8 +1557,8 @@ func _test_v7_features() -> void:
 	mp.inventory_component.select_hotbar_slot(2)
 	var far_bot: EnemyBase = EnemyBase.new()
 	far_bot.configure_archetype(&"greydwarf", 0)
-	far_bot.set_physics_process(false)
 	mg.add_child(far_bot)
+	far_bot.set_physics_process(false)
 	var aim_orig: Vector3 = mp.camera.global_position
 	far_bot.global_position = Vector3(0.0, 250.0, -45.0)
 	await get_tree().physics_frame
@@ -1592,3 +1593,221 @@ func _test_v7_features() -> void:
 	_assert(p_open1 and s_open and back_ok and close_ok, "ESC opens PauseMenuOverlay, opens/backs SettingsPanel, and closes cleanly")
 	mg.queue_free()
 	await get_tree().process_frame
+
+
+func _test_v8_architecture_i18n_saves_and_controls() -> void:
+	# 1. Multi-language / Traditional Chinese (LocaleManager + gettext .po + CJK font)
+	var orig_locale: String = LocaleManager.current_locale
+	var lang_events: Array[String] = []
+	var on_lang: Callable = func(loc: String) -> void:
+		lang_events.append(loc)
+	EventBus.language_changed.connect(on_lang)
+	_assert(
+		LocaleManager.normalize_locale("zh-Hant-HK") == "zh_TW"
+		and LocaleManager.normalize_locale("zh_TW") == "zh_TW"
+		and LocaleManager.normalize_locale("zh_CN") == "en"
+		and LocaleManager.normalize_locale("en_US") == "en",
+		"LocaleManager.normalize_locale maps Traditional Chinese variants accurately"
+	)
+	var cjk_font: Font = load("res://assets/fonts/NotoSansTC-Subset.otf") as Font
+	var loaded_locs: PackedStringArray = TranslationServer.get_loaded_locales()
+	_assert(cjk_font != null and loaded_locs.has("en") and loaded_locs.has("zh_TW"), "NotoSansTC subset font and en/zh_TW gettext catalogs load")
+	LocaleManager.apply_locale("zh_TW", false)
+	var zh_cont: String = tr("MENU_CONTINUE")
+	var zh_save_as: String = tr("SAVE_AS_TITLE")
+	LocaleManager.apply_locale("en", false)
+	var en_cont: String = tr("MENU_CONTINUE")
+	_assert(
+		lang_events.has("zh_TW") and zh_cont == "繼續遊戲" and zh_save_as == "另存世界" and en_cont == "CONTINUE",
+		"LocaleManager live-switches zh_TW/en and emits EventBus.language_changed"
+	)
+	var mm_ps: PackedScene = load("res://features/ui/main_menu.tscn") as PackedScene
+	var mm_v8: Node = mm_ps.instantiate()
+	add_child(mm_v8)
+	await get_tree().process_frame
+	LocaleManager.apply_locale("zh_TW", false)
+	await get_tree().process_frame
+	var zh_bounds_ok: bool = true
+	var zh_overflow: Array[String] = []
+	for drawer: Control in [mm_v8._char_panel, mm_v8._world_panel, mm_v8._settings_panel]:
+		drawer.visible = true
+		await get_tree().process_frame
+		if drawer.position.x + drawer.size.x > 1280.0 or drawer.position.y + drawer.size.y > 720.0:
+			zh_bounds_ok = false
+			zh_overflow.append("%s(%.0fx%.0f@%.0f,%.0f)" % [drawer.get_class(), drawer.size.x, drawer.size.y, drawer.position.x, drawer.position.y])
+		drawer.visible = false
+	_assert(zh_bounds_ok, "MainMenu drawers fit inside 1280x720 in zh_TW (overflow=%s)" % ", ".join(zh_overflow))
+	mm_v8.queue_free()
+	await get_tree().process_frame
+	LocaleManager.apply_locale(orig_locale, false)
+	EventBus.language_changed.disconnect(on_lang)
+
+	# 2. Save Name & Save File Location (SaveNamePolicy + DiskSaveBackend + SaveManager + GameSession)
+	_assert(
+		SaveNamePolicy.sanitize("米德加德 基地!", "Midgard") == "米德加德_基地"
+		and SaveNamePolicy.sanitize("../bad/path", "Midgard") == "badpath",
+		"SaveNamePolicy preserves Traditional Chinese names and strips path traversal chars"
+	)
+	var orig_storage: SaveStorageBackend = SaveManager.storage
+	var orig_world_name: String = SaveManager.active_world_name
+	var dir_a: String = "user://test_v8_saves_a/"
+	var dir_b: String = "user://test_v8_saves_b/"
+	_cleanup_test_dir(dir_a)
+	_cleanup_test_dir(dir_b)
+	SaveManager.set_storage_backend(DiskSaveBackend.new(dir_a))
+	var save_events: Array[Dictionary] = []
+	var on_saved: Callable = func(wn: String, loc: String, ok: bool) -> void:
+		save_events.append({"name": wn, "loc": loc, "ok": ok})
+	EventBus.world_saved.connect(on_saved)
+	SaveManager.start_new_world("V8Test", "RUNE-88")
+	ProfileStore.save_world_meta("V8Test", "RUNE-88", ProfileStore.default_world_modifiers(), 3, 1)
+	var save_as_ok: bool = SaveManager.save_world_as("米德加德_測試", {"hp": 42.0})
+	var exists_a: bool = FileAccess.file_exists(dir_a + "米德加德_測試.vweb")
+	var last_ev_ok: bool = not save_events.is_empty() and String(save_events[-1]["name"]) == "米德加德_測試" and bool(save_events[-1]["ok"]) and not String(save_events[-1]["loc"]).is_empty()
+	var load_ok: bool = SaveManager.load_world("米德加德_測試") and is_equal_approx(float(SaveManager.player_state.get("hp", 0.0)), 42.0)
+	var move_err: String = SaveManager.set_save_directory(dir_b, true, false)
+	var moved_ok: bool = move_err.is_empty() and ProfileStore.world_dir() == dir_b and SaveManager.has_saved_world("米德加德_測試") and FileAccess.file_exists(dir_b + "米德加德_測試.vweb") and FileAccess.file_exists(dir_a + "米德加德_測試.vweb")
+	EventBus.world_saved.disconnect(on_saved)
+	_assert(save_as_ok and exists_a and last_ev_ok and load_ok and moved_ok, "SaveManager Save As (zh_TW name), EventBus.world_saved, and non-destructive folder migration work")
+	_cleanup_test_dir(dir_a)
+	_cleanup_test_dir(dir_b)
+	SaveManager.set_storage_backend(orig_storage)
+	SaveManager.active_world_name = orig_world_name
+
+	# 3. Browser Shortcut Guard (BrowserShortcutGuard + WebPlatformBridge)
+	var ev_ctrl_w: InputEventKey = _make_key_ev(KEY_W, true, false, false)
+	var ev_ctrl_t: InputEventKey = _make_key_ev(KEY_T, true, false, false)
+	var ev_cmd_q: InputEventKey = _make_key_ev(KEY_Q, false, true, false)
+	var ev_f5: InputEventKey = _make_key_ev(KEY_F5, false, false, false)
+	var ev_alt_l: InputEventKey = _make_key_ev(KEY_LEFT, false, false, true)
+	var ev_w: InputEventKey = _make_key_ev(KEY_W, false, false, false)
+	var ev_c: InputEventKey = _make_key_ev(KEY_C, false, false, false)
+	_assert(
+		BrowserShortcutGuard.is_browser_reserved(ev_ctrl_w)
+		and BrowserShortcutGuard.is_unblockable(ev_ctrl_w)
+		and BrowserShortcutGuard.combo_text(ev_ctrl_w) == "Ctrl+W"
+		and BrowserShortcutGuard.is_unblockable(ev_ctrl_t)
+		and BrowserShortcutGuard.is_unblockable(ev_cmd_q)
+		and BrowserShortcutGuard.is_browser_reserved(ev_f5)
+		and not BrowserShortcutGuard.is_unblockable(ev_f5)
+		and BrowserShortcutGuard.is_browser_reserved(ev_alt_l)
+		and not BrowserShortcutGuard.is_browser_reserved(ev_w)
+		and not BrowserShortcutGuard.is_browser_reserved(ev_c),
+		"BrowserShortcutGuard classifies Ctrl+W/T, Cmd+Q, F5, Alt+Left, W, and C accurately"
+	)
+	_assert(
+		BrowserShortcutGuard.validate_rebind_key(KEY_CTRL, true) == "SETTINGS_REBIND_BROWSER_RESERVED"
+		and BrowserShortcutGuard.validate_rebind_key(KEY_CTRL, false) == ""
+		and BrowserShortcutGuard.validate_rebind_key(KEY_C, true) == "",
+		"BrowserShortcutGuard blocks modifier rebinds on web while allowing desktop & C"
+	)
+	var orig_sneak_evs: Array[InputEvent] = InputMap.action_get_events(&"sneak").duplicate()
+	BrowserShortcutGuard.sanitize_input_map_for_web()
+	var sneak_has_ctrl: bool = false
+	var sneak_has_c: bool = false
+	for sev: InputEvent in InputMap.action_get_events(&"sneak"):
+		if sev is InputEventKey:
+			var skc: Key = (sev as InputEventKey).physical_keycode if (sev as InputEventKey).physical_keycode != KEY_NONE else (sev as InputEventKey).keycode
+			if skc == KEY_CTRL:
+				sneak_has_ctrl = true
+			elif skc == KEY_C:
+				sneak_has_c = true
+	InputMap.action_erase_events(&"sneak")
+	for sev: InputEvent in orig_sneak_evs:
+		InputMap.action_add_event(&"sneak", sev)
+	WebPlatformBridge.set_leave_guard(true)
+	var guard_on: bool = WebPlatformBridge.leave_guard_enabled
+	WebPlatformBridge.set_leave_guard(false)
+	_assert(not sneak_has_ctrl and sneak_has_c and guard_on and not WebPlatformBridge.leave_guard_enabled, "sanitize_input_map_for_web strips Ctrl/keeps C on sneak & WebPlatformBridge toggles leave guard")
+
+	# 4. Design Patterns: Flyweight, Command, Decorator/StatModifierStack, ObjectPool, PauseMenuOverlay Save As
+	var sb_a: StyleBoxFlat = UiStyle.panel(Color(0.12, 0.09, 0.07, 0.9), Color(0.7, 0.5, 0.3, 0.9), 8, 12, 2)
+	var sb_b: StyleBoxFlat = UiStyle.panel(Color(0.12, 0.09, 0.07, 0.9), Color(0.7, 0.5, 0.3, 0.9), 8, 12, 2)
+	var sb_c: StyleBoxFlat = UiStyle.panel(Color(0.12, 0.09, 0.07, 0.9), Color(0.7, 0.5, 0.3, 0.9), 4, 12, 2)
+	_assert(sb_a == sb_b and sb_a != sb_c, "UiStyle flyweight caches identical StyleBoxFlat instances")
+
+	var gm_cmd: GMConsole = GMConsole.new()
+	gm_cmd.register_command("v8_ping", func(parts: PackedStringArray) -> String: return "pong:" + (parts[1] if parts.size() >= 2 else ""), "v8_ping [msg]", "Test command")
+	var ping_out: String = gm_cmd.execute_command("v8_ping hello")
+	var help_out: String = gm_cmd.execute_command("help")
+	var lang_zh_out: String = gm_cmd.execute_command("lang zh_TW")
+	var lang_en_out: String = gm_cmd.execute_command("lang en")
+	LocaleManager.apply_locale(orig_locale, false)
+	_assert(
+		ping_out == "pong:hello" and help_out.contains("v8_ping") and lang_zh_out.contains("zh_TW") and lang_en_out.contains("en"),
+		"GMConsole Command registry supports custom commands, dynamic help, and lang command"
+	)
+	gm_cmd.free()
+
+	var stack: StatModifierStack = StatModifierStack.new()
+	stack.set_base(&"hp", 100.0)
+	stack.add_modifier(StatModifier.create(&"hp", &"buff_a", 50.0, 0.5, 1.0))
+	stack.add_modifier(StatModifier.create(&"hp", &"buff_b", 0.0, 0.0, 1.25))
+	var v_stacked: float = stack.compute(&"hp")
+	stack.remove_by_source(&"buff_b")
+	var v_after_pop: float = stack.compute(&"hp")
+	var ss: SurvivalStatsComponent = SurvivalStatsComponent.new()
+	var shc: HealthComponent = HealthComponent.new()
+	add_child(shc)
+	add_child(ss)
+	ss.initialize(shc)
+	ss.equip_forsaken_power(&"eikthyr")
+	ss.forsaken_active_remaining = 30.0
+	var eik_mult: float = ss.get_sprint_jump_stamina_multiplier()
+	ss.equip_forsaken_power(&"fader")
+	var fader_ok: bool = is_equal_approx(ss.get_extra_carry_weight(), 300.0) and is_equal_approx(ss.get_move_speed_multiplier(), 1.10)
+	_assert(
+		is_equal_approx(v_stacked, 281.25) and is_equal_approx(v_after_pop, 225.0) and is_equal_approx(eik_mult, 0.40) and fader_ok,
+		"StatModifierStack decorator computes flat/percent/mult accurately and powers SurvivalStatsComponent"
+	)
+	ss.queue_free()
+	shc.queue_free()
+
+	var pool_host: Node3D = Node3D.new()
+	add_child(pool_host)
+	var pool: ProjectilePool = ProjectilePool.get_or_create(pool_host)
+	var p1: Projectile = ProjectilePool.spawn(pool_host, Vector3.ZERO, Vector3.FORWARD, 0.0, null, null, Color.WHITE)
+	var p2: Projectile = ProjectilePool.spawn(pool_host, Vector3.ONE, Vector3.FORWARD, 0.0, null, null, Color.WHITE)
+	pool.recycle(p1)
+	var idle_after_recycle: int = pool.get_idle_count()
+	var p3: Projectile = ProjectilePool.spawn(pool_host, Vector3.UP, Vector3.BACK, 0.0, null, null, Color.RED)
+	_assert(
+		idle_after_recycle == 1 and pool.total_reused >= 1 and pool.get_idle_count() == 0 and p3 == p1 and p2 != p3,
+		"ProjectilePool recycles and reuses Projectile instances cleanly"
+	)
+	pool_host.queue_free()
+
+	var pm_ov: PauseMenuOverlay = PauseMenuOverlay.new()
+	add_child(pm_ov)
+	await get_tree().process_frame
+	pm_ov.open_save_as()
+	var save_as_opened: bool = pm_ov.is_save_as_open() and pm_ov._save_preview_lbl.text.contains(SaveManager.active_world_name)
+	var esc_handled: bool = pm_ov.handle_escape()
+	var back_to_main: bool = pm_ov.is_open() and not pm_ov.is_save_as_open()
+	_assert(save_as_opened and esc_handled and back_to_main, "PauseMenuOverlay Save As opens with path preview and ESC returns to pause menu")
+	pm_ov.queue_free()
+	await get_tree().process_frame
+
+
+func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.pressed = true
+	ev.physical_keycode = kc
+	ev.ctrl_pressed = ctrl
+	ev.meta_pressed = meta
+	ev.alt_pressed = alt
+	return ev
+
+
+func _cleanup_test_dir(dir_path: String) -> void:
+	var d: DirAccess = DirAccess.open(dir_path)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fn: String = d.get_next()
+	while not fn.is_empty():
+		if not d.current_is_dir():
+			DirAccess.remove_absolute(dir_path + fn)
+		fn = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(dir_path)

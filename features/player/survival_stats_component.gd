@@ -44,6 +44,7 @@ var _env_ctx: Dictionary = {}
 var _chill_managed_stage: int = 0
 var _last_emitted_chill: float = -1.0
 var _last_emitted_stage: int = -1
+var stat_stack: StatModifierStack = StatModifierStack.new()
 
 
 func _get_base_health() -> float:
@@ -171,12 +172,14 @@ func add_status_effect(effect_id: StringName, duration: float) -> void:
 	active_effects[effect_id] = maxf(float(active_effects.get(effect_id, 0.0)), duration)
 	if effect_id == &"rested":
 		EventBus.task_event_triggered.emit(&"status_gained", &"rested", 1)
+	_rebuild_stat_stack()
 	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
 
 
 func remove_status_effect(effect_id: StringName) -> void:
 	if active_effects.has(effect_id):
 		active_effects.erase(effect_id)
+		_rebuild_stat_stack()
 		EventBus.player_status_effects_changed.emit(active_effects.duplicate())
 
 
@@ -241,27 +244,23 @@ func get_forsaken_resist_flags() -> int:
 
 
 func get_damage_bonus_multiplier() -> float:
-	if is_forsaken_active(&"frost_sovereign"):
-		return 1.25
-	return 1.0
+	_rebuild_stat_stack()
+	return stat_stack.compute(&"damage_mult", 1.0)
 
 
 func get_sprint_jump_stamina_multiplier() -> float:
-	if is_forsaken_active(&"eikthyr"):
-		return 0.40 # -60% Sprint & Jump stamina cost
-	return 1.0
+	_rebuild_stat_stack()
+	return stat_stack.compute(&"sprint_jump_stamina_mult", 1.0)
 
 
 func get_extra_carry_weight() -> float:
-	if is_forsaken_active(&"fader"):
-		return 300.0
-	return 0.0
+	_rebuild_stat_stack()
+	return stat_stack.compute(&"extra_carry_weight", 0.0)
 
 
 func get_move_speed_multiplier() -> float:
-	if is_forsaken_active(&"fader"):
-		return 1.10
-	return 1.0
+	_rebuild_stat_stack()
+	return stat_stack.compute(&"move_speed_mult", 1.0)
 
 
 func toggle_pvp() -> bool:
@@ -406,28 +405,10 @@ func _tick_forsaken_power(delta: float) -> void:
 
 
 func _tick_regeneration(delta: float) -> void:
-	var hp_regen_mult: float = 1.0
-	var stam_regen_mult: float = 1.0
-	var eitr_regen_mult: float = 1.0
-
-	if is_rested():
-		hp_regen_mult += 0.50
-		stam_regen_mult += 1.00
-		eitr_regen_mult += 1.00
-	if is_forsaken_active(&"the_queen"):
-		eitr_regen_mult += 1.00
-	if has_effect(&"wet"):
-		hp_regen_mult -= 0.25
-		stam_regen_mult -= 0.15
-	if has_effect(&"freezing") or _chill_managed_stage == 2:
-		hp_regen_mult -= 0.50
-		stam_regen_mult -= 0.50
-	elif has_effect(&"cold") or _chill_managed_stage == 1:
-		hp_regen_mult -= 0.25
-		stam_regen_mult -= 0.25
-
-	hp_regen_mult = maxf(0.1, hp_regen_mult)
-	stam_regen_mult = maxf(0.2, stam_regen_mult)
+	_rebuild_stat_stack()
+	var hp_regen_mult: float = stat_stack.compute(&"hp_regen_mult", 1.0, 0.1)
+	var stam_regen_mult: float = stat_stack.compute(&"stam_regen_mult", 1.0, 0.2)
+	var eitr_regen_mult: float = stat_stack.compute(&"eitr_regen_mult", 1.0)
 
 	if GameConfig.godmode:
 		health_component.hp = health_component.max_hp
@@ -453,20 +434,65 @@ func _tick_regeneration(delta: float) -> void:
 			eitr = minf(max_eitr, eitr + 9.0 * eitr_regen_mult * delta)
 
 
-func _recompute_max_pools() -> void:
-	var hp_bonus: float = 0.0
-	var stam_bonus: float = 0.0
-	var eitr_bonus: float = 0.0
-	for slot: FoodSlotState in food_slots:
-		hp_bonus += slot.get_effective_health()
-		stam_bonus += slot.get_effective_stamina()
-		eitr_bonus += slot.get_effective_eitr()
+func _rebuild_stat_stack() -> void:
+	stat_stack.set_base(&"max_hp", _get_base_health())
+	stat_stack.set_base(&"max_stamina", _get_base_stamina())
+	stat_stack.set_base(&"max_eitr", BASE_EITR)
+	stat_stack.set_base(&"hp_regen_mult", 1.0)
+	stat_stack.set_base(&"stam_regen_mult", 1.0)
+	stat_stack.set_base(&"eitr_regen_mult", 1.0)
+	stat_stack.set_base(&"damage_mult", 1.0)
+	stat_stack.set_base(&"sprint_jump_stamina_mult", 1.0)
+	stat_stack.set_base(&"extra_carry_weight", 0.0)
+	stat_stack.set_base(&"move_speed_mult", 1.0)
 
+	stat_stack.remove_by_source(&"food")
+	stat_stack.remove_by_source(&"status")
+	stat_stack.remove_by_source(&"forsaken")
+
+	for slot: FoodSlotState in food_slots:
+		var f_hp: float = slot.get_effective_health()
+		var f_st: float = slot.get_effective_stamina()
+		var f_ei: float = slot.get_effective_eitr()
+		if f_hp != 0.0:
+			stat_stack.add_modifier(StatModifier.create(&"max_hp", &"food", f_hp))
+		if f_st != 0.0:
+			stat_stack.add_modifier(StatModifier.create(&"max_stamina", &"food", f_st))
+		if f_ei != 0.0:
+			stat_stack.add_modifier(StatModifier.create(&"max_eitr", &"food", f_ei))
+
+	if is_rested():
+		stat_stack.add_modifier(StatModifier.create(&"hp_regen_mult", &"status", 0.50))
+		stat_stack.add_modifier(StatModifier.create(&"stam_regen_mult", &"status", 1.00))
+		stat_stack.add_modifier(StatModifier.create(&"eitr_regen_mult", &"status", 1.00))
+	if has_effect(&"wet"):
+		stat_stack.add_modifier(StatModifier.create(&"hp_regen_mult", &"status", -0.25))
+		stat_stack.add_modifier(StatModifier.create(&"stam_regen_mult", &"status", -0.15))
+	if has_effect(&"freezing") or _chill_managed_stage == 2:
+		stat_stack.add_modifier(StatModifier.create(&"hp_regen_mult", &"status", -0.50))
+		stat_stack.add_modifier(StatModifier.create(&"stam_regen_mult", &"status", -0.50))
+	elif has_effect(&"cold") or _chill_managed_stage == 1:
+		stat_stack.add_modifier(StatModifier.create(&"hp_regen_mult", &"status", -0.25))
+		stat_stack.add_modifier(StatModifier.create(&"stam_regen_mult", &"status", -0.25))
+
+	if is_forsaken_active(&"the_queen"):
+		stat_stack.add_modifier(StatModifier.create(&"eitr_regen_mult", &"forsaken", 1.00))
+	if is_forsaken_active(&"frost_sovereign"):
+		stat_stack.add_modifier(StatModifier.create(&"damage_mult", &"forsaken", 0.0, 0.0, 1.25))
+	if is_forsaken_active(&"eikthyr"):
+		stat_stack.add_modifier(StatModifier.create(&"sprint_jump_stamina_mult", &"forsaken", 0.0, 0.0, 0.40))
+	if is_forsaken_active(&"fader"):
+		stat_stack.add_modifier(StatModifier.create(&"extra_carry_weight", &"forsaken", 300.0))
+		stat_stack.add_modifier(StatModifier.create(&"move_speed_mult", &"forsaken", 0.0, 0.0, 1.10))
+
+
+func _recompute_max_pools() -> void:
+	_rebuild_stat_stack()
 	if health_component != null:
-		health_component.set_max_hp(_get_base_health() + hp_bonus, false)
-	max_stamina = _get_base_stamina() + stam_bonus
+		health_component.set_max_hp(stat_stack.compute(&"max_hp", _get_base_health()), false)
+	max_stamina = stat_stack.compute(&"max_stamina", _get_base_stamina())
 	stamina = minf(stamina, max_stamina)
-	max_eitr = BASE_EITR + eitr_bonus
+	max_eitr = stat_stack.compute(&"max_eitr", BASE_EITR)
 	eitr = minf(eitr, max_eitr)
 
 

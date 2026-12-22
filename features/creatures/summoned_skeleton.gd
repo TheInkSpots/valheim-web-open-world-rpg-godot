@@ -146,10 +146,7 @@ func _resolve_pending_attack() -> void:
 	dmg.source_name = &"summoned_skeleton"
 
 	if variant == VariantType.RANGED_BOW:
-		var proj: Projectile = Projectile.new()
-		proj.setup(dir * 32.0, 0.35, dmg, self, Color(0.55, 0.92, 1.0))
-		get_tree().current_scene.add_child(proj)
-		proj.global_position = global_position + Vector3(0.0, 1.35, 0.0) + dir * 0.7
+		ProjectilePool.spawn(get_tree().current_scene, global_position + Vector3(0.0, 1.35, 0.0) + dir * 0.7, dir * 32.0, 0.35, dmg, self, Color(0.55, 0.92, 1.0))
 		minion_hit_enemy.emit(owner_peer_id, 0.8)
 	elif target.has_method(&"receive_damage"):
 		var dealt: float = float(target.call(&"receive_damage", dmg, self))

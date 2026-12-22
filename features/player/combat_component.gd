@@ -141,11 +141,7 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	dmg.tool_tier = weapon.tier
 
 	var arrow_color: Color = Color(0.56, 0.86, 1.0) if arrow_id == &"frost_arrow" else (Color(0.84, 0.84, 0.82) if arrow_id == &"flint_arrow" else Color(0.86, 0.72, 0.42))
-	var proj: Projectile = Projectile.new()
-	proj.max_lifetime = 7.0
-	proj.setup(launch_dir * bow_speed, bow_grav, dmg, owner_body, arrow_color)
-	get_tree().current_scene.add_child(proj)
-	proj.global_position = spawn_pos
+	ProjectilePool.spawn(get_tree().current_scene, spawn_pos, launch_dir * bow_speed, bow_grav, dmg, owner_body, arrow_color, 0.0, false, 7.0)
 
 	skills.gain_xp(&"bows", 1.2, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -6.0)
@@ -180,10 +176,7 @@ func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:
 		var launch_dir: Vector3 = launch["dir"]
 		var dmg_amt: float = weapon.damage * 1.65 * skills.get_damage_multiplier(&"spears") * stats.get_damage_bonus_multiplier()
 		var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.2, 5.0, launch_dir, true)
-		var proj: Projectile = Projectile.new()
-		proj.setup(launch_dir * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
-		get_tree().current_scene.add_child(proj)
-		proj.global_position = launch["pos"]
+		ProjectilePool.spawn(get_tree().current_scene, launch["pos"] as Vector3, launch_dir * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
 		skills.gain_xp(&"spears", 1.5, stats.is_rested())
 		ProceduralAudio.play_sfx(&"swing", -5.0)
 		_attack_cooldown = 0.75
@@ -201,10 +194,7 @@ func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> 
 	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"crossbows") * stats.get_damage_bonus_multiplier()
 	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.3, 8.0, launch_dir, true)
-	var proj: Projectile = Projectile.new()
-	proj.setup(launch_dir * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
-	get_tree().current_scene.add_child(proj)
-	proj.global_position = launch["pos"]
+	ProjectilePool.spawn(get_tree().current_scene, launch["pos"] as Vector3, launch_dir * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
 	skills.gain_xp(&"crossbows", 1.6, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -4.0)
 	_attack_cooldown = 1.65 # Fixed reload time
@@ -248,8 +238,9 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"elemental_magic") * stats.get_damage_bonus_multiplier()
 	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.8, 5.5, launch_dir, true)
-	var proj: Projectile = Projectile.new()
-	proj.setup(
+	ProjectilePool.spawn(
+		get_tree().current_scene,
+		launch["pos"] as Vector3,
 		launch_dir * (28.0 if is_fire else 36.0),
 		0.45 if is_fire else 0.1,
 		dmg,
@@ -257,8 +248,6 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 		Color(1.0, 0.40, 0.14) if is_fire else Color(0.45, 0.88, 1.0),
 		3.8 if is_fire else 0.0
 	)
-	get_tree().current_scene.add_child(proj)
-	proj.global_position = launch["pos"]
 	skills.gain_xp(&"elemental_magic", 1.5, stats.is_rested())
 	ProceduralAudio.play_sfx(&"magic_cast", -6.0)
 	_attack_cooldown = 0.9 / maxf(0.4, weapon.attack_speed)

@@ -289,6 +289,10 @@ static func save_settings(cfg_data: Dictionary) -> bool:
 
 
 static func apply_settings(cfg_data: Dictionary, tree: SceneTree = null) -> void:
+	var gen: Dictionary = cfg_data.get("general", {})
+	var lang: String = String(gen.get("language", ""))
+	if not lang.is_empty():
+		LocaleManager.apply_locale(lang, false)
 	var gfx: Dictionary = cfg_data.get("graphics", {})
 	var aud: Dictionary = cfg_data.get("audio", {})
 	var ctl: Dictionary = cfg_data.get("controls", {})
@@ -322,10 +326,11 @@ static func apply_settings(cfg_data: Dictionary, tree: SceneTree = null) -> void
 		for act_var: Variant in (binds as Dictionary).keys():
 			var act_name: StringName = StringName(String(act_var))
 			var keycode: int = int((binds as Dictionary)[act_var])
-			if keycode > 0 and InputMap.has_action(act_name):
+			var key_enum: Key = keycode as Key
+			if keycode > 0 and InputMap.has_action(act_name) and BrowserShortcutGuard.validate_rebind_key(key_enum, OS.has_feature("web")).is_empty():
 				InputMap.action_erase_events(act_name)
 				var ev: InputEventKey = InputEventKey.new()
-				ev.physical_keycode = keycode as Key
+				ev.physical_keycode = key_enum
 				InputMap.action_add_event(act_name, ev)
 
 

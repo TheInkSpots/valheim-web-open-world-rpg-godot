@@ -72,10 +72,7 @@ func _cast_boss_special(target: Node3D, phase_2: bool) -> void:
 	var dmg: DamageData = DamageData.create(dmg_amt, boss_data.damage_type, dmg_amt * 0.9, 6.0, dir, false)
 	var vel: Vector3 = dir * 22.0
 	var spawn_p: Vector3 = global_position + Vector3(0.0, 2.2, 0.0) + dir * 1.4
-	var proj: Projectile = Projectile.new()
-	proj.setup(vel, 0.2, dmg, self, boss_data.accent_color, 3.2)
-	get_tree().current_scene.add_child(proj)
-	proj.global_position = spawn_p
+	ProjectilePool.spawn(get_tree().current_scene, spawn_p, vel, 0.2, dmg, self, boss_data.accent_color, 3.2)
 	ProceduralAudio.play_sfx_3d(&"boss_horn", global_position, -6.0)
 	if NetworkManager.is_multiplayer_active:
 		NetworkManager.broadcast_enemy_event(&"boss_special", {

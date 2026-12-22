@@ -2,6 +2,11 @@ class_name Projectile
 extends Area3D
 ## Physics projectile for Bows (gravity arc), Crossbows (flat), Fireballs (AoE),
 ## Frost Bolts, and Thrown Spears.
+## V8: Supports Object Pooling via `ProjectilePool` (`activate()` / `reset()`) and
+## shares Flyweight arrow/orb meshes across every projectile instance.
+
+static var _arrow_mesh: BoxMesh = null
+static var _orb_mesh: SphereMesh = null
 
 var velocity: Vector3 = Vector3.ZERO
 var gravity_scale: float = 1.0
@@ -13,6 +18,10 @@ var color: Color = Color(0.95, 0.85, 0.5)
 var ignore_enemies: bool = false
 var _age: float = 0.0
 var _hit_processed: bool = false
+var _pool: Node = null
+var _col_shape: CollisionShape3D = null
+var _sphere_shape: SphereShape3D = null
+var _mesh_inst: MeshInstance3D = null
 
 
 func setup(
@@ -31,31 +40,77 @@ func setup(
 	aoe_radius = p_aoe
 
 
+func activate(
+	p_pos: Vector3,
+	p_vel: Vector3,
+	p_gravity: float,
+	p_damage: DamageData,
+	p_shooter: Node,
+	p_color: Color,
+	p_aoe: float = 0.0,
+	p_ignore_enemies: bool = false,
+	p_lifetime: float = 7.0
+) -> void:
+	setup(p_vel, p_gravity, p_damage, p_shooter, p_color, p_aoe)
+	ignore_enemies = p_ignore_enemies
+	max_lifetime = p_lifetime
+	_age = 0.0
+	_hit_processed = false
+	global_position = p_pos
+	if _col_shape != null and _mesh_inst != null:
+		_apply_visual_and_collision()
+	visible = true
+	set_physics_process(true)
+	set_deferred(&"monitoring", true)
+
+
+func reset() -> void:
+	velocity = Vector3.ZERO
+	gravity_scale = 1.0
+	damage_data = null
+	aoe_radius = 0.0
+	max_lifetime = 7.0
+	shooter = null
+	ignore_enemies = false
+	_age = 0.0
+	_hit_processed = true
+	visible = false
+	set_physics_process(false)
+	set_deferred(&"monitoring", false)
+
+
 func _ready() -> void:
+	_col_shape = CollisionShape3D.new()
+	_sphere_shape = SphereShape3D.new()
+	_col_shape.shape = _sphere_shape
+	add_child(_col_shape)
+
+	_mesh_inst = MeshInstance3D.new()
+	add_child(_mesh_inst)
+
+	_apply_visual_and_collision()
+	body_entered.connect(_on_body_entered)
+
+
+func _apply_visual_and_collision() -> void:
 	collision_layer = 32 # Layer 6: Projectile
 	collision_mask = (1 | 2 | 4) if ignore_enemies else (1 | 2 | 4 | 8) # Terrain, Building, Player[, Enemy]
-
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var s: SphereShape3D = SphereShape3D.new()
-	s.radius = 0.28 if aoe_radius <= 0.0 else 0.45
-	col.shape = s
-	add_child(col)
-
-	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
-	if aoe_radius > 0.0:
-		var sm: SphereMesh = SphereMesh.new()
-		sm.radius = 0.32
-		sm.height = 0.64
-		mesh_inst.mesh = sm
-		mesh_inst.material_override = PixelMaterialLibrary.get_material(&"magic_orb", color, 0.3, color * 1.4)
-	else:
-		var bm: BoxMesh = BoxMesh.new()
-		bm.size = Vector3(0.08, 0.08, 0.85)
-		mesh_inst.mesh = bm
-		mesh_inst.material_override = PixelMaterialLibrary.get_material(&"arrow", color, 0.5, color * 0.25)
-	add_child(mesh_inst)
-
-	body_entered.connect(_on_body_entered)
+	if _sphere_shape != null:
+		_sphere_shape.radius = 0.28 if aoe_radius <= 0.0 else 0.45
+	if _mesh_inst != null:
+		if aoe_radius > 0.0:
+			if _orb_mesh == null:
+				_orb_mesh = SphereMesh.new()
+				_orb_mesh.radius = 0.32
+				_orb_mesh.height = 0.64
+			_mesh_inst.mesh = _orb_mesh
+			_mesh_inst.material_override = PixelMaterialLibrary.get_material(&"magic_orb", color, 0.3, color * 1.4)
+		else:
+			if _arrow_mesh == null:
+				_arrow_mesh = BoxMesh.new()
+				_arrow_mesh.size = Vector3(0.08, 0.08, 0.85)
+			_mesh_inst.mesh = _arrow_mesh
+			_mesh_inst.material_override = PixelMaterialLibrary.get_material(&"arrow", color, 0.5, color * 0.25)
 
 
 func _physics_process(delta: float) -> void:
@@ -63,7 +118,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_age += delta
 	if _age >= max_lifetime:
-		queue_free()
+		_release()
 		return
 
 	var prev_pos: Vector3 = global_position
@@ -95,7 +150,14 @@ func _on_body_entered(body: Node3D) -> void:
 		body.call(&"receive_damage", damage_data, shooter)
 	elif body.has_method(&"take_damage") and damage_data != null:
 		body.call(&"take_damage", damage_data)
-	queue_free()
+	_release()
+
+
+func _release() -> void:
+	if _pool != null and is_instance_valid(_pool) and _pool.has_method(&"recycle"):
+		_pool.call(&"recycle", self)
+	else:
+		queue_free()
 
 
 func _trigger_aoe() -> void:

@@ -8475,9 +8475,3 @@ func _make_btn(txt: String, col: Color, cb: Callable) -> Button:
 	return b
 
 ```
-
-
-## Assistant
-
-
-⚠ Third-party quota reached. Please switch to Gemini models or upgrade your subscription to increase your limits. Resets in 160h41m21s.

@@ -87,13 +87,7 @@ func _build_ui() -> void:
 	_panel.offset_top = -315
 	_panel.offset_right = 310
 	_panel.offset_bottom = 315
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.07, 0.05, 0.96)
-	sb.border_color = Color(0.66, 0.50, 0.28, 0.90)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(10)
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.09, 0.07, 0.05, 0.96), Color(0.66, 0.50, 0.28, 0.90), 8, 10, 2))
 	bg.add_child(_panel)
 
 	var vbox: VBoxContainer = VBoxContainer.new()

@@ -82,6 +82,13 @@ func _ready() -> void:
 	_connect_signals()
 
 
+func _exit_tree() -> void:
+	if EventBus.world_saved.is_connected(_on_world_saved):
+		EventBus.world_saved.disconnect(_on_world_saved)
+	if EventBus.browser_shortcut_blocked.is_connected(_on_browser_shortcut_blocked):
+		EventBus.browser_shortcut_blocked.disconnect(_on_browser_shortcut_blocked)
+
+
 func bind_player(player: PlayerController) -> void:
 	_player = player
 	_player.inventory_component.inventory_changed.connect(_refresh_hotbar)
@@ -152,6 +159,8 @@ func _connect_signals() -> void:
 	EventBus.mount_state_changed.connect(_on_mount_state_changed)
 	EventBus.forsaken_power_updated.connect(_on_forsaken_updated)
 	EventBus.player_chill_changed.connect(_on_chill_changed)
+	EventBus.world_saved.connect(_on_world_saved)
+	EventBus.browser_shortcut_blocked.connect(_on_browser_shortcut_blocked)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
@@ -617,13 +626,7 @@ func _add_reticle_tick(parent_node: Control, x: float, y: float, w: float, h: fl
 
 
 func _make_nordic_panel_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
-	sb.border_color = border_col
-	sb.set_border_width_all(border_w)
-	sb.set_corner_radius_all(radius)
-	sb.set_content_margin_all(pad)
-	return sb
+	return UiStyle.panel(bg_col, border_col, radius, pad, border_w)
 
 
 func _apply_text_shadow(lbl: Label) -> void:
@@ -648,14 +651,8 @@ func _make_vital_bar(fill_col: Color, width: float, height: float) -> ProgressBa
 	bar.custom_minimum_size = Vector2(width, height)
 	bar.show_percentage = false
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb_bg: StyleBoxFlat = StyleBoxFlat.new()
-	sb_bg.bg_color = Color(0.08, 0.07, 0.05, 0.88)
-	sb_bg.border_color = Color(0.48, 0.38, 0.24, 0.65)
-	sb_bg.set_border_width_all(1)
-	sb_bg.set_corner_radius_all(3)
-	var sb_fill: StyleBoxFlat = StyleBoxFlat.new()
-	sb_fill.bg_color = fill_col
-	sb_fill.set_corner_radius_all(3)
+	var sb_bg: StyleBoxFlat = UiStyle.panel(Color(0.08, 0.07, 0.05, 0.88), Color(0.48, 0.38, 0.24, 0.65), 3, 0, 1)
+	var sb_fill: StyleBoxFlat = UiStyle.panel(fill_col, fill_col, 3, 0, 0)
 	bar.add_theme_stylebox_override("background", sb_bg)
 	bar.add_theme_stylebox_override("fill", sb_fill)
 	return bar
@@ -898,6 +895,17 @@ func _refresh_gear_strip() -> void:
 	if _vitals_orb != null:
 		var sh: float = _player.health_component.blood_shield_hp if _player.health_component != null else 0.0
 		_vitals_orb.set_vitals(_last_hp, _last_max_hp, sh, _last_stam, _last_max_stam, _last_eitr, _last_max_eitr, armor_v)
+
+
+func _on_world_saved(world_name: String, location: String, success: bool) -> void:
+	if success:
+		_on_notification_posted(tr("SAVE_OK_FMT") % [world_name, location], Color(0.60, 0.96, 0.66))
+	else:
+		_on_notification_posted(tr("SAVE_FAILED"), Color(1.0, 0.44, 0.36))
+
+
+func _on_browser_shortcut_blocked(combo_text: String) -> void:
+	_on_notification_posted(tr("NOTIFY_SHORTCUT_BLOCKED_FMT") % combo_text, Color(0.98, 0.80, 0.36))
 
 
 func _on_notification_posted(message: String, color: Color) -> void:

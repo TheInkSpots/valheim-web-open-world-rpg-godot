@@ -342,21 +342,20 @@ func _on_enemy_event_received(event_type: StringName, payload: Dictionary) -> vo
 			var c_arr: Array = payload.get("col", [1.0, 0.4, 0.2])
 			var dmg_dict: Dictionary = payload.get("dmg", {})
 			if p_arr.size() == 3 and v_arr.size() == 3:
-				var proj: Projectile = Projectile.new()
-				proj.ignore_enemies = true
 				var col: Color = Color(float(c_arr[0]), float(c_arr[1]), float(c_arr[2])) if c_arr.size() == 3 else Color(1.0, 0.4, 0.2)
 				var boss_ref: Node = get_enemy_by_id(eid)
-				proj.setup(
+				var sp: Vector3 = Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
+				ProjectilePool.spawn(
+					get_tree().current_scene,
+					sp,
 					Vector3(float(v_arr[0]), float(v_arr[1]), float(v_arr[2])),
 					0.2,
 					NetworkManager.unpack_damage_data(dmg_dict),
 					boss_ref,
 					col,
-					float(payload.get("aoe", 3.2))
+					float(payload.get("aoe", 3.2)),
+					true
 				)
-				get_tree().current_scene.add_child(proj)
-				var sp: Vector3 = Vector3(float(p_arr[0]), float(p_arr[1]), float(p_arr[2]))
-				proj.global_position = sp
 				ProceduralAudio.play_sfx_3d(&"boss_horn", sp, -6.0)
 
 

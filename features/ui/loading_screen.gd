@@ -4,18 +4,19 @@ extends ColorRect
 
 signal load_failed(reason: String)
 
-const TIPS: Array[String] = [
-	"Warm by a campfire to banish mountain chill before entering the snowline.",
-	"A Shield Parry right as an enemy strikes exposes them for bonus crit damage.",
-	"Bring a Swamp Key to unlock Sunken Crypts and mine Muddy Scrap Piles.",
-	"Ruin chests lock their loot on first discovery; mark rich sites on your map.",
-	"Rest beneath a roof near a lit fire to earn longer stamina regeneration.",
+const TIP_KEYS: Array[String] = [
+	"LOADING_TIP_1",
+	"LOADING_TIP_2",
+	"LOADING_TIP_3",
+	"LOADING_TIP_4",
+	"LOADING_TIP_5",
+	"LOADING_TIP_6",
 ]
-const STAGES: Array[String] = [
-	"Carving coastlines and fjord basins...",
-	"Raising ruins and ancient shrines...",
-	"Stirring winds across the Midgard sea...",
-	"Waking Eikthyr in the deep woods...",
+const STAGE_KEYS: Array[String] = [
+	"LOADING_STAGE_1",
+	"LOADING_STAGE_2",
+	"LOADING_STAGE_3",
+	"LOADING_STAGE_4",
 ]
 
 var _bar: ProgressBar = null
@@ -40,8 +41,8 @@ func begin_async_load(scene_path: String) -> void:
 	_target_path = scene_path
 	_shown_pct = 0.05
 	_error_lbl.visible = false
-	_tip_lbl.text = "Tip: %s" % TIPS[randi() % TIPS.size()]
-	_stage_lbl.text = STAGES[0]
+	_tip_lbl.text = tr("LOADING_TIP_FMT") % tr(TIP_KEYS[randi() % TIP_KEYS.size()])
+	_stage_lbl.text = tr(STAGE_KEYS[0])
 	_bar.value = 5.0
 	visible = true
 
@@ -52,7 +53,7 @@ func begin_async_load(scene_path: String) -> void:
 		if ps != null:
 			get_tree().change_scene_to_packed(ps)
 		else:
-			_show_error("Failed to load world scene '%s'." % scene_path)
+			_show_error(tr("LOADING_ERR_SCENE_FMT") % scene_path)
 		return
 	_loading = true
 
@@ -64,8 +65,8 @@ func _process(delta: float) -> void:
 	var raw_p: float = float(_progress_arr[0]) if not _progress_arr.is_empty() else 0.5
 	_shown_pct = lerpf(_shown_pct, clampf(raw_p, 0.08, 1.0), clampf(delta * 5.0, 0.0, 1.0))
 	_bar.value = _shown_pct * 100.0
-	var si: int = clampi(int(_shown_pct * float(STAGES.size())), 0, STAGES.size() - 1)
-	_stage_lbl.text = STAGES[si]
+	var si: int = clampi(int(_shown_pct * float(STAGE_KEYS.size())), 0, STAGE_KEYS.size() - 1)
+	_stage_lbl.text = tr(STAGE_KEYS[si])
 
 	if status == ResourceLoader.THREAD_LOAD_LOADED:
 		_loading = false
@@ -74,10 +75,10 @@ func _process(delta: float) -> void:
 		if packed != null:
 			get_tree().change_scene_to_packed(packed)
 		else:
-			_show_error("Loaded resource was not a valid scene.")
+			_show_error(tr("LOADING_ERR_INVALID"))
 	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		_loading = false
-		_show_error("World load failed. Returning to menu.")
+		_show_error(tr("LOADING_ERR_FAILED"))
 
 
 func _show_error(msg: String) -> void:
@@ -97,7 +98,7 @@ func _build_ui() -> void:
 	center.add_child(box)
 
 	var title: Label = Label.new()
-	title.text = "ENTERING MIDGARD"
+	title.text = "LOADING_TITLE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	title.modulate = Color(0.95, 0.80, 0.44)

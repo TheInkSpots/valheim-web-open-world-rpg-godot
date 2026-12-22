@@ -22,6 +22,7 @@ var _resume_btn: Button = null
 var _save_name_input: LineEdit = null
 var _save_preview_lbl: Label = null
 var _save_status_lbl: Label = null
+var _dir_dialog: FileDialog = null
 var _pending_overwrite: String = ""
 
 
@@ -29,6 +30,13 @@ func _ready() -> void:
 	layer = 20
 	visible = false
 	_build_ui()
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+	if SaveManager.save_location_changed.is_connected(_on_save_location_changed):
+		SaveManager.save_location_changed.disconnect(_on_save_location_changed)
 
 
 func is_open() -> bool:
@@ -212,16 +220,48 @@ func _build_save_as_card(parent: Control) -> void:
 	row.add_child(cancel_btn)
 	if OS.has_feature("web"):
 		row.add_child(_make_btn("SAVE_DOWNLOAD_VWEB", Color(0.86, 0.88, 0.96), func() -> void: download_requested.emit()))
+	elif SaveManager.supports_custom_location():
+		row.add_child(_make_btn("SAVE_CHANGE_FOLDER", Color(0.86, 0.88, 0.96), _on_change_folder_pressed))
 	var save_btn: Button = _make_btn("UI_SAVE", Color(0.84, 0.96, 0.78), _on_save_as_pressed)
 	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(save_btn)
 
 	EventBus.language_changed.connect(_on_language_changed)
+	SaveManager.save_location_changed.connect(_on_save_location_changed)
 
 
 func _on_language_changed(_locale: String) -> void:
 	if is_save_as_open():
 		_refresh_save_preview()
+
+
+func _on_save_location_changed(_display_path: String) -> void:
+	if is_save_as_open():
+		_refresh_save_preview()
+
+
+func _on_change_folder_pressed() -> void:
+	if _dir_dialog == null:
+		_dir_dialog = FileDialog.new()
+		_dir_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+		_dir_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_dir_dialog.size = Vector2i(760, 480)
+		_dir_dialog.dir_selected.connect(_on_dir_selected)
+		add_child(_dir_dialog)
+	_dir_dialog.title = tr("SAVE_PICK_FOLDER_TITLE")
+	_dir_dialog.current_dir = SaveManager.get_save_directory_display()
+	_dir_dialog.popup_centered()
+
+
+func _on_dir_selected(dir: String) -> void:
+	var err_key: String = SaveManager.set_save_directory(dir)
+	if err_key.is_empty():
+		_save_status_lbl.modulate = Color(0.62, 0.96, 0.66)
+		_save_status_lbl.text = tr("SAVE_LOCATION_CHANGED_FMT") % SaveManager.get_save_directory_display()
+		_refresh_save_preview()
+	else:
+		_save_status_lbl.modulate = Color(1.0, 0.48, 0.40)
+		_save_status_lbl.text = tr(err_key)
 
 
 func _refresh_save_preview() -> void:

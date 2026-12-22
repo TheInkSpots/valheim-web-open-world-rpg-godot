@@ -2,6 +2,8 @@ class_name GMConsole
 extends CanvasLayer
 ## Game Master (GM) Debug Console overlay toggled by '~' or 'F5'.
 ## Gated by OS.is_debug_build() or GameConfig.gm_console_enabled.
+## V8: Refactored to the Command pattern — commands live in a registered dictionary
+## (`register_command`) instead of a monolithic match statement.
 
 signal closed()
 
@@ -14,6 +16,12 @@ var _root: Control = null
 var _panel: PanelContainer = null
 var _log_rtl: RichTextLabel = null
 var _input: LineEdit = null
+## command_name (String) -> {"handler": Callable(parts: PackedStringArray) -> String, "usage": String, "desc": String}
+var _commands: Dictionary = {}
+
+
+func _init() -> void:
+	_register_default_commands()
 
 
 func _ready() -> void:
@@ -54,6 +62,24 @@ func close_console() -> void:
 	closed.emit()
 
 
+func register_command(cmd_name: String, handler: Callable, usage: String = "", desc: String = "") -> void:
+	var key: String = cmd_name.strip_edges().to_lower()
+	if key.is_empty() or not handler.is_valid():
+		return
+	_commands[key] = {
+		"handler": handler,
+		"usage": usage if not usage.is_empty() else key,
+		"desc": desc,
+	}
+
+
+func get_registered_commands() -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for k_var: Variant in _commands.keys():
+		out.append(String(k_var))
+	return out
+
+
 func execute_command(raw_line: String) -> String:
 	var line: String = raw_line.strip_edges()
 	if line.is_empty():
@@ -62,125 +88,189 @@ func execute_command(raw_line: String) -> String:
 	var cmd: String = parts[0].to_lower()
 	var out: String = ""
 
-	match cmd:
-		"help":
-			out = "Commands: give <id> [n], repair_all, spawn <enemy> [stars], set_skill <name> <0-100>, godmode [on|off], nocost [on|off], set_wind <0..1>, skip_queues <sec>, bots [on|off], weather <name>, time <0..1>, task_reset, task_done <id>, run_smoke_tests"
-		"give":
-			if parts.size() < 2 or _player == null:
-				out = "Usage: give <item_id> [count]"
-			else:
-				var iid: StringName = StringName(parts[1])
-				var cnt: int = int(parts[2]) if parts.size() >= 3 else 1
-				var ok: bool = _player.give_item(iid, maxi(1, cnt))
-				out = "Gave %s x%d" % [String(iid), cnt] if ok else "Failed to give '%s' (unknown ID or bag full)." % String(iid)
-		"repair_all":
-			if _player == null:
-				out = "No player bound."
-			else:
-				var n: int = _player.inventory_component.repair_all_slots()
-				out = "Repaired %d item(s)." % n
-		"spawn":
-			if parts.size() < 2 or _player == null:
-				out = "Usage: spawn <enemy_id|boss_id> [stars]"
-			else:
-				var eid: StringName = StringName(parts[1])
-				var stars: int = clampi(int(parts[2]) if parts.size() >= 3 else 0, 0, 2)
-				var fwd: Vector3 = -_player.camera.global_transform.basis.z
-				var spos: Vector3 = _player.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * 6.0
-				spos.y = _player.global_position.y + 0.5
-				if ItemDatabase.boss_order.has(eid) and _enemy_spawner != null:
-					_enemy_spawner.spawn_forsaken_boss(eid, spos)
-					out = "Spawned boss %s" % String(eid)
-				else:
-					var e: EnemyBase = EnemyBase.new()
-					e.configure_archetype(eid, stars)
-					var parent_node: Node = _enemy_spawner if _enemy_spawner != null else get_tree().current_scene
-					parent_node.add_child(e)
-					e.global_position = spos
-					out = "Spawned %s (%d★)" % [String(eid), stars]
-		"set_skill":
-			if parts.size() < 3 or _player == null:
-				out = "Usage: set_skill <skill_name> <0-100>"
-			else:
-				var sname: StringName = StringName(parts[1])
-				var lv: int = clampi(int(parts[2]), 0, 100)
-				_player.skill_component.levels[sname] = lv
-				_player.skill_component.skills_changed.emit()
-				out = "Skill '%s' set to %d" % [String(sname), lv]
-		"godmode":
-			GameConfig.godmode = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.godmode)
-			out = "godmode = %s" % str(GameConfig.godmode)
-		"nocost":
-			GameConfig.nocost = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.nocost)
-			out = "nocost = %s" % str(GameConfig.nocost)
-		"bots":
-			GameConfig.bots_enabled = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.bots_enabled)
-			out = "bots_enabled = %s" % str(GameConfig.bots_enabled)
-		"set_wind":
-			var w: float = clampf(float(parts[1]) if parts.size() >= 2 else 1.0, 0.0, 1.0)
-			var dir: Vector2 = Vector2(0.0, -1.0)
-			if _player != null:
-				var f: Vector3 = -_player.camera.global_transform.basis.z
-				dir = Vector2(f.x, f.z)
-			WorldClock.set_wind_override(dir, w)
-			out = "Wind set to %d%%" % int(round(w * 100.0))
-		"weather":
-			if parts.size() >= 2:
-				WorldClock.set_weather(WorldClock._weather_from_name(parts[1]))
-				out = "Weather -> %s" % WorldClock.get_weather_name()
-			else:
-				out = "Current weather: %s" % WorldClock.get_weather_name()
-		"time":
-			if parts.size() >= 2:
-				WorldClock.time_of_day = clampf(float(parts[1]), 0.0, 0.999)
-				WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
-				out = "Time set to %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
-			else:
-				out = "Time: %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
-		"skip_queues":
-			var sec: float = float(parts[1]) if parts.size() >= 2 else 60.0
-			WorldClock.skip_seconds(sec)
-			var count: int = 0
-			for node: Node in get_tree().get_nodes_in_group(&"processing_stations"):
-				if node is ProcessingStation:
-					var ps: ProcessingStation = node as ProcessingStation
-					ps.simulate_to_time(WorldClock.get_total_world_seconds(), ps.get_effective_wind_efficiency())
-					count += 1
-			var hive_count: int = 0
-			for node: Node in get_tree().get_nodes_in_group(&"beehives"):
-				if node is Beehive:
-					var bh: Beehive = node as Beehive
-					bh.simulate_to_time(WorldClock.get_total_world_seconds(), sec)
-					hive_count += 1
-			for node: Node in get_tree().get_nodes_in_group(&"tameable_creatures"):
-				var tc: TameableComponent = node.get_node_or_null("TameableComponent") as TameableComponent
-				if tc != null:
-					tc.tick_simulation(sec, WorldClock.get_total_world_seconds(), false, false)
-			out = "Skipped +%.0fs across %d processor(s) and %d beehive(s)." % [sec, count, hive_count]
-		"task_reset":
-			if _task_tracker != null:
-				_task_tracker.reset_tasks()
-				out = "Task tracker reset."
-			else:
-				out = "No TaskTracker bound."
-		"task_done":
-			if parts.size() >= 2 and _task_tracker != null:
-				_task_tracker.complete_task(parts[1])
-				out = "Completed task '%s'." % parts[1]
-			else:
-				out = "Usage: task_done <task_id>"
-		"run_smoke_tests":
-			var errs: Array[String] = run_smoke_tests()
-			if errs.is_empty():
-				out = "SMOKE TESTS PASSED (0 errors)!"
-			else:
-				out = "SMOKE TESTS FAILED (%d errors):\n• %s" % [errs.size(), "\n• ".join(errs)]
-		_:
-			out = "Unknown command '%s'. Type 'help'." % cmd
+	if _commands.has(cmd):
+		var entry: Dictionary = _commands[cmd] as Dictionary
+		var handler: Callable = entry["handler"] as Callable
+		out = String(handler.call(parts))
+	else:
+		out = "Unknown command '%s'. Type 'help'." % cmd
 
 	_append_log("> %s" % line)
 	_append_log(out)
 	return out
+
+
+func _register_default_commands() -> void:
+	_commands.clear()
+	register_command("help", _cmd_help, "help", "List registered commands")
+	register_command("give", _cmd_give, "give <id> [n]", "Give item(s) to player")
+	register_command("repair_all", _cmd_repair_all, "repair_all", "Repair all equipped and bag items")
+	register_command("spawn", _cmd_spawn, "spawn <enemy> [stars]", "Spawn enemy or boss ahead of player")
+	register_command("set_skill", _cmd_set_skill, "set_skill <name> <0-100>", "Set skill level")
+	register_command("godmode", _cmd_godmode, "godmode [on|off]", "Toggle godmode")
+	register_command("nocost", _cmd_nocost, "nocost [on|off]", "Toggle nocost building/crafting")
+	register_command("bots", _cmd_bots, "bots [on|off]", "Toggle enemy bot spawning")
+	register_command("set_wind", _cmd_set_wind, "set_wind <0..1>", "Override wind strength along look direction")
+	register_command("weather", _cmd_weather, "weather <name>", "Get or set weather")
+	register_command("time", _cmd_time, "time <0..1>", "Get or set normalized time of day")
+	register_command("skip_queues", _cmd_skip_queues, "skip_queues <sec>", "Fast-forward processors, hives & taming")
+	register_command("task_reset", _cmd_task_reset, "task_reset", "Reset guided task tracker")
+	register_command("task_done", _cmd_task_done, "task_done <id>", "Mark task complete")
+	register_command("run_smoke_tests", _cmd_run_smoke_tests, "run_smoke_tests", "Validate items, recipes, dungeons & rigs")
+	register_command("lang", _cmd_lang, "lang [en|zh_TW]", "Show or switch active UI language")
+	register_command("save_as", _cmd_save_as, "save_as <name>", "Save active world under a new name")
+
+
+func _cmd_help(_parts: PackedStringArray) -> String:
+	var usages: PackedStringArray = PackedStringArray()
+	for k_var: Variant in _commands.keys():
+		var entry: Dictionary = _commands[k_var] as Dictionary
+		usages.append(String(entry.get("usage", String(k_var))))
+	return "Commands: %s" % ", ".join(usages)
+
+
+func _cmd_give(parts: PackedStringArray) -> String:
+	if parts.size() < 2 or _player == null:
+		return "Usage: give <item_id> [count]"
+	var iid: StringName = StringName(parts[1])
+	var cnt: int = int(parts[2]) if parts.size() >= 3 else 1
+	var ok: bool = _player.give_item(iid, maxi(1, cnt))
+	return "Gave %s x%d" % [String(iid), cnt] if ok else "Failed to give '%s' (unknown ID or bag full)." % String(iid)
+
+
+func _cmd_repair_all(_parts: PackedStringArray) -> String:
+	if _player == null:
+		return "No player bound."
+	var n: int = _player.inventory_component.repair_all_slots()
+	return "Repaired %d item(s)." % n
+
+
+func _cmd_spawn(parts: PackedStringArray) -> String:
+	if parts.size() < 2 or _player == null:
+		return "Usage: spawn <enemy_id|boss_id> [stars]"
+	var eid: StringName = StringName(parts[1])
+	var stars: int = clampi(int(parts[2]) if parts.size() >= 3 else 0, 0, 2)
+	var fwd: Vector3 = -_player.camera.global_transform.basis.z
+	var spos: Vector3 = _player.global_position + Vector3(fwd.x, 0.0, fwd.z).normalized() * 6.0
+	spos.y = _player.global_position.y + 0.5
+	if ItemDatabase.boss_order.has(eid) and _enemy_spawner != null:
+		_enemy_spawner.spawn_forsaken_boss(eid, spos)
+		return "Spawned boss %s" % String(eid)
+	var e: EnemyBase = EnemyBase.new()
+	e.configure_archetype(eid, stars)
+	var parent_node: Node = _enemy_spawner if _enemy_spawner != null else get_tree().current_scene
+	parent_node.add_child(e)
+	e.global_position = spos
+	return "Spawned %s (%d★)" % [String(eid), stars]
+
+
+func _cmd_set_skill(parts: PackedStringArray) -> String:
+	if parts.size() < 3 or _player == null:
+		return "Usage: set_skill <skill_name> <0-100>"
+	var sname: StringName = StringName(parts[1])
+	var lv: int = clampi(int(parts[2]), 0, 100)
+	_player.skill_component.levels[sname] = lv
+	_player.skill_component.skills_changed.emit()
+	return "Skill '%s' set to %d" % [String(sname), lv]
+
+
+func _cmd_godmode(parts: PackedStringArray) -> String:
+	GameConfig.godmode = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.godmode)
+	return "godmode = %s" % str(GameConfig.godmode)
+
+
+func _cmd_nocost(parts: PackedStringArray) -> String:
+	GameConfig.nocost = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.nocost)
+	return "nocost = %s" % str(GameConfig.nocost)
+
+
+func _cmd_bots(parts: PackedStringArray) -> String:
+	GameConfig.bots_enabled = (parts[1].to_lower() == "on") if parts.size() >= 2 else (not GameConfig.bots_enabled)
+	return "bots_enabled = %s" % str(GameConfig.bots_enabled)
+
+
+func _cmd_set_wind(parts: PackedStringArray) -> String:
+	var w: float = clampf(float(parts[1]) if parts.size() >= 2 else 1.0, 0.0, 1.0)
+	var dir: Vector2 = Vector2(0.0, -1.0)
+	if _player != null:
+		var f: Vector3 = -_player.camera.global_transform.basis.z
+		dir = Vector2(f.x, f.z)
+	WorldClock.set_wind_override(dir, w)
+	return "Wind set to %d%%" % int(round(w * 100.0))
+
+
+func _cmd_weather(parts: PackedStringArray) -> String:
+	if parts.size() >= 2:
+		WorldClock.set_weather(WorldClock._weather_from_name(parts[1]))
+		return "Weather -> %s" % WorldClock.get_weather_name()
+	return "Current weather: %s" % WorldClock.get_weather_name()
+
+
+func _cmd_time(parts: PackedStringArray) -> String:
+	if parts.size() >= 2:
+		WorldClock.time_of_day = clampf(float(parts[1]), 0.0, 0.999)
+		WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+		return "Time set to %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
+	return "Time: %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
+
+
+func _cmd_skip_queues(parts: PackedStringArray) -> String:
+	var sec: float = float(parts[1]) if parts.size() >= 2 else 60.0
+	WorldClock.skip_seconds(sec)
+	var count: int = 0
+	for node: Node in get_tree().get_nodes_in_group(&"processing_stations"):
+		if node is ProcessingStation:
+			var ps: ProcessingStation = node as ProcessingStation
+			ps.simulate_to_time(WorldClock.get_total_world_seconds(), ps.get_effective_wind_efficiency())
+			count += 1
+	var hive_count: int = 0
+	for node: Node in get_tree().get_nodes_in_group(&"beehives"):
+		if node is Beehive:
+			var bh: Beehive = node as Beehive
+			bh.simulate_to_time(WorldClock.get_total_world_seconds(), sec)
+			hive_count += 1
+	for node: Node in get_tree().get_nodes_in_group(&"tameable_creatures"):
+		var tc: TameableComponent = node.get_node_or_null("TameableComponent") as TameableComponent
+		if tc != null:
+			tc.tick_simulation(sec, WorldClock.get_total_world_seconds(), false, false)
+	return "Skipped +%.0fs across %d processor(s) and %d beehive(s)." % [sec, count, hive_count]
+
+
+func _cmd_task_reset(_parts: PackedStringArray) -> String:
+	if _task_tracker != null:
+		_task_tracker.reset_tasks()
+		return "Task tracker reset."
+	return "No TaskTracker bound."
+
+
+func _cmd_task_done(parts: PackedStringArray) -> String:
+	if parts.size() >= 2 and _task_tracker != null:
+		_task_tracker.complete_task(parts[1])
+		return "Completed task '%s'." % parts[1]
+	return "Usage: task_done <task_id>"
+
+
+func _cmd_run_smoke_tests(_parts: PackedStringArray) -> String:
+	var errs: Array[String] = run_smoke_tests()
+	if errs.is_empty():
+		return "SMOKE TESTS PASSED (0 errors)!"
+	return "SMOKE TESTS FAILED (%d errors):\n• %s" % [errs.size(), "\n• ".join(errs)]
+
+
+func _cmd_lang(parts: PackedStringArray) -> String:
+	if parts.size() >= 2:
+		LocaleManager.apply_locale(parts[1], true)
+	return "Locale -> %s (%s)" % [LocaleManager.current_locale, LocaleManager.get_locale_display_name(LocaleManager.current_locale)]
+
+
+func _cmd_save_as(parts: PackedStringArray) -> String:
+	if parts.size() < 2:
+		return "Usage: save_as <name>"
+	var target_name: String = parts[1]
+	var ok: bool = GameSession.save_as(_player, target_name) if _player != null else SaveManager.save_world_as(target_name, {})
+	if ok:
+		return "Saved '%s' -> %s" % [SaveManager.active_world_name, SaveManager.last_save_location]
+	return "Failed to save world as '%s'." % target_name
 
 
 static func run_smoke_tests() -> Array[String]:
@@ -338,13 +428,7 @@ func _build_ui() -> void:
 	_panel.offset_top = 18
 	_panel.offset_right = -18
 	_panel.offset_bottom = 290
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.09, 0.94)
-	sb.border_color = Color(0.95, 0.78, 0.34, 0.92)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(10)
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.04, 0.06, 0.09, 0.94), Color(0.95, 0.78, 0.34, 0.92), 6, 10, 2))
 	_root.add_child(_panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -371,7 +455,7 @@ func _build_ui() -> void:
 	vb.add_child(_log_rtl)
 
 	_input = LineEdit.new()
-	_input.placeholder_text = "e.g. give iron 20 | set_wind 1.0 | skip_queues 300 | run_smoke_tests"
+	_input.placeholder_text = "e.g. give iron 20 | lang zh_TW | save_as Base1 | run_smoke_tests"
 	_input.text_submitted.connect(func(txt: String) -> void:
 		_input.text = ""
 		execute_command(txt)

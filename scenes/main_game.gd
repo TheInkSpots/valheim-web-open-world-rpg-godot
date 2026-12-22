@@ -69,18 +69,23 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() != "headless":
 		WebPlatformBridge.request_pointer_lock()
+	WebPlatformBridge.set_leave_guard(true)
 
 	EventBus.notification_posted.emit(
-		"Welcome to Valheim (%s, Seed %d)! Press [O] for Players, [Enter] for Chat." % [SaveManager.active_world_name, SaveManager.active_world_seed],
+		tr("NOTIFY_WELCOME_FMT") % [SaveManager.active_world_name, SaveManager.active_world_seed],
 		Color(0.96, 0.86, 0.52)
 	)
+
+
+func _exit_tree() -> void:
+	WebPlatformBridge.set_leave_guard(false)
 
 
 func _process(delta: float) -> void:
 	_autosave_timer += delta
 	if _autosave_timer >= 180.0 and player != null:
 		_autosave_timer = 0.0
-		SaveManager.save_world(player.serialize_player())
+		GameSession.save_now(player)
 
 	if NetworkManager.is_world_authority() and NetworkManager.is_multiplayer_active and not _active_ships.is_empty() and NetworkManager.connected_peers.size() > 1:
 		_ship_sync_timer += delta
@@ -279,19 +284,19 @@ func _build_pause_overlay() -> void:
 			task_tracker.toggle_tracker()
 	)
 	_pause_layer.save_requested.connect(func() -> void:
-		if SaveManager.save_world(player.serialize_player()):
-			EventBus.notification_posted.emit("World saved!", Color(0.6, 0.95, 0.65))
+		GameSession.save_now(player)
+	)
+	_pause_layer.save_as_requested.connect(func(save_name: String) -> void:
+		_pause_layer.report_save_result(GameSession.save_as(player, save_name))
+	)
+	_pause_layer.download_requested.connect(func() -> void:
+		SaveManager.download_save_file(player.serialize_player())
 	)
 	_pause_layer.exit_to_menu_requested.connect(func() -> void:
-		SaveManager.save_world(player.serialize_player())
-		var hung: int = (SaveManager.world_deltas.get("hung_trophies", []) as Array).size()
-		ProfileStore.save_world_meta(SaveManager.active_world_name, str(SaveManager.active_world_seed), ProfileStore.active_world_modifiers, WorldClock.day_number, hung)
-		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
-		NetworkManager.disconnect_session()
-		get_tree().change_scene_to_file("res://features/ui/main_menu.tscn")
+		GameSession.save_and_exit_to_menu(get_tree(), player)
 	)
 	_pause_layer.quit_requested.connect(func() -> void:
-		SaveManager.save_world(player.serialize_player())
+		GameSession.save_now(player)
 		get_tree().quit()
 	)
 	_pause_layer.settings_changed.connect(func(cfg: Dictionary) -> void:

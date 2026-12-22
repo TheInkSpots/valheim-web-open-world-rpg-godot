@@ -104,6 +104,12 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Advanced Starting Menu UI (`features/core/profile_store.gd`, `features/ui/main_menu_backdrop.gd`, `character_select_panel.gd`, `world_select_panel.gd`, `settings_panel.gd`, `loading_screen.gd`, upgraded `main_menu.gd`) with live 3D campfire diorama, Viking creator, tabbed world manager, settings w/ conflict detection & 10s revert, and async `ResourceLoader` loading screen
 - [x] GM Test Map Zone H (dungeon portals, Swamp Key grant, ruin chest/crate, snow chill pads, `4/6/8/10/14/22m` fall-damage platforms) + fixed `iron_scrap` ID
 
+### V8 Architecture, Multi-Language (zh_TW), Save Location, Browser Controls & Design-Pattern Refactor (`doc/todo/v8.md`, `doc/design/refactor_v8.md`)
+- [x] Multi-language i18n pipeline (`LocaleManager`, `tools/i18n/build_locale.py`, 199-key `locale/messages.pot`, `en.po`, `zh_TW.po`, ~1.4 MB `assets/fonts/NotoSansTC-Subset.otf` with Big5 L1 common hanzi) live-wired across `MainMenu`, `WorldSelectPanel`, `CharacterSelectPanel`, `SettingsPanel`, `PauseMenuOverlay`, `LoadingScreen`, `GameHUD` toasts, and `InventoryScreen`
+- [x] Save Name & Save File Location (`SaveNamePolicy` Unicode-safe sanitizer, `SaveStorageBackend` / `DiskSaveBackend` / `WebStorageSaveBackend`, `SaveManager.save_world_as()`, non-destructive folder migration, `Pause > Save World As...`, `Settings > General` & `World Select > Solo` folder controls, Web `.vweb` download)
+- [x] Web browser shortcut guard (`BrowserShortcutGuard`, `WebPlatformBridge` `[F11]` Fullscreen + Keyboard Lock + `beforeunload` leave guard, capture-phase `web/index.html` shield, `sneak` `KEY_C` fallback, rebind validation)
+- [x] Design-pattern refactors documented in [refactor_v8.md](design/refactor_v8.md): Strategy (`SaveStorageBackend`), Facade (`GameSession`), Flyweight (`UiStyle` across 13 UI scripts), Command (`GMConsole` registry + `lang`/`save_as`), Decorator / Stat Modifier Stack (`StatModifier`, `StatModifierStack` in `SurvivalStatsComponent`), Object Pooling (`ProjectilePool` + `Projectile.reset()` across all 7 spawners), and Observer / MVP (`EventBus` V8 signals, `PauseMenuOverlay`, `GameHUD`)
+
 ## Not Done / Future Work (`[ ]`)
 - [ ] Additional dungeon biomes (Infested Mines, Frost Caves)
 - [ ] Terrain heightmap sculpting with a Hoe (flatten/raise ground) & farming/crop planting (barley, flax, carrots, turnips)

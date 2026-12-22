@@ -1,7 +1,8 @@
 class_name WorldSelectPanel
 extends PanelContainer
 ## Tabbed World Manager & Launcher (Solo / Host P2P / Join P2P / Direct WS)
-## with seed dice, difficulty modifier chips, backup, and delete confirmation.
+## with seed dice, difficulty modifier chips, backup, delete confirmation,
+## localized labels, and save-location controls.
 
 signal back_requested()
 signal launch_solo_requested(world_name: String, seed_text: String, is_load: bool, modifiers: Dictionary)
@@ -10,6 +11,18 @@ signal join_p2p_requested(tunnel_url: String, room_code: String)
 signal host_ws_requested(world_name: String, seed_text: String, room_code: String, modifiers: Dictionary)
 signal join_ws_requested(ws_url: String)
 
+const TAB_KEYS: Array[String] = ["WORLD_TAB_SOLO", "WORLD_TAB_HOST", "WORLD_TAB_JOIN", "WORLD_TAB_WS"]
+const MOD_VALUE_KEYS: Dictionary = {
+	"Casual": "WORLD_MOD_CASUAL",
+	"Normal": "WORLD_MOD_NORMAL",
+	"Hard": "WORLD_MOD_HARD",
+	"Soft": "WORLD_MOD_SOFT",
+	"Hardcore": "WORLD_MOD_HARDCORE",
+	"All": "WORLD_MOD_ALL",
+	"None": "WORLD_MOD_NONE",
+	"Frequent": "WORLD_MOD_FREQUENT",
+}
+
 var _tabs: TabContainer = null
 var _world_list: ItemList = null
 var _cards: Array[Dictionary] = []
@@ -17,9 +30,12 @@ var _selected_world: String = ""
 var _new_name_input: LineEdit = null
 var _new_seed_input: LineEdit = null
 var _mod_state: Dictionary = {}
+var _mod_chips: Array[Dictionary] = []
 var _delete_btn: Button = null
 var _delete_confirm: bool = false
 var _status_lbl: Label = null
+var _save_loc_lbl: Label = null
+var _dir_dialog: FileDialog = null
 
 var _host_url_input: LineEdit = null
 var _host_room_input: LineEdit = null
@@ -33,6 +49,15 @@ func _ready() -> void:
 	_mod_state = ProfileStore.default_world_modifiers()
 	_build_ui()
 	refresh_worlds()
+	EventBus.language_changed.connect(_on_language_changed)
+	SaveManager.save_location_changed.connect(_on_save_location_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.language_changed.is_connected(_on_language_changed):
+		EventBus.language_changed.disconnect(_on_language_changed)
+	if SaveManager.save_location_changed.is_connected(_on_save_location_changed):
+		SaveManager.save_location_changed.disconnect(_on_save_location_changed)
 
 
 func focus_default() -> void:
@@ -56,7 +81,7 @@ func refresh_worlds() -> void:
 	_world_list.clear()
 	for card: Dictionary in _cards:
 		var kb: float = float(card.get("size_bytes", 0)) / 1024.0
-		_world_list.add_item("%s  |  Seed: %s  |  Day %d  |  Bosses %d/8  |  %.1f KB" % [
+		_world_list.add_item(tr("WORLD_LIST_ITEM_FMT") % [
 			String(card.get("name", "Midgard")),
 			String(card.get("seed_text", "ODIN-742")),
 			int(card.get("day", 1)),
@@ -66,6 +91,9 @@ func refresh_worlds() -> void:
 	if not _cards.is_empty():
 		_world_list.select(0)
 		_selected_world = String(_cards[0].get("name", "Midgard"))
+	else:
+		_selected_world = ""
+	_refresh_save_location_label()
 	_refresh_recent_rooms()
 
 
@@ -78,23 +106,23 @@ func _refresh_recent_rooms() -> void:
 
 
 func _build_ui() -> void:
-	custom_minimum_size = Vector2(650, 0)
+	custom_minimum_size = Vector2(660, 0)
 	add_theme_stylebox_override("panel", _make_style(Color(0.06, 0.08, 0.10, 0.90), Color(0.73, 0.55, 0.31, 0.95), 8, 16, 2))
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	add_child(vb)
 
 	var hdr: HBoxContainer = HBoxContainer.new()
 	vb.add_child(hdr)
 	var title: Label = Label.new()
-	title.text = "REALMS & MULTIPLAYER"
+	title.text = "WORLD_TITLE"
 	title.add_theme_font_size_override("font_size", 20)
 	title.modulate = Color(0.93, 0.86, 0.72)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
 	var back_btn: Button = Button.new()
-	back_btn.text = "< Back"
+	back_btn.text = "UI_BACK"
 	back_btn.pressed.connect(func() -> void: back_requested.emit())
 	hdr.add_child(back_btn)
 
@@ -103,13 +131,9 @@ func _build_ui() -> void:
 	vb.add_child(_tabs)
 
 	_tabs.add_child(_build_solo_tab())
-	_tabs.set_tab_title(0, "Solo")
 	_tabs.add_child(_build_host_tab())
-	_tabs.set_tab_title(1, "Host P2P")
 	_tabs.add_child(_build_join_tab())
-	_tabs.set_tab_title(2, "Join P2P")
 	_tabs.add_child(_build_ws_tab())
-	_tabs.set_tab_title(3, "Direct WS")
 
 	_status_lbl = Label.new()
 	_status_lbl.add_theme_font_size_override("font_size", 11)
@@ -117,24 +141,27 @@ func _build_ui() -> void:
 	_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_status_lbl)
 
+	_refresh_localized_texts()
+
 
 func _build_solo_tab() -> VBoxContainer:
 	var tab: VBoxContainer = VBoxContainer.new()
-	tab.add_theme_constant_override("separation", 8)
+	tab.add_theme_constant_override("separation", 6)
 
 	var list_lbl: Label = Label.new()
-	list_lbl.text = "Saved Worlds (Seed + Delta Persistence)"
+	list_lbl.text = "WORLD_SAVED_LIST"
 	list_lbl.add_theme_font_size_override("font_size", 12)
 	list_lbl.modulate = Color(0.90, 0.82, 0.66)
 	tab.add_child(list_lbl)
 
 	_world_list = ItemList.new()
-	_world_list.custom_minimum_size = Vector2(0, 108)
+	_world_list.custom_minimum_size = Vector2(0, 96)
 	_world_list.item_selected.connect(func(idx: int) -> void:
 		_delete_confirm = false
-		_delete_btn.text = "Delete"
+		_delete_btn.text = tr("UI_DELETE")
 		if idx >= 0 and idx < _cards.size():
 			_selected_world = String(_cards[idx].get("name", ""))
+			_status_lbl.text = tr("WORLD_STATUS_SELECTED_FMT") % [_selected_world, SaveManager.get_save_path_display(_selected_world)]
 	)
 	tab.add_child(_world_list)
 
@@ -142,28 +169,50 @@ func _build_solo_tab() -> VBoxContainer:
 	w_btns.add_theme_constant_override("separation", 6)
 	tab.add_child(w_btns)
 	var load_btn: Button = Button.new()
-	load_btn.text = "Load Selected"
+	load_btn.text = "WORLD_LOAD_SELECTED"
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_btn.pressed.connect(func() -> void:
 		if _selected_world.is_empty():
-			_status_lbl.text = "Select a saved world first."
+			_status_lbl.text = tr("WORLD_STATUS_SELECT_FIRST")
 			return
 		var meta: Dictionary = ProfileStore.load_world_meta(_selected_world)
 		launch_solo_requested.emit(_selected_world, String(meta.get("seed_text", "ODIN-742")), true, meta.get("modifiers", ProfileStore.default_world_modifiers()))
 	)
 	w_btns.add_child(load_btn)
 	var bak_btn: Button = Button.new()
-	bak_btn.text = "Backup (.bak)"
+	bak_btn.text = "WORLD_BACKUP"
 	bak_btn.pressed.connect(func() -> void:
 		if _selected_world.is_empty():
 			return
-		_status_lbl.text = "Backup saved." if ProfileStore.backup_world(_selected_world) else "No save file to back up yet."
+		_status_lbl.text = tr("WORLD_STATUS_BACKUP_OK") if ProfileStore.backup_world(_selected_world) else tr("WORLD_STATUS_BACKUP_NONE")
 	)
 	w_btns.add_child(bak_btn)
 	_delete_btn = Button.new()
-	_delete_btn.text = "Delete"
+	_delete_btn.text = tr("UI_DELETE")
 	_delete_btn.pressed.connect(_on_delete_world)
 	w_btns.add_child(_delete_btn)
+
+	# Save location compact row
+	var loc_row: HBoxContainer = HBoxContainer.new()
+	loc_row.add_theme_constant_override("separation", 6)
+	tab.add_child(loc_row)
+	_save_loc_lbl = Label.new()
+	_save_loc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_save_loc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_save_loc_lbl.add_theme_font_size_override("font_size", 10)
+	_save_loc_lbl.modulate = Color(0.78, 0.84, 0.88)
+	loc_row.add_child(_save_loc_lbl)
+	if SaveManager.supports_custom_location():
+		var open_dir_btn: Button = Button.new()
+		open_dir_btn.text = "SAVE_OPEN_FOLDER"
+		open_dir_btn.add_theme_font_size_override("font_size", 10)
+		open_dir_btn.pressed.connect(func() -> void: SaveManager.open_save_folder())
+		loc_row.add_child(open_dir_btn)
+		var chg_dir_btn: Button = Button.new()
+		chg_dir_btn.text = "SAVE_CHANGE_FOLDER"
+		chg_dir_btn.add_theme_font_size_override("font_size", 10)
+		chg_dir_btn.pressed.connect(_on_change_folder_pressed)
+		loc_row.add_child(chg_dir_btn)
 
 	tab.add_child(HSeparator.new())
 	var create_row: HBoxContainer = HBoxContainer.new()
@@ -171,16 +220,17 @@ func _build_solo_tab() -> VBoxContainer:
 	tab.add_child(create_row)
 	_new_name_input = LineEdit.new()
 	_new_name_input.text = "Midgard"
-	_new_name_input.placeholder_text = "New World Name"
+	_new_name_input.max_length = SaveNamePolicy.MAX_LENGTH
+	_new_name_input.placeholder_text = "WORLD_NEW_NAME"
 	_new_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_row.add_child(_new_name_input)
 	_new_seed_input = LineEdit.new()
 	_new_seed_input.text = "ODIN-742"
-	_new_seed_input.placeholder_text = "World Seed"
+	_new_seed_input.placeholder_text = "WORLD_SEED"
 	_new_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_row.add_child(_new_seed_input)
 	var dice_btn: Button = Button.new()
-	dice_btn.text = "Random Seed"
+	dice_btn.text = "WORLD_RANDOM_SEED"
 	dice_btn.pressed.connect(func() -> void:
 		var pref: PackedStringArray = PackedStringArray(["ODIN", "FREYA", "THOR", "SKADI", "TYR", "VALK"])
 		_new_seed_input.text = "%s-%03d" % [pref[randi() % pref.size()], randi_range(100, 999)]
@@ -191,14 +241,14 @@ func _build_solo_tab() -> VBoxContainer:
 	var mods_row: HBoxContainer = HBoxContainer.new()
 	mods_row.add_theme_constant_override("separation", 6)
 	tab.add_child(mods_row)
-	_add_mod_chip(mods_row, "combat", "Combat", ["Casual", "Normal", "Hard"])
-	_add_mod_chip(mods_row, "death_penalty", "Death", ["Soft", "Normal", "Hardcore"])
-	_add_mod_chip(mods_row, "resource_rate", "Drops", ["1x", "1.5x", "2x"])
-	_add_mod_chip(mods_row, "portal_rules", "Portals", ["Normal", "All"])
-	_add_mod_chip(mods_row, "raids", "Raids", ["None", "Normal", "Frequent"])
+	_add_mod_chip(mods_row, "combat", "WORLD_MOD_COMBAT", ["Casual", "Normal", "Hard"])
+	_add_mod_chip(mods_row, "death_penalty", "WORLD_MOD_DEATH", ["Soft", "Normal", "Hardcore"])
+	_add_mod_chip(mods_row, "resource_rate", "WORLD_MOD_DROPS", ["1x", "1.5x", "2x"])
+	_add_mod_chip(mods_row, "portal_rules", "WORLD_MOD_PORTALS", ["Normal", "All"])
+	_add_mod_chip(mods_row, "raids", "WORLD_MOD_RAIDS", ["None", "Normal", "Frequent"])
 
 	var start_new_btn: Button = Button.new()
-	start_new_btn.text = "+ Create & Enter World"
+	start_new_btn.text = "WORLD_CREATE_ENTER"
 	start_new_btn.custom_minimum_size = Vector2(0, 34)
 	start_new_btn.modulate = Color(0.84, 0.96, 0.78)
 	start_new_btn.pressed.connect(func() -> void:
@@ -208,31 +258,48 @@ func _build_solo_tab() -> VBoxContainer:
 	return tab
 
 
-func _add_mod_chip(row: HBoxContainer, key: String, label_prefix: String, values: Array) -> void:
+func _add_mod_chip(row: HBoxContainer, key: String, prefix_key: String, values: Array) -> void:
 	var btn: Button = Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.add_theme_font_size_override("font_size", 11)
-	btn.text = "%s: %s" % [label_prefix, String(_mod_state.get(key, values[0]))]
+	var entry: Dictionary = {"btn": btn, "key": key, "prefix_key": prefix_key, "values": values}
+	_mod_chips.append(entry)
 	btn.pressed.connect(func() -> void:
 		var cur: String = String(_mod_state.get(key, values[0]))
 		var next_i: int = (values.find(cur) + 1) % values.size()
 		_mod_state[key] = values[next_i]
-		btn.text = "%s: %s" % [label_prefix, String(values[next_i])]
+		_refresh_mod_chip(entry)
 	)
 	row.add_child(btn)
+	_refresh_mod_chip(entry)
+
+
+func _refresh_mod_chip(entry: Dictionary) -> void:
+	var btn: Button = entry["btn"] as Button
+	var key: String = String(entry["key"])
+	var prefix_key: String = String(entry["prefix_key"])
+	var values: Array = entry["values"] as Array
+	var val: String = String(_mod_state.get(key, values[0]))
+	btn.text = "%s: %s" % [tr(prefix_key), _translate_mod_value(val)]
+
+
+func _translate_mod_value(val: String) -> String:
+	if MOD_VALUE_KEYS.has(val):
+		return tr(String(MOD_VALUE_KEYS[val]))
+	return val
 
 
 func _build_host_tab() -> VBoxContainer:
 	var tab: VBoxContainer = VBoxContainer.new()
 	tab.add_theme_constant_override("separation", 8)
 	_host_url_input = LineEdit.new()
-	_host_url_input.placeholder_text = "https://your-tunnel.trycloudflare.com or wss://..."
-	tab.add_child(_labeled("Signaling Server URL", _host_url_input))
+	_host_url_input.placeholder_text = "MENU_TUNNEL_PLACEHOLDER"
+	tab.add_child(_labeled("WORLD_SIGNALING_URL", _host_url_input))
 	_host_room_input = LineEdit.new()
 	_host_room_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	tab.add_child(_labeled("Room Code (1-10 Players)", _host_room_input))
+	tab.add_child(_labeled("WORLD_ROOM_CODE_PLAYERS", _host_room_input))
 	var host_btn: Button = Button.new()
-	host_btn.text = "Host P2P Room"
+	host_btn.text = "WORLD_HOST_ROOM"
 	host_btn.custom_minimum_size = Vector2(0, 36)
 	host_btn.modulate = Color(0.84, 0.96, 0.78)
 	host_btn.pressed.connect(func() -> void:
@@ -247,25 +314,25 @@ func _build_join_tab() -> VBoxContainer:
 	var tab: VBoxContainer = VBoxContainer.new()
 	tab.add_theme_constant_override("separation", 8)
 	_join_url_input = LineEdit.new()
-	_join_url_input.placeholder_text = "https://your-tunnel.trycloudflare.com or wss://..."
-	tab.add_child(_labeled("Signaling Server URL", _join_url_input))
+	_join_url_input.placeholder_text = "MENU_TUNNEL_PLACEHOLDER"
+	tab.add_child(_labeled("WORLD_SIGNALING_URL", _join_url_input))
 	_join_room_input = LineEdit.new()
 	_join_room_input.text = NetworkManager.DEFAULT_ROOM_CODE
-	tab.add_child(_labeled("Room Code", _join_room_input))
+	tab.add_child(_labeled("MENU_ROOM_CODE", _join_room_input))
 	var join_btn: Button = Button.new()
-	join_btn.text = "Join P2P Room"
+	join_btn.text = "WORLD_JOIN_ROOM"
 	join_btn.custom_minimum_size = Vector2(0, 36)
 	join_btn.pressed.connect(func() -> void:
 		var code: String = _join_room_input.text.strip_edges().to_upper()
 		if code.length() < 2:
-			_status_lbl.text = "Enter a valid room code first."
+			_status_lbl.text = tr("WORLD_STATUS_ROOM_INVALID")
 			return
 		ProfileStore.save_recent_room(code, _join_url_input.text)
 		join_p2p_requested.emit(_join_url_input.text, code)
 	)
 	tab.add_child(join_btn)
 	var rec_lbl: Label = Label.new()
-	rec_lbl.text = "Recent Rooms"
+	rec_lbl.text = "WORLD_RECENT_ROOMS"
 	rec_lbl.add_theme_font_size_override("font_size", 11)
 	rec_lbl.modulate = Color(0.88, 0.80, 0.64)
 	tab.add_child(rec_lbl)
@@ -286,17 +353,17 @@ func _build_ws_tab() -> VBoxContainer:
 	tab.add_theme_constant_override("separation", 8)
 	_ws_url_input = LineEdit.new()
 	_ws_url_input.text = "ws://127.0.0.1:8765"
-	tab.add_child(_labeled("Direct WebSocket Server (LAN / Dedicated)", _ws_url_input))
+	tab.add_child(_labeled("WORLD_DIRECT_WS", _ws_url_input))
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	tab.add_child(row)
 	var jbtn: Button = Button.new()
-	jbtn.text = "Join WS"
+	jbtn.text = "WORLD_JOIN_WS"
 	jbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	jbtn.pressed.connect(func() -> void: join_ws_requested.emit(_ws_url_input.text))
 	row.add_child(jbtn)
 	var hbtn: Button = Button.new()
-	hbtn.text = "Host WS"
+	hbtn.text = "WORLD_HOST_WS"
 	hbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbtn.pressed.connect(func() -> void:
 		host_ws_requested.emit(_new_name_input.text, _new_seed_input.text, _host_room_input.text, _mod_state)
@@ -305,11 +372,11 @@ func _build_ws_tab() -> VBoxContainer:
 	return tab
 
 
-func _labeled(txt: String, ctrl: Control) -> VBoxContainer:
+func _labeled(txt_key: String, ctrl: Control) -> VBoxContainer:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	var lbl: Label = Label.new()
-	lbl.text = txt
+	lbl.text = txt_key
 	lbl.add_theme_font_size_override("font_size", 11)
 	lbl.modulate = Color(0.88, 0.80, 0.64)
 	box.add_child(lbl)
@@ -317,18 +384,69 @@ func _labeled(txt: String, ctrl: Control) -> VBoxContainer:
 	return box
 
 
+func _refresh_save_location_label() -> void:
+	if _save_loc_lbl == null:
+		return
+	var disp: String = SaveManager.get_save_directory_display()
+	_save_loc_lbl.text = tr("SAVE_LOCATION_FMT") % disp
+	_save_loc_lbl.tooltip_text = disp if SaveManager.supports_custom_location() else tr("SAVE_LOCATION_WEB_HINT")
+
+
+func _refresh_localized_texts() -> void:
+	if _tabs != null:
+		for i: int in range(mini(_tabs.get_tab_count(), TAB_KEYS.size())):
+			_tabs.set_tab_title(i, tr(TAB_KEYS[i]))
+	for entry: Dictionary in _mod_chips:
+		_refresh_mod_chip(entry)
+	if _delete_btn != null:
+		_delete_btn.text = tr("UI_CONFIRM_Q") if _delete_confirm else tr("UI_DELETE")
+	_refresh_save_location_label()
+
+
+func _on_language_changed(_locale: String) -> void:
+	_refresh_localized_texts()
+	refresh_worlds()
+
+
+func _on_save_location_changed(_display_path: String) -> void:
+	refresh_worlds()
+
+
+func _on_change_folder_pressed() -> void:
+	if _dir_dialog == null:
+		_dir_dialog = FileDialog.new()
+		_dir_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+		_dir_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_dir_dialog.size = Vector2i(760, 480)
+		_dir_dialog.dir_selected.connect(_on_dir_selected)
+		add_child(_dir_dialog)
+	_dir_dialog.title = tr("SAVE_PICK_FOLDER_TITLE")
+	_dir_dialog.current_dir = SaveManager.get_save_directory_display()
+	_dir_dialog.popup_centered()
+
+
+func _on_dir_selected(dir: String) -> void:
+	var err_key: String = SaveManager.set_save_directory(dir)
+	if err_key.is_empty():
+		_status_lbl.text = tr("SAVE_LOCATION_CHANGED_FMT") % SaveManager.get_save_directory_display()
+		refresh_worlds()
+	else:
+		_status_lbl.text = tr(err_key)
+
+
 func _on_delete_world() -> void:
 	if _selected_world.is_empty():
 		return
 	if not _delete_confirm:
 		_delete_confirm = true
-		_delete_btn.text = "Confirm?"
-		_status_lbl.text = "Click Confirm? to permanently delete '%s'." % _selected_world
+		_delete_btn.text = tr("UI_CONFIRM_Q")
+		_status_lbl.text = tr("WORLD_STATUS_DELETE_CONFIRM_FMT") % _selected_world
 		return
-	ProfileStore.delete_world(_selected_world)
+	var target: String = _selected_world
+	ProfileStore.delete_world(target)
 	_delete_confirm = false
-	_delete_btn.text = "Delete"
-	_status_lbl.text = "Deleted '%s'." % _selected_world
+	_delete_btn.text = tr("UI_DELETE")
+	_status_lbl.text = tr("WORLD_STATUS_DELETED_FMT") % target
 	refresh_worlds()
 
 

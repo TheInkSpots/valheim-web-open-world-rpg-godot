@@ -262,7 +262,7 @@ func interact(player: Node) -> void:
 			if hp_comp != null:
 				hp_comp.call(&"heal", 999.0)
 			if player.has_method(&"serialize_player"):
-				SaveManager.save_world(player.call(&"serialize_player"))
+				GameSession.save_now(player)
 			EventBus.notification_posted.emit("Day %d — Morning breaks! You slept until dawn and feel rested." % WorldClock.day_number, Color(1.0, 0.90, 0.50))
 		else:
 			EventBus.notification_posted.emit("Spawn point set to Bed! Press [E] again to sleep until next morning.", Color(0.95, 0.88, 0.56))

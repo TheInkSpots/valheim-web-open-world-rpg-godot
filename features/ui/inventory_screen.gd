@@ -1127,8 +1127,8 @@ func _on_pvp_pressed() -> void:
 func _on_save_pressed() -> void:
 	if _player == null:
 		return
-	var ok: bool = SaveManager.save_world(_player.serialize_player())
-	_save_status_label.text = "Saved world '%s' (Seed %d)!" % [SaveManager.active_world_name, SaveManager.active_world_seed] if ok else "Save failed!"
+	var ok: bool = GameSession.save_now(_player)
+	_save_status_label.text = (tr("INV_SAVED_FMT") % [SaveManager.active_world_name, SaveManager.active_world_seed]) if ok else tr("SAVE_FAILED")
 
 
 func _flat_mat(col: Color) -> StandardMaterial3D:
