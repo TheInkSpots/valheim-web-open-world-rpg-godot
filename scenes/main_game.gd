@@ -69,6 +69,7 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() != "headless":
 		WebPlatformBridge.request_pointer_lock()
+		call_deferred(&"_ensure_initial_pointer_lock")
 	WebPlatformBridge.set_leave_guard(true)
 
 	EventBus.notification_posted.emit(
@@ -79,6 +80,17 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	WebPlatformBridge.set_leave_guard(false)
+
+
+func _ensure_initial_pointer_lock() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	if player == null or not is_instance_valid(player) or player.ui_blocking_input:
+		return
+	WebPlatformBridge.request_pointer_lock()
+	await get_tree().process_frame
+	if is_inside_tree() and player != null and is_instance_valid(player) and not player.ui_blocking_input and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		WebPlatformBridge.request_pointer_lock()
 
 
 func _process(delta: float) -> void:
@@ -669,14 +681,6 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 				var cast_pos: Vector3 = Vector3(float(p[0]), float(p[1]), float(p[2]))
 				if player.global_position.distance_to(cast_pos) <= 10.0:
 					player.survival_stats.apply_shared_forsaken_power(boss_id)
-		&"sleep_advance":
-			WorldClock.day_number = maxi(WorldClock.day_number, int(payload.get("day", WorldClock.day_number)))
-			WorldClock.time_of_day = float(payload.get("time", 0.05))
-			WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, false)
-			if player != null:
-				player.health_component.heal(999.0)
-				player.survival_stats.add_status_effect(&"rested", 480.0)
-			EventBus.notification_posted.emit("Day %d — Dawn breaks!" % WorldClock.day_number, Color(1.0, 0.90, 0.50))
 
 
 func _on_pvp_damage_received(attacker_peer_id: int, dmg_payload: Dictionary) -> void:

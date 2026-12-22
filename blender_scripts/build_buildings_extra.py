@@ -29,6 +29,36 @@ def _export(rel_path, name, build_fn, mats_spec):
     export_glb(rel_path, [obj])
 
 
+def _make_glass_material(name, rgb=(165, 224, 245), alpha=0.38):
+    mat = make_material(name, rgb, 0.12, 0.0, None, 1.0, "noise", 64, 499)
+    if mat.node_tree is not None:
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is not None and "Alpha" in bsdf.inputs:
+            bsdf.inputs["Alpha"].default_value = alpha
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    elif hasattr(mat, "blend_method"):
+        mat.blend_method = "BLEND"
+    return mat
+
+
+def _export_multi(rel_path, name, parts_spec, mats_spec, extra_mats=None):
+    reset_scene()
+    mats = [make_material(f"{name}_{i}", *spec) for i, spec in enumerate(mats_spec)]
+    if extra_mats:
+        for fn in extra_mats:
+            mats.append(fn())
+    objs = []
+    for part_name, loc, build_fn in parts_spec:
+        obj = new_mesh_obj(part_name)
+        obj.location = loc
+        bm = bmesh.new()
+        build_fn(bm)
+        finalize_bmesh(obj, bm, mats)
+        objs.append(obj)
+    export_glb(rel_path, objs)
+
+
 def build_all():
     wood = ((132, 92, 54), 0.88, 0.0, None, 1.0, "planks", 128, 401)
     core = ((88, 56, 34), 0.90, 0.0, None, 1.0, "wood", 128, 402)
@@ -78,6 +108,108 @@ def build_all():
         add_bm_box(bm, (0.0, 0.0, 1.88), (2.06, 0.86, 0.18), bevel=0.02, mat_index=1),
         add_bm_box(bm, (0.0, 0.0, 0.12), (2.06, 0.86, 0.18), bevel=0.02, mat_index=1),
     ), [marble, brass])
+
+    # Doors (hinged DoorLeaf pivots at exact jamb edges)
+    _export_multi("buildings/structures/wood_door.glb", "WoodDoor", [
+        ("DoorFrame", (0.0, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (-0.89, 0.0, 1.0), (0.22, 0.24, 2.0), bevel=0.02, mat_index=1),
+            add_bm_box(bm, (0.89, 0.0, 1.0), (0.22, 0.24, 2.0), bevel=0.02, mat_index=1),
+            add_bm_box(bm, (0.0, 0.0, 1.89), (2.0, 0.24, 0.22), bevel=0.02, mat_index=1),
+        )),
+        ("DoorLeaf", (-0.78, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (0.78, 0.0, 0.89), (1.52, 0.10, 1.76), bevel=0.015, mat_index=0),
+            add_bm_box(bm, (0.78, -0.06, 0.42), (1.44, 0.04, 0.14), mat_index=1),
+            add_bm_box(bm, (0.78, -0.06, 1.38), (1.44, 0.04, 0.14), mat_index=1),
+            add_bm_box(bm, (0.08, -0.065, 0.42), (0.16, 0.03, 0.08), mat_index=2),
+            add_bm_box(bm, (0.08, -0.065, 1.38), (0.16, 0.03, 0.08), mat_index=2),
+            add_bm_box(bm, (1.32, -0.085, 0.90), (0.08, 0.06, 0.22), mat_index=2),
+            add_bm_box(bm, (1.32, 0.085, 0.90), (0.08, 0.06, 0.22), mat_index=2),
+        )),
+    ], [wood, core, iron])
+
+    _export_multi("buildings/structures/iron_gate.glb", "IronGate", [
+        ("DoorFrame", (0.0, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (-0.89, 0.0, 1.0), (0.22, 0.26, 2.0), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (0.89, 0.0, 1.0), (0.22, 0.26, 2.0), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (0.0, 0.0, 1.89), (2.0, 0.26, 0.22), bevel=0.02, mat_index=0),
+        )),
+        ("DoorLeaf", (-0.78, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (0.04, 0.0, 0.89), (0.08, 0.08, 1.76), mat_index=1),
+            add_bm_box(bm, (1.52, 0.0, 0.89), (0.08, 0.08, 1.76), mat_index=1),
+            add_bm_box(bm, (0.78, 0.0, 0.14), (1.54, 0.09, 0.12), mat_index=1),
+            add_bm_box(bm, (0.78, 0.0, 0.90), (1.54, 0.09, 0.12), mat_index=1),
+            add_bm_box(bm, (0.78, 0.0, 1.66), (1.54, 0.09, 0.12), mat_index=1),
+            add_bm_cyl(bm, (0.30, 0.0, 0.90), 0.032, 0.032, 1.56, segs=6, mat_index=1),
+            add_bm_cyl(bm, (0.54, 0.0, 0.90), 0.032, 0.032, 1.56, segs=6, mat_index=1),
+            add_bm_cyl(bm, (0.78, 0.0, 0.90), 0.032, 0.032, 1.56, segs=6, mat_index=1),
+            add_bm_cyl(bm, (1.02, 0.0, 0.90), 0.032, 0.032, 1.56, segs=6, mat_index=1),
+            add_bm_cyl(bm, (1.26, 0.0, 0.90), 0.032, 0.032, 1.56, segs=6, mat_index=1),
+            add_bm_box(bm, (1.36, -0.075, 0.90), (0.12, 0.06, 0.14), mat_index=2),
+        )),
+    ], [stone, iron, brass])
+
+    _export_multi("buildings/structures/darkwood_gate.glb", "DarkwoodGate", [
+        ("DoorFrame", (0.0, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (-1.08, 0.0, 1.1), (0.24, 0.28, 2.2), bevel=0.025, mat_index=0),
+            add_bm_box(bm, (1.08, 0.0, 1.1), (0.24, 0.28, 2.2), bevel=0.025, mat_index=0),
+            add_bm_box(bm, (0.0, 0.0, 2.08), (2.4, 0.30, 0.24), bevel=0.025, mat_index=0),
+            add_bm_box(bm, (0.0, 0.0, 2.18), (1.3, 0.32, 0.12), mat_index=1),
+        )),
+        ("DoorLeaf_L", (-0.96, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (0.47, 0.0, 0.98), (0.92, 0.12, 1.94), bevel=0.015, mat_index=0),
+            add_bm_box(bm, (0.47, -0.07, 0.45), (0.86, 0.04, 0.12), mat_index=1),
+            add_bm_box(bm, (0.47, -0.07, 1.50), (0.86, 0.04, 0.12), mat_index=1),
+            add_bm_box(bm, (0.80, -0.095, 0.98), (0.08, 0.06, 0.24), mat_index=1),
+        )),
+        ("DoorLeaf_R", (0.96, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (-0.47, 0.0, 0.98), (0.92, 0.12, 1.94), bevel=0.015, mat_index=0),
+            add_bm_box(bm, (-0.47, -0.07, 0.45), (0.86, 0.04, 0.12), mat_index=1),
+            add_bm_box(bm, (-0.47, -0.07, 1.50), (0.86, 0.04, 0.12), mat_index=1),
+            add_bm_box(bm, (-0.80, -0.095, 0.98), (0.08, 0.06, 0.24), mat_index=1),
+        )),
+    ], [core, brass])
+
+    # Windows (framed cutouts / crystal glass pane)
+    _export("buildings/structures/wood_window.glb", "WoodWindow", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.42), (2.0, 0.20, 0.84), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 1.82), (2.0, 0.20, 0.36), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (-0.74, 0.0, 1.24), (0.52, 0.20, 0.84), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.74, 0.0, 1.24), (0.52, 0.20, 0.84), bevel=0.02, mat_index=0),
+        # Sill, lintel & open shutters
+        add_bm_box(bm, (0.0, 0.0, 0.84), (1.16, 0.30, 0.10), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.0, 0.0, 1.64), (1.16, 0.28, 0.10), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (-0.72, -0.14, 1.24), (0.36, 0.06, 0.78), bevel=0.01, mat_index=1),
+        add_bm_box(bm, (0.72, -0.14, 1.24), (0.36, 0.06, 0.78), bevel=0.01, mat_index=1),
+    ), [wood, core])
+
+    _export_multi("buildings/structures/glass_window.glb", "GlassWindow", [
+        ("GlassWindow", (0.0, 0.0, 0.0), lambda bm: (
+            add_bm_box(bm, (0.0, 0.0, 0.36), (2.0, 0.20, 0.72), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (0.0, 0.0, 1.84), (2.0, 0.20, 0.32), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (-0.80, 0.0, 1.20), (0.40, 0.20, 0.96), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (0.80, 0.0, 1.20), (0.40, 0.20, 0.96), bevel=0.02, mat_index=0),
+            add_bm_box(bm, (0.0, 0.0, 1.20), (0.08, 0.12, 0.96), mat_index=1),
+            add_bm_box(bm, (0.0, 0.0, 1.20), (1.20, 0.12, 0.08), mat_index=1),
+            add_bm_box(bm, (0.0, 0.0, 0.72), (1.30, 0.28, 0.08), mat_index=1),
+            add_bm_box(bm, (0.0, 0.0, 1.68), (1.30, 0.28, 0.08), mat_index=1),
+            # Translucent crystal pane
+            add_bm_box(bm, (0.0, 0.0, 1.20), (1.16, 0.04, 0.92), mat_index=2),
+        )),
+    ], [wood, core], extra_mats=[lambda: _make_glass_material("CrystalGlass")])
+
+    _export("buildings/structures/stone_arch_window.glb", "StoneArchWindow", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.38), (2.0, 0.60, 0.76), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 1.84), (2.0, 0.60, 0.32), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (-0.74, 0.0, 1.22), (0.52, 0.60, 0.92), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (0.74, 0.0, 1.22), (0.52, 0.60, 0.92), bevel=0.03, mat_index=0),
+        # Stepped arch shoulders + iron window bars
+        add_bm_box(bm, (-0.38, 0.0, 1.58), (0.24, 0.56, 0.24), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.38, 0.0, 1.58), (0.24, 0.56, 0.24), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 0.78), (1.10, 0.64, 0.08), mat_index=0),
+        add_bm_cyl(bm, (-0.22, 0.0, 1.22), 0.03, 0.03, 0.88, segs=6, mat_index=1),
+        add_bm_cyl(bm, (0.22, 0.0, 1.22), 0.03, 0.03, 0.88, segs=6, mat_index=1),
+        add_bm_box(bm, (0.0, 0.0, 1.20), (1.02, 0.05, 0.05), mat_index=1),
+    ), [stone, iron])
 
     # Rug
     _export("buildings/furniture/deer_rug.glb", "DeerRug", lambda bm: (

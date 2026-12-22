@@ -100,6 +100,13 @@ func set_fatigue_ratio(ratio: float) -> void:
 		_proc_motion.fatigue_ratio = clampf(ratio, 0.0, 1.0)
 
 
+func set_sleeping_pose(sleeping: bool) -> void:
+	if _proc_motion != null:
+		_proc_motion.set_physics_process(not sleeping)
+	if sleeping:
+		set_move_blend(0.0)
+
+
 func play_directional_hit(local_dir: Vector3) -> void:
 	var clip: StringName = &"Hit_Stagger"
 	if local_dir.z > 0.25 and _action_clips.has(&"Hit_Back"):

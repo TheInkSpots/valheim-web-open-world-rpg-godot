@@ -34,11 +34,19 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 	EventBus.language_changed.connect(_on_language_changed)
+	EventBus.player_died.connect(_on_player_died)
 
 
 func _exit_tree() -> void:
 	if EventBus.language_changed.is_connected(_on_language_changed):
 		EventBus.language_changed.disconnect(_on_language_changed)
+	if EventBus.player_died.is_connected(_on_player_died):
+		EventBus.player_died.disconnect(_on_player_died)
+
+
+func _on_player_died(_death_pos: Vector3) -> void:
+	if visible:
+		_render_map_texture()
 
 
 func _on_language_changed(_locale: String) -> void:
@@ -346,6 +354,12 @@ func _render_map_texture() -> void:
 		var ap: Vector2i = _world_to_pixel(float(a["x"]), float(a["z"]), half_span)
 		_draw_diamond_if_visible(ap.x, ap.y, 3, Color(0.98, 0.20, 0.18))
 
+	# Last death location marker (bright magenta X with dark outline)
+	if SaveManager.has_last_death_position():
+		var dpos: Vector3 = SaveManager.get_last_death_position()
+		var dp: Vector2i = _world_to_pixel(dpos.x, dpos.z, half_span)
+		_draw_x_marker_if_visible(dp.x, dp.y, 4, Color(1.0, 0.25, 0.72))
+
 	# Player marker (White)
 	if _player != null and is_instance_valid(_player):
 		var pp: Vector2i = _world_to_pixel(_player.global_position.x, _player.global_position.z, half_span)
@@ -392,3 +406,23 @@ func _draw_diamond_if_visible(cx: int, cy: int, rad: int, col: Color) -> void:
 		for dx: int in range(-rad, rad + 1):
 			if absi(dx) + absi(dy) <= rad and _in_bounds(cx + dx, cy + dy):
 				_map_image.set_pixel(cx + dx, cy + dy, col)
+
+
+func _draw_x_marker_if_visible(cx: int, cy: int, rad: int, col: Color) -> void:
+	if cx < -rad - 1 or cx >= MAP_TEX_SIZE + rad + 1 or cy < -rad - 1 or cy >= MAP_TEX_SIZE + rad + 1:
+		return
+	var outline: Color = Color(0.06, 0.02, 0.05)
+	for d: int in range(-rad, rad + 1):
+		for ox: int in [-1, 0, 1]:
+			for oy: int in [-1, 0, 1]:
+				if ox == 0 and oy == 0:
+					continue
+				if _in_bounds(cx + d + ox, cy + d + oy):
+					_map_image.set_pixel(cx + d + ox, cy + d + oy, outline)
+				if _in_bounds(cx + d + ox, cy - d + oy):
+					_map_image.set_pixel(cx + d + ox, cy - d + oy, outline)
+	for d: int in range(-rad, rad + 1):
+		if _in_bounds(cx + d, cy + d):
+			_map_image.set_pixel(cx + d, cy + d, col)
+		if _in_bounds(cx + d, cy - d):
+			_map_image.set_pixel(cx + d, cy - d, col)

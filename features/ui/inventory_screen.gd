@@ -760,10 +760,12 @@ func _matches_filter(it: ItemData) -> bool:
 
 func _refresh_chest_panel() -> void:
 	for ch: Node in _chest_grid.get_children():
+		_chest_grid.remove_child(ch)
 		ch.queue_free()
 
 	if not _infinite_supply_items.is_empty():
 		_chest_panel.visible = true
+		_chest_grid.columns = 4
 		_chest_title_lbl.text = tr("INV_SUPPLY_TITLE_FMT") % _supply_title
 		for iid: StringName in _infinite_supply_items:
 			var it: ItemData = ItemDatabase.get_item(iid)
@@ -785,18 +787,33 @@ func _refresh_chest_panel() -> void:
 
 	if _active_chest != null and is_instance_valid(_active_chest):
 		_chest_panel.visible = true
-		_chest_title_lbl.text = tr("INV_CHEST_TITLE_FMT") % [_active_chest.chest_items.size(), BuildPiece.MAX_CHEST_SLOTS]
-		for i: int in range(_active_chest.chest_items.size()):
-			var entry: Dictionary = _active_chest.chest_items[i]
-			var iid: StringName = StringName(entry["id"])
-			var it: ItemData = ItemDatabase.get_item(iid)
-			var btn: Button = Button.new()
-			btn.add_theme_font_size_override("font_size", 10)
-			btn.icon = ItemIconLibrary.get_icon(it) if it != null else ItemIconLibrary.get_icon_by_id(iid)
-			btn.expand_icon = true
-			btn.text = "%s x%d" % [_item_label(it, iid).left(9), int(entry["amount"])]
-			btn.pressed.connect(_on_chest_withdraw.bind(i))
-			_chest_grid.add_child(btn)
+		_chest_grid.columns = 5
+		var cap: int = BuildPiece.MAX_CHEST_SLOTS
+		if _active_chest is RuinLootChest:
+			cap = RuinLootChest.MAX_CHEST_SLOTS
+		var items: Array = _active_chest.get(&"chest_items") as Array
+		if items == null:
+			items = []
+		_chest_title_lbl.text = tr("INV_CHEST_TITLE_FMT") % [items.size(), cap]
+		for i: int in range(cap):
+			var slot: ItemSlot = ItemSlot.new()
+			slot.container_id = &"chest"
+			slot.slot_index = i
+			slot.custom_minimum_size = Vector2(56, 56)
+			if i < items.size() and items[i] is Dictionary:
+				var entry: Dictionary = items[i] as Dictionary
+				var iid: StringName = StringName(entry["id"])
+				var it: ItemData = ItemDatabase.get_item(iid)
+				slot.set_slot_content(it, entry)
+				slot.tooltip_text = "%s x%d — Click / Drag to Inventory" % [_item_label(it, iid), int(entry["amount"])]
+			else:
+				slot.set_slot_content(null, {})
+				slot.tooltip_text = "Empty Chest Slot — Drag or Shift+Click from Inventory"
+			slot.slot_dropped.connect(_on_slot_dropped)
+			slot.slot_action.connect(_on_slot_action)
+			slot.slot_hovered.connect(_on_slot_hovered)
+			slot.slot_unhovered.connect(_on_slot_unhovered)
+			_chest_grid.add_child(slot)
 		return
 
 	_chest_panel.visible = false
@@ -1044,6 +1061,40 @@ func _on_slot_dropped(src_c: StringName, src_idx: int, dst_c: StringName, dst_id
 	elif src_c == &"bag" and dst_c == &"equip":
 		if inv.equip_slot_from_bag(src_idx, dst_eq):
 			ProceduralAudio.play_sfx(&"ui_click", -8.0)
+	elif src_c == &"bag" and dst_c == &"chest" and _active_chest != null and is_instance_valid(_active_chest):
+		if src_idx >= 0 and src_idx < InventoryComponent.TOTAL_SLOTS and inv.slots[src_idx] is Dictionary:
+			var sd: Dictionary = inv.slots[src_idx] as Dictionary
+			var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
+			if moved > 0:
+				inv.remove_from_slot(src_idx, moved)
+				ProceduralAudio.play_sfx(&"ui_click", -8.0)
+	elif src_c == &"chest" and dst_c == &"bag" and _active_chest != null and is_instance_valid(_active_chest):
+		var taken: Dictionary = _active_chest.call(&"withdraw_from_chest", src_idx)
+		if not taken.is_empty():
+			var iid: StringName = StringName(taken["id"])
+			var amt: int = int(taken["amount"])
+			var it: ItemData = ItemDatabase.get_item(iid)
+			var placed_all: bool = false
+			if dst_idx >= 0 and dst_idx < InventoryComponent.TOTAL_SLOTS and it != null:
+				if inv.slots[dst_idx] == null and amt <= it.max_stack:
+					inv.slots[dst_idx] = {"id": iid, "amount": amt, "quality": 1, "durability": it.max_durability}
+					inv.inventory_changed.emit()
+					placed_all = true
+				elif inv.slots[dst_idx] is Dictionary and StringName((inv.slots[dst_idx] as Dictionary)["id"]) == iid and it.max_stack > 1:
+					var dst_d: Dictionary = inv.slots[dst_idx] as Dictionary
+					var space: int = it.max_stack - int(dst_d["amount"])
+					if space >= amt:
+						dst_d["amount"] = int(dst_d["amount"]) + amt
+						inv.inventory_changed.emit()
+						placed_all = true
+					elif space > 0:
+						dst_d["amount"] = int(dst_d["amount"]) + space
+						amt -= space
+						inv.inventory_changed.emit()
+			if not placed_all and amt > 0:
+				if not inv.add_item(iid, amt):
+					_active_chest.call(&"deposit_to_chest", iid, amt)
+			ProceduralAudio.play_sfx(&"pickup", -10.0)
 	refresh()
 
 
@@ -1056,6 +1107,10 @@ func _on_slot_action(cid: StringName, idx: int, eq_slot: StringName, action_name
 			inv.unequip_slot(eq_slot)
 			refresh()
 		return
+	if cid == &"chest":
+		if action_name in [&"use", &"shift"]:
+			_on_chest_withdraw(idx)
+		return
 	match action_name:
 		&"use":
 			inv.use_slot(idx, _player.survival_stats)
@@ -1066,9 +1121,9 @@ func _on_slot_action(cid: StringName, idx: int, eq_slot: StringName, action_name
 				var slot: Variant = inv.slots[idx]
 				if slot is Dictionary:
 					var sd: Dictionary = slot as Dictionary
-					var moved: int = _active_chest.deposit_to_chest(StringName(sd["id"]), int(sd["amount"]))
+					var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
 					if moved > 0:
-						inv.remove_item(StringName(sd["id"]), moved)
+						inv.remove_from_slot(idx, moved)
 			else:
 				inv.split_slot(idx)
 	refresh()

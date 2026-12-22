@@ -26,7 +26,7 @@ func _run_all_tests() -> void:
 	_test_world_generation_and_biomes()
 	_test_survival_food_and_skills()
 	_test_combat_weakness_and_parry()
-	_test_building_structural_integrity()
+	_test_free_building_doors_and_ruins()
 	_test_sailing_wind_physics()
 	_test_save_manager_delta_persistence()
 	_test_webrtc_url_and_query_params()
@@ -38,6 +38,7 @@ func _run_all_tests() -> void:
 	await _test_v6_flora_shaders_and_tasks()
 	await _test_v7_features()
 	await _test_v8_architecture_i18n_saves_and_controls()
+	await _test_v8_gameplay_fixes()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -131,15 +132,36 @@ func _test_combat_weakness_and_parry() -> void:
 	skel_hp.queue_free()
 
 
-func _test_building_structural_integrity() -> void:
-	var wood: BuildPieceData = ItemDatabase.get_build_piece(&"wood_wall")
-	var iron_beam: BuildPieceData = ItemDatabase.get_build_piece(&"wood_iron_beam")
-	var wood_prop: float = BuildSystem.compute_propagated_support(wood.get_max_support(), Vector3.ZERO, Vector3(0.0, 2.0, 0.0), wood)
-	var iron_prop: float = BuildSystem.compute_propagated_support(iron_beam.get_max_support(), Vector3.ZERO, Vector3(0.0, 2.0, 0.0), iron_beam)
-	_assert(wood_prop < wood.get_max_support() and wood_prop > wood.get_min_support(), "Wood vertical support decays properly")
-	_assert(iron_prop > wood_prop * 5.0, "Wood-Iron Beam drastically exceeds Wood structural reach")
-	_assert(BuildPiece.get_stability_color(true, 1.0).b > 0.8, "Grounded foundation reports Blue stability")
-	_assert(BuildPiece.get_stability_color(false, 0.05).r > 0.6, "Critical support reports Dark Red stability")
+func _test_free_building_doors_and_ruins() -> void:
+	var bs: BuildSystem = BuildSystem.new()
+	add_child(bs)
+	var floor_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_floor")
+	var floated: BuildPiece = bs.spawn_piece("test_float", floor_d, Vector3(0.0, 24.0, 0.0), 0.0)
+	var door_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_door")
+	var door: BuildPiece = bs.spawn_piece("test_door", door_d, Vector3(4.0, 0.0, 0.0), 0.0)
+	var gate_d: BuildPieceData = ItemDatabase.get_build_piece(&"darkwood_gate")
+	var gate: BuildPiece = bs.spawn_piece("test_gate", gate_d, Vector3(8.0, 0.0, 0.0), 0.0)
+	for _i: int in range(5):
+		floated._physics_process(0.25)
+	var still_floating: bool = is_instance_valid(floated) and not floated.is_queued_for_deletion()
+	var door_closed_col: bool = door._door_leaf_col != null and not door._door_leaf_col.disabled
+	door.set_door_open(true, false)
+	var door_open_col: bool = door.is_door_open and door._door_leaf_col != null and door._door_leaf_col.disabled
+	gate.set_door_open(true, false)
+	var gate_leaves: int = gate._door_leaf_nodes.size()
+	var camp_d: BuildPieceData = ItemDatabase.get_build_piece(&"campfire")
+	var camp: BuildPiece = bs.spawn_piece("test_camp", camp_d, Vector3(12.0, 0.0, 0.0), 0.0)
+	var prev_smoke: int = get_tree().get_nodes_in_group(&"smoke_volumes").size()
+	var had_smoke_prop: bool = camp_d.get(&"emits_smoke") != null
+	_assert(still_floating and door_closed_col and door_open_col and gate_leaves == 2, "Free-build piece floats without collapse & doors/double-gates toggle collision cleanly (leaves=%d)" % gate_leaves)
+	_assert(prev_smoke == 0 and not had_smoke_prop and not ResourceLoader.exists("res://features/building/smoke_volume.gd"), "Smoke simulation completely removed (no SmokeVolume or emits_smoke)")
+	var ruin_host: Node3D = Node3D.new()
+	add_child(ruin_host)
+	var ruin: StaticBody3D = POISpawner.build_ruin(ruin_host, {"pos": Vector3(0.0, 0.0, 0.0), "type": &"ruin_meadows_shack", "rot_y": 0.0, "biome": 0}, 123, "0,0")
+	_assert(ruin.is_in_group(&"world_ruins") and not ruin.is_in_group(&"build_pieces") and ruin.collision_layer == 1, "World ruins tagged world_ruins on layer 1 without joining build_pieces")
+	ruin_host.queue_free()
+	camp.queue_free()
+	bs.queue_free()
 
 
 func _test_sailing_wind_physics() -> void:
@@ -995,7 +1017,7 @@ func _test_v4_fixes() -> void:
 
 
 func _test_v5_features() -> void:
-	# 1. All 35 build pieces have emoji metadata & 64x64 Blender-rendered PNG icons
+	# 1. All 41 build pieces have emoji metadata & 64x64 Blender-rendered PNG icons
 	var total_pieces: int = ItemDatabase.build_piece_order.size()
 	var missing_emoji: int = 0
 	var bad_icon: int = 0
@@ -1006,7 +1028,7 @@ func _test_v5_features() -> void:
 		var tex: Texture2D = ItemIconLibrary.get_build_icon(pid)
 		if tex == null or tex.get_size() != Vector2(64, 64):
 			bad_icon += 1
-	_assert(total_pieces == 35 and missing_emoji == 0 and bad_icon == 0, "All 35 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
+	_assert(total_pieces == 41 and missing_emoji == 0 and bad_icon == 0, "All 41 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
 
 	# 2. BuildMenu UI layout (1280x720), category filter, focus & selection signal
 	var bm: BuildMenu = BuildMenu.new()
@@ -1020,7 +1042,7 @@ func _test_v5_features() -> void:
 	bm.set_category(&"ship")
 	await get_tree().process_frame
 	var ship_count: int = bm._grid.get_child_count()
-	_assert(all_count == 35 and ship_count == 4, "BuildMenu category filter switches All(35) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
+	_assert(all_count == 41 and ship_count == 4, "BuildMenu category filter switches All(41) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
 	bm.set_category(&"all")
 	await get_tree().process_frame
 	bm.open_menu()
@@ -1449,7 +1471,7 @@ func _test_v7_features() -> void:
 	var loaded_cfg: Dictionary = ProfileStore.load_settings()
 	var ok_cfg: bool = is_equal_approx(float(loaded_cfg["audio"]["master"]), 0.55)
 	ProfileStore.save_settings(prev_cfg)
-	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 35, "ProfileStore round-trips character/settings & build_pieces stays 35")
+	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 41, "ProfileStore round-trips character/settings & build_pieces is 41")
 
 	# 9. Shared animation libraries: directional clips, zero :Root drift, Attack_1 method events
 	var loco_lib: AnimationLibrary = load("res://assets/animations/humanoid_locomotion.res") as AnimationLibrary
@@ -1529,7 +1551,7 @@ func _test_v7_features() -> void:
 	_assert(max_c_ang < 0.35 and max_sp_ang < 0.35, "ProceduralMotion keeps Cape & Spine bounded without spinning (cape=%.3f, spine=%.3f)" % [max_c_ang, max_sp_ang])
 	cape_rig.queue_free()
 
-	# Bed daytime claim + sleep skip to bright morning (0.22)
+	# Bed before-noon block (0.35) + after-noon sleep skip to bright morning (0.22)
 	var mg_ps: PackedScene = load("res://scenes/main_game.tscn") as PackedScene
 	var mg: Node = mg_ps.instantiate()
 	add_child(mg)
@@ -1542,8 +1564,11 @@ func _test_v7_features() -> void:
 	day_bed.interact(mp)
 	var claimed_only: bool = WorldClock.day_number == 2 and mp.respawn_position.distance_to(day_bed.global_position + Vector3(0.0, 1.0, 0.0)) < 0.2
 	day_bed.interact(mp)
-	var slept_morning: bool = WorldClock.day_number == 3 and is_equal_approx(WorldClock.time_of_day, 0.22) and not WorldClock.is_night()
-	_assert(claimed_only and slept_morning, "Viking Bed claims spawn on 1st [E] and skips to morning 0.22 on 2nd [E]")
+	var blocked_morning: bool = WorldClock.day_number == 2 and not mp.is_sleeping()
+	WorldClock.time_of_day = 0.60
+	day_bed.interact(mp)
+	var slept_morning: bool = WorldClock.day_number == 3 and is_equal_approx(WorldClock.time_of_day, 0.22) and not WorldClock.is_night() and not mp.is_sleeping() and mg.hud._last_sleep_blackout_day == 3
+	_assert(claimed_only and blocked_morning and slept_morning, "Viking Bed blocks sleep before noon (0.35) and sleeps/blackouts to dawn (0.22) after noon (0.60)")
 
 	# Bow zoom constants + 45m accurate swept hit (clear sky firing lane)
 	_assert(PlayerController.CAM_AIM_FOV <= 40.0 and PlayerController.CAM_AIM_SPRING <= 1.8, "Bow aim uses deeper FOV/spring zoom")
@@ -1846,6 +1871,139 @@ func _test_v8_architecture_i18n_saves_and_controls() -> void:
 	_assert(save_as_opened and esc_handled and back_to_main, "PauseMenuOverlay Save As opens with path preview and ESC returns to pause menu")
 	pm_ov.queue_free()
 	await get_tree().process_frame
+
+
+func _test_v8_gameplay_fixes() -> void:
+	# 1. Bot height-level & through-wall LOS blocking
+	var arena: Node3D = Node3D.new()
+	add_child(arena)
+	var bot: EnemyBase = EnemyBase.new()
+	bot.configure_archetype(&"greydwarf", 0)
+	bot.set_physics_process(false)
+	arena.add_child(bot)
+	bot.global_position = Vector3(0.0, 100.0, 0.0)
+	var tgt: Node3D = Node3D.new()
+	arena.add_child(tgt)
+	tgt.global_position = Vector3(0.0, 106.0, 0.5)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var blocked_height: bool = not bot.can_melee_reach(tgt, 1.5)
+	tgt.global_position = Vector3(0.0, 100.0, -1.6)
+	var blocker: BuildPiece = BuildPiece.new()
+	blocker.setup("los_wall", ItemDatabase.get_build_piece(&"wood_wall"))
+	arena.add_child(blocker)
+	blocker.global_position = Vector3(0.0, 100.0, -0.8)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var blocked_wall: bool = not bot.has_line_of_sight(tgt) and not bot.can_melee_reach(tgt, 2.0)
+	blocker.queue_free()
+	var los_door: BuildPiece = BuildPiece.new()
+	los_door.setup("los_door", ItemDatabase.get_build_piece(&"wood_door"))
+	arena.add_child(los_door)
+	los_door.global_position = Vector3(0.0, 100.0, -0.8)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var blocked_closed_door: bool = not bot.has_line_of_sight(tgt)
+	los_door.set_door_open(true, false)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var clear_open_door: bool = bot.has_line_of_sight(tgt)
+	_assert(blocked_height and blocked_wall and blocked_closed_door and clear_open_door, "Bot blocked across 6m height, wood wall & closed door; clear through open door (h=%s w=%s cd=%s od=%s)" % [blocked_height, blocked_wall, blocked_closed_door, clear_open_door])
+	arena.queue_free()
+
+	# 2. Multiplayer chatroom layering (< Inventory) & >4 passive lines clamp without freezing
+	var sp: MultiplayerSocialPanel = MultiplayerSocialPanel.new()
+	var inv_ov: InventoryScreen = InventoryScreen.new()
+	add_child(sp)
+	add_child(inv_ov)
+	await get_tree().process_frame
+	var layer_ok: bool = sp.layer < inv_ov.layer and sp._chat_hdr_row.mouse_filter == Control.MOUSE_FILTER_IGNORE
+	for mi: int in range(8):
+		sp._on_chat_received({"sender_id": 1, "sender_name": "Bjorn", "text": "Msg %d" % mi, "time": "12:00", "is_system": false})
+	var clamp_ok: bool = sp._chat_vbox.get_child_count() == 4
+	_assert(layer_ok and clamp_ok, "MultiplayerSocialPanel sits below InventoryScreen (layer %d < %d) and clamps >4 passive chat lines cleanly" % [sp.layer, inv_ov.layer])
+	sp.queue_free()
+
+	# 3. Multiplayer Bed unanimous sleep vote (wait-all + peer disconnect trigger)
+	var prev_mp: bool = NetworkManager.is_multiplayer_active
+	var prev_peers: Dictionary = NetworkManager.connected_peers.duplicate(true)
+	NetworkManager.is_multiplayer_active = true
+	NetworkManager.connected_peers = {1: {"id": 1, "name": "Host"}, 2: {"id": 2, "name": "Guest"}}
+	NetworkManager.sleeping_peers.clear()
+	WorldClock.time_of_day = 0.62
+	var sleep_hits: Array[int] = []
+	var on_sleep: Callable = func(nd: int, _mt: float) -> void: sleep_hits.append(nd)
+	NetworkManager.sleep_transition_started.connect(on_sleep)
+	NetworkManager._update_peer_sleep_vote(1, true)
+	var waits_for_peer2: bool = sleep_hits.is_empty() and NetworkManager.sleeping_peers.size() == 1
+	NetworkManager._update_peer_sleep_vote(2, true)
+	var fires_when_all_sleep: bool = sleep_hits.size() == 1 and NetworkManager.sleeping_peers.is_empty()
+	NetworkManager._update_peer_sleep_vote(1, true)
+	NetworkManager._on_peer_disconnected(2)
+	var fires_on_leave: bool = sleep_hits.size() == 2
+	NetworkManager.sleep_transition_started.disconnect(on_sleep)
+	NetworkManager.is_multiplayer_active = prev_mp
+	NetworkManager.connected_peers = prev_peers
+	NetworkManager.sleeping_peers.clear()
+	_assert(waits_for_peer2 and fires_when_all_sleep and fires_on_leave, "Multiplayer Bed waits for all players and advances on unanimous sleep or peer disconnect")
+
+	# 4. Chest 10-slot ItemSlot UI & Drag-and-Drop bag <-> chest roundtrip
+	var p_scn: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var pl: PlayerController = p_scn.instantiate() as PlayerController
+	var chest: BuildPiece = BuildPiece.new()
+	chest.setup("test_chest_ui", ItemDatabase.get_build_piece(&"wood_chest"))
+	add_child(pl)
+	add_child(chest)
+	await get_tree().process_frame
+	pl.inventory_component.slots[0] = {"id": &"wood", "amount": 12, "quality": 1, "durability": 0.0}
+	inv_ov.bind_player(pl)
+	inv_ov.open_chest(chest)
+	await get_tree().process_frame
+	var ten_slots: bool = inv_ov._chest_grid.get_child_count() == BuildPiece.MAX_CHEST_SLOTS and inv_ov._chest_grid.get_child(0) is ItemSlot
+	inv_ov._on_slot_dropped(&"bag", 0, &"chest", 0, &"")
+	var stored_ok: bool = chest.chest_items.size() == 1 and pl.inventory_component.slots[0] == null
+	inv_ov._on_slot_dropped(&"chest", 0, &"bag", 1, &"")
+	var took_back_ok: bool = chest.chest_items.is_empty() and pl.inventory_component.slots[1] is Dictionary and int((pl.inventory_component.slots[1] as Dictionary)["amount"]) == 12
+	_assert(ten_slots and stored_ok and took_back_ok, "Chest UI displays all 10 ItemSlots and supports bag<->chest drag-and-drop")
+	pl.queue_free()
+	chest.queue_free()
+	inv_ov.queue_free()
+
+	# 5. Last death location persistence & WorldMapOverlay magenta X marker
+	SaveManager.set_last_death_position(Vector3(640.0, 5.0, -320.0))
+	var death_saved: bool = SaveManager.has_last_death_position() and SaveManager.get_last_death_position().is_equal_approx(Vector3(640.0, 5.0, -320.0))
+	var wm: WorldMapOverlay = WorldMapOverlay.new()
+	var w_str: WorldStreamer = WorldStreamer.new()
+	w_str.generator = WorldSeedGenerator.new(133742)
+	add_child(w_str)
+	add_child(wm)
+	await get_tree().process_frame
+	wm.bind_world(w_str, null)
+	wm._render_map_texture()
+	var dp: Vector2i = wm._world_to_pixel(640.0, -320.0, WorldMapOverlay.MAP_WORLD_SPAN)
+	var dcol: Color = wm._map_image.get_pixel(dp.x, dp.y)
+	_assert(death_saved and dcol.r > 0.85 and dcol.b > 0.55 and dcol.g < 0.45, "Last death location saved and drawn as magenta X on WorldMapOverlay")
+	wm.queue_free()
+	w_str.queue_free()
+
+	# 6. Bigger, gentler walkable snow mountains
+	var mgen: WorldSeedGenerator = WorldSeedGenerator.new(133742)
+	var m_count: int = 0
+	var max_mh: float = 0.0
+	var slope_sum: float = 0.0
+	for gz: int in range(-18, 19):
+		for gx: int in range(-18, 19):
+			var wx: float = float(gx) * 240.0
+			var wz: float = float(gz) * 240.0
+			var h: float = mgen.get_height(wx, wz)
+			if mgen.get_biome_at_height(wx, wz, h) == WorldSeedGenerator.Biome.MOUNTAINS:
+				m_count += 1
+				max_mh = maxf(max_mh, h)
+				var sx: float = absf(mgen.get_height(wx + 6.0, wz) - h) / 6.0
+				var sz: float = absf(mgen.get_height(wx, wz + 6.0) - h) / 6.0
+				slope_sum += Vector2(sx, sz).length()
+	var avg_slope: float = slope_sum / maxf(1.0, float(m_count))
+	_assert(m_count >= 30 and max_mh > 24.0 and avg_slope < 0.80, "Snow mountains are broad & walkable (count=%d, max_h=%.1f, avg_slope=%.3f)" % [m_count, max_mh, avg_slope])
 
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:

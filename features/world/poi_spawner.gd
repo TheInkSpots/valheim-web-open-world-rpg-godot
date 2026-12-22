@@ -23,6 +23,7 @@ static func build_ruin(chunk_node: Node3D, lm: Dictionary, world_seed: int, chun
 	root.name = "Landmark_%s" % String(rtype)
 	root.collision_layer = 1
 	root.collision_mask = 0
+	root.add_to_group(&"world_ruins")
 	root.position = Vector3(lx, wpos.y, lz)
 	root.rotation.y = rot_y
 	chunk_node.add_child(root)
@@ -94,7 +95,9 @@ static func build_ruin(chunk_node: Node3D, lm: Dictionary, world_seed: int, chun
 	root.add_child(chest)
 
 	# 2 breakable material crates (skipped if already smashed in SaveManager)
-	var crate_drops: Array[StringName] = cfg.crate_drops if cfg != null else [&"wood", &"coins"]
+	var crate_drops: Array[StringName] = [&"wood", &"coins"]
+	if cfg != null:
+		crate_drops = cfg.crate_drops
 	for ci: int in range(2):
 		var cuid: String = "%s_crate_%d" % [chunk_key, ci]
 		if SaveManager.is_harvestable_removed(chunk_key, cuid):

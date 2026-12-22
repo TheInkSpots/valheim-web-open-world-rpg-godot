@@ -884,9 +884,9 @@ msgstr "第 1 排 = 快捷列 (1–8)  |  背包 (8×4)"
 msgid "INV_SUPPLY_TITLE_FMT"
 msgstr "%s (點擊領取整組)"
 
-#. Storage Chest (%d/%d — Click to take, Shift+Click bag to store)
+#. Storage Chest (%d/%d — Drag or Shift+Click to move)
 msgid "INV_CHEST_TITLE_FMT"
-msgstr "儲物箱 (%d/%d — 點擊取出，Shift+點擊背包存入)"
+msgstr "儲物箱 (%d/%d — 拖曳或 Shift+點擊移動)"
 
 #. HAND CRAFTING
 msgid "INV_HAND_CRAFTING"
@@ -1088,9 +1088,9 @@ msgstr "線上: 1/%d (單人)"
 msgid "HUD_ONLINE_MP_FMT"
 msgstr "線上 %d/%d | %s%s"
 
-#. BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
+#. BUILD: %s  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
 msgid "HUD_BUILD_BANNER_FMT"
-msgstr "建造: %s  |  穩固: %d%%  |  [左鍵] 放置  [右鍵] 拆除  [Q/R] 旋轉  [B] 選單"
+msgstr "建造: %s  |  [左鍵] 放置  [右鍵] 拆除  [Q/R] 旋轉  [B] 選單"
 
 #. %s  |  %s  |  %.1f kt  |  %s
 msgid "HUD_SAIL_FMT"
@@ -1367,6 +1367,30 @@ msgstr "木鐵樑"
 #. Black Marble Block
 msgid "PIECE_BLACK_MARBLE_BLOCK"
 msgstr "黑大理石塊"
+
+#. Wood Door
+msgid "PIECE_WOOD_DOOR"
+msgstr "木門"
+
+#. Iron Gate
+msgid "PIECE_IRON_GATE"
+msgstr "鐵門"
+
+#. Carved Double Door
+msgid "PIECE_DARKWOOD_GATE"
+msgstr "雕花雙扇門"
+
+#. Wood Window Wall
+msgid "PIECE_WOOD_WINDOW"
+msgstr "木窗牆"
+
+#. Crystal Window Wall
+msgid "PIECE_GLASS_WINDOW"
+msgstr "水晶玻璃窗牆"
+
+#. Stone Arch Window
+msgid "PIECE_STONE_ARCH_WINDOW"
+msgstr "石拱窗"
 
 #. Campfire
 msgid "PIECE_CAMPFIRE"
@@ -2248,6 +2272,30 @@ msgstr "[E] 睡覺至隔天清晨 (設定重生點)"
 msgid "INTERACT_BED_CLAIM"
 msgstr "[E] 認領床鋪 (設定重生點)"
 
+#. [E] Rest (Sleep available after 12:00)
+msgid "INTERACT_BED_AFTER_NOON"
+msgstr "[E] 休息 (中午 12:00 後才可睡覺)"
+
+#. Day %d — Dawn breaks...
+msgid "HUD_SLEEP_BLACKOUT_FMT"
+msgstr "第 %d 天 — 黎明破曉..."
+
+#. Resting in bed (%d/%d Vikings sleeping) — Press [E] or [Space] to wake
+msgid "HUD_SLEEP_WAITING_FMT"
+msgstr "正在床上休息 (%d/%d 名維京人已就寢) — 按 [E] 或 [Space] 起床"
+
+#. You can only sleep after noon (12:00).
+msgid "NOTIFY_SLEEP_AFTER_NOON"
+msgstr "中午 12:00 之後才能睡覺。"
+
+#. Spawn point set to Bed! You can sleep after noon (12:00).
+msgid "NOTIFY_SLEEP_CLAIMED_AFTER_NOON"
+msgstr "已設定重生點！中午 12:00 之後才能睡覺。"
+
+#. Day %d — Morning breaks! You slept until dawn and feel rested.
+msgid "NOTIFY_SLEEP_DAWN_FMT"
+msgstr "第 %d 天 — 清晨降臨！你睡到天亮並獲得充分休息。"
+
 #. [E] Open %s (%d/%d)
 msgid "INTERACT_OPEN_CHEST_FMT"
 msgstr "[E] 開啟%s (%d/%d)"
@@ -2604,9 +2652,9 @@ msgstr "置中"
 msgid "MAP_CLOSE"
 msgstr "關閉 [M]"
 
-#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan
+#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Pink X: Last Death  |  Wheel: Zoom  |  Drag: Pan
 msgid "MAP_LEGEND_DEFAULT"
-msgstr "白色: 你  |  金色: 出生點  |  紅色: 祭壇  |  青色: 床鋪/傳送門  |  滾輪: 縮放  |  拖曳: 平移"
+msgstr "白色: 你  |  金色: 出生點  |  紅色: 祭壇  |  青色: 床鋪/傳送門  |  粉紅 X: 上次死亡  |  滾輪: 縮放  |  拖曳: 平移"
 
 #. You: (%d, %d) %s | Seed: %d | Altars: %d/8 | Gold: Spawn  Red: Altar  Cyan: Bed/Portal
 msgid "MAP_LEGEND_PLAYER_FMT"

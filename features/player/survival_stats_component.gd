@@ -2,7 +2,7 @@ class_name SurvivalStatsComponent
 extends Node
 ## Owns player survival state: Health (base 25), Stamina (base 100), Eitr (base 0),
 ## 3-Slot Food System (no duplicates, decays below 50%), Comfort & Rested Buff,
-## Environmental Status Effects (Wet, Cold, Freezing, Poison, Smoke, No Skill Drain),
+## Environmental Status Effects (Wet, Cold, Freezing, Poison, No Skill Drain),
 ## PvP toggle, and Forsaken Power activation (F: 5m buff / 20m cooldown).
 
 const BASE_HEALTH: float = 25.0
@@ -302,9 +302,6 @@ func update_environment(biome: WorldSeedGenerator.Biome, is_in_water: bool, has_
 		remove_status_effect(&"cold")
 		_chill_managed_stage = 0
 
-	if in_smoke:
-		add_status_effect(&"smoked", 3.0)
-
 
 func _tick_temperature(delta: float) -> void:
 	if temperature_system == null or _env_ctx.is_empty():
@@ -375,7 +372,7 @@ func _tick_status_effects(delta: float) -> void:
 		active_effects.erase(k)
 
 	# Grant Rested Buff when sitting near fire under shelter
-	if is_near_fire and is_sheltered and not is_in_smoke:
+	if is_near_fire and is_sheltered:
 		_rested_charge_timer += delta
 		if _rested_charge_timer >= 4.0:
 			_rested_charge_timer = 0.0
@@ -384,7 +381,7 @@ func _tick_status_effects(delta: float) -> void:
 	else:
 		_rested_charge_timer = 0.0
 
-	# Continuous DoTs (Freezing, Poison, Smoke suffocation)
+	# Continuous DoTs (Freezing, Poison, Burning)
 	_dot_accumulator += delta
 	if _dot_accumulator >= 1.0:
 		_dot_accumulator = 0.0
@@ -395,9 +392,6 @@ func _tick_status_effects(delta: float) -> void:
 		if has_effect(&"poison") and not has_effect(&"poison_resist"):
 			var p_dmg: DamageData = DamageData.create(4.0, DamageData.DamageType.POISON, 0.0, 0.0)
 			health_component.take_damage(p_dmg, get_forsaken_resist_flags())
-		if has_effect(&"smoked"):
-			var s_dmg: DamageData = DamageData.create(2.5, DamageData.DamageType.POISON, 0.0, 0.0)
-			health_component.take_damage(s_dmg, get_forsaken_resist_flags())
 		if has_effect(&"burning"):
 			var b_dmg: DamageData = DamageData.create(4.0, DamageData.DamageType.FIRE, 0.0, 0.0)
 			health_component.take_damage(b_dmg, get_forsaken_resist_flags())

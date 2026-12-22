@@ -220,6 +220,8 @@ func _build_ui_overlay() -> void:
 		_gm_btn = _make_nav_button("MENU_GM_TEST_MAP", Color(0.98, 0.82, 0.46))
 		_gm_btn.pressed.connect(func() -> void:
 			ProceduralAudio.unlock_audio()
+			if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+				WebPlatformBridge.request_pointer_lock()
 			get_tree().change_scene_to_file("res://scenes/debug/gm_test_map.tscn")
 		)
 		lbox.add_child(_gm_btn)
@@ -490,6 +492,8 @@ func _on_continue_pressed() -> void:
 
 func _on_launch_solo(wname: String, seed_txt: String, is_load: bool, modifiers: Dictionary) -> void:
 	ProceduralAudio.unlock_audio()
+	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+		WebPlatformBridge.request_pointer_lock()
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	var w_seed: int = 0
@@ -536,6 +540,7 @@ func _set_connecting_state(connecting: bool, status_text: String) -> void:
 
 
 func _on_cancel_p2p() -> void:
+	WebPlatformBridge.release_pointer_lock()
 	NetworkManager.disconnect_session()
 	_set_connecting_state(false, tr("MENU_STATUS_CANCELLED"))
 
@@ -557,6 +562,8 @@ func _on_join_quick() -> void:
 
 func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, room_code: String, modifiers: Dictionary) -> void:
 	ProceduralAudio.unlock_audio()
+	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+		WebPlatformBridge.request_pointer_lock()
 	_active_world_name = wname
 	_active_seed_text = seed_txt
 	_tunnel_url_input.text = tunnel_url
@@ -569,6 +576,8 @@ func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, roo
 
 func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
 	ProceduralAudio.unlock_audio()
+	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+		WebPlatformBridge.request_pointer_lock()
 	_tunnel_url_input.text = tunnel_url
 	_room_code_input.text = room_code
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
@@ -586,6 +595,7 @@ func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> 
 
 
 func _on_signaling_failed(reason: String) -> void:
+	WebPlatformBridge.release_pointer_lock()
 	_set_connecting_state(false, "")
 	_status_label.modulate = Color(1.0, 0.45, 0.38)
 	_status_label.text = reason
@@ -593,6 +603,8 @@ func _on_signaling_failed(reason: String) -> void:
 
 func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modifiers: Dictionary) -> void:
 	ProceduralAudio.unlock_audio()
+	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+		WebPlatformBridge.request_pointer_lock()
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	var w_seed: int = SaveManager.start_new_world(wname, seed_txt)
@@ -605,6 +617,8 @@ func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modif
 
 func _on_join_ws_panel(ws_url: String) -> void:
 	ProceduralAudio.unlock_audio()
+	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
+		WebPlatformBridge.request_pointer_lock()
 	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
 	if NetworkManager.join_websocket_server(ws_url) == OK:
 		_begin_world_transition("res://scenes/main_game.tscn")

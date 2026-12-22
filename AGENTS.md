@@ -26,13 +26,13 @@ Instructions and current project state for AI / LLM agents working in this repo.
 Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONTEXT.md](CONTEXT.md).
 
 - **World & Terrain (`features/world/`):**
-  - `world_seed_generator.gd`: 7 decorrelated `FastNoiseLite` layers (domain-warped continents, carved winding rivers, stepped bluffs, ridged alpine peaks, moisture + temp biome fields), 9 biomes on a 10 km circular disc with waterfall rim, 8 Boss Altars, deterministic `get_landmark_for_chunk()`.
+  - `world_seed_generator.gd`: 7 decorrelated `FastNoiseLite` layers (domain-warped continents, carved winding rivers, stepped bluffs, broad walkable `FRACTAL_FBM` snow mountain massifs, moisture + temp biome fields), 9 biomes on a 10 km circular disc with waterfall rim, 8 Boss Altars, deterministic `get_landmark_for_chunk()`.
   - `terrain_chunk.gd`: `64m × 64m` ZDO chunks (`20×20` subdivisions), slope-based cliff rock shading, cached 3-blade curved grass tuft `MultiMeshInstance3D`, grove-clustered harvestables, Vegvisirs, static ruins (`stone_circle`, `viking_ruin`, `watchtower_ruin`, `mineral_grove`).
   - `ocean_plane.gd` + `world_streamer.gd` + `sacrificial_stones.gd` + `forsaken_altar.gd` + `gravestone.gd`.
 - **3D Assets & Shaders (`assets/`, `blender_scripts/`):**
-  - **123** deterministic `.glb` models across `blender_scripts/build_*.py` + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`).
+  - **129** deterministic `.glb` models across `blender_scripts/build_*.py` + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`).
   - **V6 organic flora:** All 6 biome trees & 4 plant/crop patches rebuilt with flared roots, curved tapered trunks/boughs, dappled leaf clusters, drooping pine fronds, outer round berries, 5-petal flax flowers, and bearded barley ears (`22–59 KB` each).
-  - **35** Blender-rendered `64×64` transparent isometric build piece icons (`blender_scripts/build_build_icons.py` → `assets/icons/build/*.png`).
+  - **41** Blender-rendered `64×64` transparent isometric build piece icons (`blender_scripts/build_build_icons.py` → `assets/icons/build/*.png`).
   - **5** WebGL 2.0 spatial shaders (`assets/shaders/`): `foliage_wind.gdshader`, `terrain_stylized.gdshader`, `ocean_water.gdshader`, `snow_prop_overlay.gdshader`, `character_pbr_rim.gdshader` + 10 seamless `256×256` terrain/ripple PNGs (`blender_scripts/build_terrain_textures.py`).
   - **V7 Dungeons & Ruins:** Sky-pocket `DungeonGenerator` / `DungeonPortal` / `DungeonDeltaStore` (`burial_chamber.tres`, `sunken_crypt.tres`, 6 dungeon GLBs), `POISpawner` with 9 `RuinConfig` archetypes, 11 `LootTable` resources, `RuinLootChest`, and `BreakableCrate`.
   - **V7 Characters & Animation:** Stylized-realistic PBR Viking/creature rigs (`assets/THIRD_PARTY_LICENSES.md`, `blender_scripts/normalize_open_model.py`), `AnimationDriver` (`BlendSpace2D`, `PaceScale`, `HitstopScale`), and `ProceduralMotion` (lean, look-at, foot raycasts, cape/tail spring, fatigue).
@@ -42,12 +42,12 @@ Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONT
   - Third-person `CharacterBody3D`, dynamic bow aim focus/zoom, live 3D weapon/shield/helm swapping (`VisualRigAdapter.sync_player_equipment()`), 3-hit combos, parry/stagger, stealth backstab, 18 skills, dodge roll, fall damage.
   - Default **100 Stamina** (`18/s` regen, configurable via `data/game_config.json` / `GameConfig.base_stamina`, properly honored on recompute & respawn), 25 base HP, 0 base Eitr, 3-slot food system, comfort/rested, weather/biome effects, Forsaken powers (`[F]`).
   - Taming/breeding/offspring maturation (`TameableComponent`), Wolf Follow/Stay, Lox Saddle mount, Blood Magic (`DeadRaiserStaff` + `SummonedSkeleton` + `Staff of Protection`).
-- **Building & Processing (`features/building/`):**
-  - Snapping, 16-step rotation, cached hologram/scene pools (stutter-free), structural integrity graph, smoke/rain/campfire, 6 crafting stations with roof/fire checks & unique upgrades, 5 dedicated processing queues (`ProcessingStation`), `Beehive`, Portals, Beds, 10-slot synced Chests.
+  - **Building & Processing (`features/building/`):**
+  - Free-architecture building (structural support graph, collapse & indoor smoke simulation intentionally removed), snapping, 16-step rotation, build-on-ruins (`world_ruins` surface placement, never joining `"build_pieces"`), cached hologram/scene pools (stutter-free), rain-sensitive campfires, **6 interactive Doors & Windows** (`wood_door`, `iron_gate`, `darkwood_gate`, `wood_window`, `glass_window`, `stone_arch_window` — 41 pieces total), 6 crafting stations with roof/fire checks & unique upgrades, 5 dedicated processing queues (`ProcessingStation`), `Beehive`, Portals, Beds (after-noon `12:00+`, lying animation, multiplayer unanimous wait-all, ~1s blackout), 10-slot synced Chests (`5×2` Drag-and-Drop `ItemSlot` UI).
 - **UI, Maps, Tasks & Multiplayer (`features/ui/`, `common/`, `server/`):**
-  - HUD modeled on `doc/img/HUD1.png` (`HudVitalsOrb`, 8-slot hotbar dock, `HudCompassBar`, `32×32` shaded `HudCircularMinimap`), 3-column `InventoryScreen` with live 3D preview & Free Repair, category-filtered Blender-icon `BuildMenu` (`[B]`), interactive `1x–16x` zoom/pan topographic `WorldMapOverlay` (`[M]`).
+  - HUD modeled on `doc/img/HUD1.png` (`HudVitalsOrb`, 8-slot hotbar dock, `HudCompassBar`, `32×32` shaded `HudCircularMinimap` w/ rim-clamped Last Death marker), 3-column `InventoryScreen` with live 3D preview & Free Repair, category-filtered Blender-icon `BuildMenu` (`[B]`), interactive `1x–16x` zoom/pan topographic `WorldMapOverlay` (`[M]`, magenta X Last Death marker).
   - **45-task Viking Saga** across 9 phases (`common/data/progression_tasks.gd`), `TaskTracker` (`[J]`, max 3 HUD cards + live item counts + wildcard events), and expandable **Full Saga Quest Journal** (`[All]` button, `760×540`).
-  - WebRTC P2P multiplayer via Node.js WSS signaling (`server/signaling-server.js`), delta-only saves (`SaveManager`), and `GMConsole` (`~`/`F5`) + `scenes/debug/gm_test_map.tscn`.
+  - WebRTC P2P multiplayer via Node.js WSS signaling (`server/signaling-server.js`, chat history sync on join, explicit per-peer reliable broadcast, `MultiplayerSocialPanel` at `layer = 10` below Inventory with click-through passive mode), initial pointer-lock capture on world entry, enemy vertical/LOS wall attack guards, delta-only saves (`SaveManager`), and `GMConsole` (`~`/`F5`) + `scenes/debug/gm_test_map.tscn`.
 
 ## Not Yet Implemented
 
@@ -64,7 +64,7 @@ Full feature checklist: [doc/todo-list.md](doc/todo-list.md). Design spec: [CONT
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --import --quit`
 2. **Syntax-check changed GDScript files** (note: standalone `--check-only -s` does not load autoloads, so `Identifier not found: <Autoload>` is expected; full compilation is verified by step 3):
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --check-only -s <file>`
-3. **Run full automated test suite** (baseline as of V7: **239 passed, 0 failed**, `NO_SHADER_ERRORS`):
+3. **Run full automated test suite** (baseline as of V8: **264 passed, 0 failed**, `NO_SHADER_ERRORS`):
    `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn`
 4. **Smoke-test target scenes** under `gl_compatibility` (grep logs for `SHADER ERROR|SCRIPT ERROR`):
    - `/Applications/Godot.app/Contents/MacOS/Godot --headless --path . --quit-after 300 --rendering-method gl_compatibility res://scenes/main_game.tscn`

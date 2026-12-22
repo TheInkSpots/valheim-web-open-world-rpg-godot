@@ -14,7 +14,6 @@ max_input_queue = 25
 max_output_buffer = 25
 base_cycle_seconds = 15.0
 uses_wind = false
-emits_smoke = true
 reject_hint = "Load Wood or Core Wood into the Charcoal Kiln."
 recipe_map = {
 &"wood": &"coal",

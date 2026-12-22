@@ -41,6 +41,7 @@ var current_mount: EnemyBase = null # Tamed Lox when riding
 var build_system: Node = null
 var is_sneaking: bool = false
 var visual_adapter: VisualRigAdapter = null
+var sleeping_bed: Node3D = null
 
 @export var safe_fall_height: float = 6.0
 @export var fall_dmg_per_meter: float = 4.5
@@ -66,12 +67,18 @@ var _encumbered_msg_timer: float = 0.0
 var _wishbone_ping_timer: float = 0.0
 var _right_arm: Node3D
 var _left_shield: Node3D
+var _pre_sleep_pos: Vector3 = Vector3.ZERO
+var _sleep_wake_lock: bool = false
+var _visual_rest_pos: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	add_to_group(&"players")
 	collision_layer = 4 # Layer 3: Player
 	collision_mask = 1 | 2 | 8 | 64 # Terrain, Building, Enemy, Ship
+	floor_max_angle = deg_to_rad(48.0)
+	if visual_root != null:
+		_visual_rest_pos = visual_root.position
 
 	survival_stats.initialize(health_component)
 	combat_component.initialize(self, survival_stats, skill_component, inventory_component, health_component)
@@ -94,6 +101,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if ui_blocking_input or health_component.is_dead:
 		return
 
+	if DisplayServer.get_name() != "headless" and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			WebPlatformBridge.request_pointer_lock()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey:
+			var kev: InputEventKey = event as InputEventKey
+			if kev.pressed and not kev.echo:
+				var kc: Key = kev.physical_keycode
+				if kc not in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_B, KEY_O, KEY_ENTER, KEY_KP_ENTER, KEY_F5, KEY_QUOTELEFT]:
+					WebPlatformBridge.request_pointer_lock()
+
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		var aim_damp: float = 0.55 if (combat_component != null and combat_component.is_bow_charging()) else 1.0
@@ -105,6 +124,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed(&"interact"):
+		if is_sleeping():
+			if not _sleep_wake_lock:
+				exit_bed(true)
+			get_viewport().set_input_as_handled()
+			return
 		if current_mount != null and is_instance_valid(current_mount):
 			dismount_lox()
 		elif current_ship != null and is_instance_valid(current_ship):
@@ -112,6 +136,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			interaction_component.try_interact(self)
 		get_viewport().set_input_as_handled()
+		return
+
+	if is_sleeping():
 		return
 
 	if event.is_action_pressed(&"forsaken_power"):
@@ -178,6 +205,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if health_component.is_dead:
+		return
+
+	if is_sleeping():
+		velocity = Vector3.ZERO
+		if not ui_blocking_input and not _sleep_wake_lock:
+			var wake_vec: Vector2 = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+			if wake_vec.length_squared() > 0.01 or Input.is_action_just_pressed(&"jump"):
+				exit_bed(true)
+				return
+		NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"sleep", survival_stats.pvp_enabled)
 		return
 
 	if current_mount != null and is_instance_valid(current_mount):
@@ -393,6 +430,53 @@ func set_respawn_point(pos: Vector3) -> void:
 	EventBus.notification_posted.emit("Spawn point set to Bed!", Color(0.65, 0.95, 0.65))
 
 
+func is_sleeping() -> bool:
+	return sleeping_bed != null and is_instance_valid(sleeping_bed)
+
+
+func set_sleep_wake_lock(locked: bool) -> void:
+	_sleep_wake_lock = locked
+
+
+func enter_bed(bed: Node3D) -> void:
+	if bed == null or is_sleeping() or health_component.is_dead:
+		return
+	dismount_lox()
+	dismount_ship()
+	_pre_sleep_pos = global_position
+	sleeping_bed = bed
+	velocity = Vector3.ZERO
+	_reset_fall_state()
+	global_position = bed.global_position + Vector3(0.0, 0.54, 0.0)
+	if visual_root != null:
+		var bed_yaw: float = bed.global_rotation.y
+		visual_root.global_basis = Basis(Vector3.UP, bed_yaw) * Basis(Vector3.RIGHT, PI * 0.5)
+		visual_root.position = Basis(Vector3.UP, bed_yaw) * Vector3(0.0, 0.06, -0.82)
+	if visual_adapter != null:
+		visual_adapter.set_sleeping_pose(true)
+
+
+func exit_bed(notify_network: bool = true) -> void:
+	if sleeping_bed == null:
+		return
+	var bed_ref: Node3D = sleeping_bed
+	sleeping_bed = null
+	if visual_root != null:
+		visual_root.position = _visual_rest_pos
+		visual_root.rotation = Vector3.ZERO
+	if visual_adapter != null:
+		visual_adapter.set_sleeping_pose(false)
+	if is_instance_valid(bed_ref):
+		if _pre_sleep_pos.distance_to(bed_ref.global_position) <= 4.5:
+			global_position = _pre_sleep_pos
+		else:
+			global_position = bed_ref.global_position + Vector3(1.2, 0.25, 0.0)
+	velocity = Vector3.ZERO
+	_reset_fall_state()
+	if notify_network:
+		NetworkManager.set_local_sleeping(false)
+
+
 func snap_to_ground(target_y: float) -> void:
 	global_position.y = target_y
 	velocity = Vector3.ZERO
@@ -488,21 +572,14 @@ func _update_environment_status() -> void:
 	for v: Variant in comfort_groups.values():
 		comfort_total += int(v)
 
-	# Roof shelter raycast upward
+	# Roof shelter raycast upward (includes Layer 1 ruins and Layer 2 buildings)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		global_position + Vector3(0.0, 1.5, 0.0),
 		global_position + Vector3(0.0, 8.0, 0.0),
-		2 # Layer 2: Building
+		1 | 2
 	)
 	var sheltered: bool = not space.intersect_ray(ray).is_empty()
-
-	# Check nearby smoke volumes
-	var in_smoke: bool = false
-	for sm: Node in get_tree().get_nodes_in_group(&"smoke_volumes"):
-		if sm is Node3D and (sm as Node3D).global_position.distance_to(global_position + Vector3(0.0, 1.4, 0.0)) < 1.65:
-			in_smoke = true
-			break
 
 	if in_water and biome == WorldSeedGenerator.Biome.ASHLANDS and current_ship == null:
 		survival_stats.add_status_effect(&"burning", 2.0)
@@ -517,7 +594,7 @@ func _update_environment_status() -> void:
 		inventory_component.has_frost_resist_gear(),
 		near_fire,
 		sheltered,
-		in_smoke,
+		false,
 		comfort_total,
 		global_position.y
 	)
@@ -580,9 +657,12 @@ func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> v
 
 
 func _on_player_died(_killer: DamageData) -> void:
+	if is_sleeping():
+		exit_bed(true)
 	dismount_lox()
 	dismount_ship()
 	var death_pos: Vector3 = global_position
+	SaveManager.set_last_death_position(death_pos)
 	var no_drain: bool = survival_stats.has_effect(&"no_skill_drain")
 	skill_component.apply_death_penalty(no_drain)
 

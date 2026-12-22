@@ -13,6 +13,7 @@ enum WeatherState {
 
 const DAY_DURATION_SECONDS: float = 1800.0 # 30 real-time minutes
 const DAYLIGHT_FRACTION: float = 0.70 # 21 minutes day, 9 minutes night
+const SLEEP_ALLOWED_TIME: float = 0.50 # 12:00 noon onward
 const WEATHER_CHANGE_INTERVAL: float = 240.0
 
 signal time_updated(day_number: int, normalized_time: float, is_night: bool)
@@ -117,6 +118,21 @@ func _process(delta: float) -> void:
 
 func is_night() -> bool:
 	return time_of_day >= DAYLIGHT_FRACTION
+
+
+func can_sleep_now() -> bool:
+	return time_of_day >= SLEEP_ALLOWED_TIME
+
+
+func apply_sleep_dawn(target_day: int, morning_t: float = 0.22) -> void:
+	if target_day > day_number:
+		var rem_day: float = maxf(0.0, (1.0 - time_of_day) + morning_t)
+		total_world_seconds += rem_day * DAY_DURATION_SECONDS
+		day_number = target_day
+	time_of_day = clampf(morning_t, 0.0, 0.999)
+	time_updated.emit(day_number, time_of_day, false)
+	if NetworkManager.is_world_authority():
+		NetworkManager.broadcast_clock_now()
 
 
 func advance_to_morning() -> void:

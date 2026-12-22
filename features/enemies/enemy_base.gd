@@ -297,6 +297,36 @@ func _physics_process(delta: float) -> void:
 			_visual_adapter.set_look_target(target_player.global_position, true)
 
 
+func has_line_of_sight(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var eye_y: float = clampf(0.95 * body_scale, 0.55, 2.0)
+	var from_pos: Vector3 = global_position + Vector3(0.0, eye_y, 0.0)
+	var to_pos: Vector3 = target.global_position + Vector3(0.0, 0.95, 0.0)
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1 | 2)
+	var excl: Array[RID] = [get_rid()]
+	if target is CollisionObject3D:
+		excl.append((target as CollisionObject3D).get_rid())
+	q.exclude = excl
+	return space.intersect_ray(q).is_empty()
+
+
+func can_melee_reach(target: Node3D, range_mult: float = 1.0) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var diff: Vector3 = target.global_position - global_position
+	var max_vert: float = maxf(1.8, 1.35 * body_scale)
+	if absf(diff.y) > max_vert:
+		return false
+	var horiz_dist: float = Vector2(diff.x, diff.z).length()
+	if horiz_dist > attack_range * range_mult:
+		return false
+	return has_line_of_sight(target)
+
+
 func _tick_tamed_ai(delta: float) -> void:
 	# Tamed wolves in FOLLOW mode track the player and fight hostile enemies
 	var enemy_target: Node3D = null
@@ -305,12 +335,12 @@ func _tick_tamed_ai(delta: float) -> void:
 		for en: Node in get_tree().get_nodes_in_group(&"enemies"):
 			if en != self and en is Node3D and is_instance_valid(en):
 				var d: float = (en as Node3D).global_position.distance_to(global_position)
-				if d < best_d:
+				if d < best_d and has_line_of_sight(en as Node3D):
 					best_d = d
 					enemy_target = en as Node3D
 	if enemy_target != null:
 		var to_e: Vector3 = enemy_target.global_position - global_position
-		if Vector2(to_e.x, to_e.z).length() <= attack_range:
+		if can_melee_reach(enemy_target, 1.05):
 			if _attack_timer <= 0.0:
 				_execute_attack(enemy_target)
 				_attack_timer = attack_cooldown
@@ -432,27 +462,36 @@ func _update_target() -> void:
 				target_player = null
 			elif target_player.global_position.distance_to(global_position) > detect_range * 1.9:
 				target_player = null
+			elif not has_line_of_sight(target_player) and (
+				target_player.global_position.distance_to(global_position) > attack_range
+				or absf(target_player.global_position.y - global_position.y) > maxf(3.0, 1.8 * body_scale)
+			):
+				target_player = null
 
 	if target_player == null:
 		var best_dist: float = detect_range
 		var best_node: Node3D = null
+		var max_aggro_vert: float = maxf(6.0, 2.5 * body_scale)
 		for p: Node in get_tree().get_nodes_in_group(&"players"):
 			if not (p is Node3D) or not is_instance_valid(p):
 				continue
-			var ph: Node = p.get_node_or_null("HealthComponent")
+			var pn: Node3D = p as Node3D
+			var ph: Node = pn.get_node_or_null("HealthComponent")
 			if ph != null and ph.get(&"is_dead") == true:
 				continue
-			var d: float = (p as Node3D).global_position.distance_to(global_position)
+			if absf(pn.global_position.y - global_position.y) > max_aggro_vert:
+				continue
+			var d: float = pn.global_position.distance_to(global_position)
 			var eff_range: float = detect_range
-			if p.get(&"is_sneaking") == true:
+			if pn.get(&"is_sneaking") == true:
 				var sneak_mult: float = 0.45
-				var sk: Node = p.get_node_or_null("SkillComponent")
+				var sk: Node = pn.get_node_or_null("SkillComponent")
 				if sk != null and sk.has_method(&"get_level"):
 					sneak_mult = maxf(0.22, 0.45 - float(int(sk.call(&"get_level", &"sneaking"))) * 0.0023)
 				eff_range *= sneak_mult
-			if d <= eff_range and d < best_dist:
+			if d <= eff_range and d < best_dist and has_line_of_sight(pn):
 				best_dist = d
-				best_node = p as Node3D
+				best_node = pn
 		target_player = best_node
 
 
@@ -490,12 +529,11 @@ func _tick_ai(delta: float) -> void:
 				state = AIState.IDLE
 				return
 			var to_target: Vector3 = target_player.global_position - global_position
-			var horiz_dist: float = Vector2(to_target.x, to_target.z).length()
 			if is_passive:
 				# Deer flee from the player
 				_steer_toward((-to_target).normalized(), move_speed * 1.25, delta)
 				return
-			if horiz_dist <= attack_range:
+			if can_melee_reach(target_player, 0.95):
 				state = AIState.ATTACK
 			else:
 				_steer_toward(to_target.normalized(), move_speed, delta)
@@ -505,11 +543,9 @@ func _tick_ai(delta: float) -> void:
 				target_player = null
 				state = AIState.IDLE
 				return
-			var to_target: Vector3 = target_player.global_position - global_position
-			var horiz_dist: float = Vector2(to_target.x, to_target.z).length()
 			velocity.x = lerpf(velocity.x, 0.0, 10.0 * delta)
 			velocity.z = lerpf(velocity.z, 0.0, 10.0 * delta)
-			if horiz_dist > attack_range * 1.35:
+			if not can_melee_reach(target_player, 1.30):
 				state = AIState.CHASE
 				return
 			if _attack_timer <= 0.0:
@@ -518,6 +554,8 @@ func _tick_ai(delta: float) -> void:
 
 
 func _execute_attack(target: Node3D) -> void:
+	if not can_melee_reach(target, 1.35):
+		return
 	var dir: Vector3 = (target.global_position - global_position).normalized()
 	var dmg: DamageData = DamageData.create(attack_damage, attack_damage_type, attack_damage * 0.8, 4.0, dir, false)
 	dmg.source_name = archetype_id

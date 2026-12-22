@@ -119,6 +119,22 @@ func _draw() -> void:
 		draw_circle(center + rv, 3.6, Color(0.28, 0.96, 0.88))
 		draw_arc(center + rv, 4.2, 0.0, TAU, 12, Color(0.0, 0.0, 0.0, 0.7), 1.0)
 
+	# Last death marker (bright magenta X, clamped to rim if outside minimap)
+	if SaveManager.has_last_death_position():
+		var dpos: Vector3 = SaveManager.get_last_death_position()
+		var dv: Vector2 = Vector2(
+			((dpos.x - player_pos.x) / MAP_WORLD_RADIUS) * radius,
+			((dpos.z - player_pos.z) / MAP_WORLD_RADIUS) * radius
+		)
+		if dv.length() > radius - 6.0:
+			dv = dv.normalized() * (radius - 6.0)
+		var dc: Vector2 = center + dv
+		var xr: float = 4.0
+		draw_line(dc + Vector2(-xr, -xr), dc + Vector2(xr, xr), Color(0.08, 0.0, 0.06, 0.85), 3.0)
+		draw_line(dc + Vector2(-xr, xr), dc + Vector2(xr, -xr), Color(0.08, 0.0, 0.06, 0.85), 3.0)
+		draw_line(dc + Vector2(-xr, -xr), dc + Vector2(xr, xr), Color(1.0, 0.25, 0.72), 1.6)
+		draw_line(dc + Vector2(-xr, xr), dc + Vector2(xr, -xr), Color(1.0, 0.25, 0.72), 1.6)
+
 	# Rotating player heading arrow at center
 	var fwd: Vector2 = Vector2(-sin(player_yaw), -cos(player_yaw)).normalized()
 	var right: Vector2 = Vector2(-fwd.y, fwd.x)

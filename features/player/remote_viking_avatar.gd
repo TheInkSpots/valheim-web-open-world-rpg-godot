@@ -99,9 +99,14 @@ func _process(delta: float) -> void:
 	global_position = global_position.lerp(_target_pos, alpha)
 	rotation.y = lerp_angle(rotation.y, _target_yaw, alpha)
 
-	var moving: bool = _anim_state == &"run" or Vector2(global_position.x - _target_pos.x, global_position.z - _target_pos.z).length() > 0.08
+	var is_sleeping: bool = _anim_state == &"sleep"
+	var moving: bool = not is_sleeping and (_anim_state == &"run" or Vector2(global_position.x - _target_pos.x, global_position.z - _target_pos.z).length() > 0.08)
 	if _visual_root != null:
-		if moving:
+		var target_rx: float = PI * 0.5 if is_sleeping else 0.0
+		_visual_root.rotation.x = lerp_angle(_visual_root.rotation.x, target_rx, 10.0 * delta)
+		if is_sleeping:
+			_visual_root.position.y = lerpf(_visual_root.position.y, 0.06, 10.0 * delta)
+		elif moving:
 			_walk_bob_time += delta * 10.0
 			_visual_root.position.y = absf(sin(_walk_bob_time)) * 0.07
 		else:

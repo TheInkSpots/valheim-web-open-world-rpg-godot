@@ -62,9 +62,9 @@ func configure(p_seed: int) -> void:
 	_mountain_noise = FastNoiseLite.new()
 	_mountain_noise.seed = world_seed + 207
 	_mountain_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_mountain_noise.frequency = 0.0030
-	_mountain_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	_mountain_noise.fractal_octaves = 4
+	_mountain_noise.frequency = 0.0011
+	_mountain_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_mountain_noise.fractal_octaves = 3
 
 	_biome_noise = FastNoiseLite.new()
 	_biome_noise.seed = world_seed + 313
@@ -111,7 +111,8 @@ func get_height(x: float, z: float) -> float:
 
 	var continent: float = _continent_noise.get_noise_2d(sx, sz)
 	var detail: float = _detail_noise.get_noise_2d(sx, sz) * 5.2
-	var ridge: float = maxf(0.0, _mountain_noise.get_noise_2d(sx, sz))
+	var m_val: float = (_mountain_noise.get_noise_2d(x, z) + 1.0) * 0.5
+	var mountain_weight: float = 0.0
 
 	var base_h: float = continent * 24.0 + detail + spawn_island_boost
 
@@ -120,10 +121,14 @@ func get_height(x: float, z: float) -> float:
 		var terraced: float = roundf(base_h / 4.5) * 4.5
 		base_h = lerpf(base_h, terraced, 0.22)
 
-	# Dramatic ridged alpine peaks at outer-mid radii
-	if dist > 340.0 and base_h > 2.5 and ridge > 0.50:
-		var m_factor: float = clampf((ridge - 0.50) / 0.50, 0.0, 1.0)
-		base_h += pow(m_factor, 1.8) * 58.0
+	# Broad, gentler walkable snow mountain massifs
+	if dist > 280.0 and base_h > 1.0 and m_val > 0.12:
+		var m_t: float = clampf((m_val - 0.12) / 0.72, 0.0, 1.0)
+		mountain_weight = m_t * m_t * (3.0 - 2.0 * m_t)
+		var dist_blend: float = clampf((dist - 280.0) / 140.0, 0.0, 1.0)
+		var land_blend: float = clampf((base_h - 1.0) / 5.0, 0.0, 1.0)
+		base_h += mountain_weight * 38.0 * dist_blend * land_blend
+		base_h -= detail * (1.0 - lerpf(1.0, 0.55, mountain_weight))
 
 	# Winding navigable river channels carved through lowlands and valleys
 	if dist > 56.0 and base_h < 14.0:
@@ -162,8 +167,8 @@ func get_biome_at_height(x: float, z: float, h: float) -> Biome:
 	if dist > 4800.0 and z > 2800.0:
 		return Biome.ASHLANDS
 
-	# High elevation = Mountains (tier 4+)
-	if h > 24.0 and dist > 340.0:
+	# High elevation = Mountains (tier 4+), broader walkable foothills
+	if h > 20.0 and dist > 280.0:
 		return Biome.MOUNTAINS
 
 	var warped: Vector2 = _warp_coords(x, z)

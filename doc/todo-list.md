@@ -9,14 +9,14 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Single-threaded GitHub Pages export to `docs/` (`web/index.html`, `docs/`)
 - [x] Deterministic 64m × 64m ZDO world streaming & 10 km disc with endless waterfall edge (`features/world/world_seed_generator.gd`, `features/world/world_streamer.gd`, `features/world/terrain_chunk.gd`)
 - [x] All 9 biomes (Meadows, Black Forest, Swamps, Mountains, Plains, Ocean, Mistlands, Ashlands, Deep North) with radial difficulty scaling & `MultiMeshInstance3D` grass batching
-- [x] 30-minute Day/Night cycle (21m day / 9m night), dynamic weather (Clear, Rain, Thunderstorm, Fog, Snowstorm, Ash Rain), wind vector, `total_world_seconds` catch-up, and bed sleep skip-to-dawn (`common/autoloads/world_clock.gd`)
+- [x] 30-minute Day/Night cycle (21m day / 9m night), dynamic weather (Clear, Rain, Thunderstorm, Fog, Snowstorm, Ash Rain), wind vector, `total_world_seconds` catch-up, and after-noon Viking bed sleep (`12:00+`) with lying pose, multiplayer wait-all vote, and ~1s camera blackout (`common/autoloads/world_clock.gd`, `network_manager.gd`, `features/player/player_controller.gd`, `features/ui/hud.gd`)
 - [x] Configurable gameplay defaults via `data/game_config.json` & `GameConfig` autoload (bots on/off & cap, clock, weather, base HP/stamina, damage multiplier, starter kit, GM console toggle, godmode, nocost, guided tasks)
 - [x] Vegvisir Runestones revealing Forsaken Altars & all 8 Forsaken Altars placed deterministically (`features/world/forsaken_altar.gd`)
 - [x] Sacrificial Stones trophy hooks + Forsaken Power equip/activation (`[F]`, 5m duration / 20m cooldown) with **10m ally power-sharing** (`features/world/sacrificial_stones.gd`, `features/player/survival_stats_component.gd`)
 
 ### Character, Survival, Nutrition & Skills
 - [x] Third-person `CharacterBody3D` controller with WASD, Sprint, Jump, Sneak, Swim/Drown, Dodge Roll (Block+Space i-frames), exponential fall damage (`>4m`), Pointer Lock (`features/player/player_controller.gd`)
-- [x] Base HP (25), Stamina (50), Eitr (0), 3-Slot Food System (no duplicates, decay `<50%`, `<25%` low-timer pulse on HUD), Rested/Comfort buff, Wet/Cold/Freezing/Poison/Poison Resist/Smoked/**Burning** status effects (`features/player/survival_stats_component.gd`)
+- [x] Base HP (25), Stamina (100), Eitr (0), 3-Slot Food System (no duplicates, decay `<50%`, `<25%` low-timer pulse on HUD), Rested/Comfort buff, Wet/Cold/Freezing/Poison/Poison Resist/**Burning** status effects (Smoke suffocation removed) (`features/player/survival_stats_component.gd`)
 - [x] Ashlands boiling-water hazard (`burning` DoT outside ships), Mistlands dense fog cleared by crafted `Wisplight`, Wishbone Mountain silver ping
 - [x] Encumbrance enforcement (`BASE_CARRY_WEIGHT = 300`, Fader `+300`) + item drop-to-ground mode (`features/player/inventory_component.gd`, `features/ui/inventory_screen.gd`)
 - [x] 18 learn-by-doing skills (0–100), death penalty (`-5%`), 10m *No Skill Drain* buff, Gravestone drop & retrieval (`features/player/skill_component.gd`, `features/world/gravestone.gd`)
@@ -45,7 +45,7 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Dual chute/fuel hatch `[E]` (`Shift+E` batch load), world-space billboard readout, smoke puffs/rotors, and deterministic `simulate_to_time()` timestamp catch-up + multiplayer delta sync
 
 ### Gathering, Building, Combat, Sailing & Persistence
-- [x] Tree chopping (Tier-0 choppable unarmed, `1.85x` faster with axe), walk-over auto-pickup, atomic crafting, Hammer building with snapping/16-step rotation/20m station radius/Structural Integrity/smoke/rain/Portals/Beds/10-slot synced Chests
+- [x] Tree chopping (Tier-0 choppable unarmed, `1.85x` faster with axe), walk-over auto-pickup, atomic crafting, Hammer free-building (structural support & smoke simulation removed for unrestricted architecture) with snapping, build-on-world-ruins (`world_ruins` group), 16-step rotation, 20m station radius, rain-sensitive campfires, **6 interactive Doors & Windows** (`wood_door`, `iron_gate`, `darkwood_gate`, `wood_window`, `glass_window`, `stone_arch_window`), Portals, Beds, and 10-slot synced Chests with Drag-and-Drop empty slots
 - [x] 3-hit melee combo, secondary throw, Bows, Crossbow, Elemental & Blood Magic staves, Block & 0.25s Parry stagger (`2x` crit), damage types & weaknesses/resistances, stealth `2.5x` backstab, consensual PvP
 - [x] Biome creatures (Greyling, Boar, Neck, Stag, Greydwarf, Skeleton, Forest Troll, Draugr, Swamp Blob, Abomination, Mountain Wolf, Frost Drake, Fuling, Deathsquito, Plains Lox, Seeker, Charred Warrior, Frost Giant, Sea Serpent) + starred night variants + all 8 Forsaken Bosses
 - [x] Sailing vessels (Raft, Karve, Longship, Drakkar) with wind physics & network sync
@@ -53,7 +53,7 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 
 ### Game Master (GM) Testing Arena & Debug Console (v2 §6, v3 §4)
 - [x] `GMConsole` (`~` / `F5`, gated by `OS.is_debug_build() or GameConfig.gm_console_enabled`) with `give`, `repair_all`, `spawn`, `set_skill`, `godmode`, `nocost`, `bots`, `set_wind`, `weather`, `time`, `skip_queues` (processors, beehives & offspring maturation), `task_reset`, `task_done`, `run_smoke_tests` (recipes, repair stations, tasks, processors, tameables, v3 items, `.glb` models & `.res` animation libraries), `help` (`features/debug/gm_console.gd`)
-- [x] 120m × 120m `gm_test_map.tscn` arena with Zones A–G (supply chests & teleporters, 6 stations + Roof/Fire/Upgrade levers, 5 processing machines + Wind & Time-Skip levers, Structural & Smoke lab, 5000 HP DPS Dummy + Damage/Durability pad + Enemy/Boss spawners, Water boat pool + 5 climate pads, Ranch/Beehives/Blood Magic/glTF Rig Gallery) + Main Menu `"GM Test Map (Debug)"` button
+- [x] 120m × 120m `gm_test_map.tscn` arena with Zones A–H (supply chests & teleporters, 6 stations + Roof/Fire/Upgrade levers, 5 processing machines + Wind & Time-Skip levers, Free Architecture/Doors/Windows/Bed showcase, 5000 HP DPS Dummy + Damage/Durability pad + Enemy/Boss spawners, Water boat pool + 5 climate pads, Ranch/Beehives/Blood Magic/glTF Rig Gallery, Dungeons/Ruins/Fall Platforms) + Main Menu `"GM Test Map (Debug)"` button
 
 ### Creature Taming, Breeding & Beehives (v3 §1)
 - [x] `TameableConfig` `.tres` resources (`data/creatures/boar.tres`, `wolf.tres`, `lox.tres`) & items (`queen_bee`, `red_mushroom`, `blueberry`, `carrot`, `turnip`, `onion`, `neck_tail`, `butcher_knife`, `lox_saddle`)
@@ -68,7 +68,7 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 
 ### Custom Animated glTF 3D Meshes & Skeletal Rigs (v3 §3, Blender Pass)
 - [x] Blender → Godot `.glb` export guide ([GLTF_RIG_GUIDE.md](GLTF_RIG_GUIDE.md)), design spec ([char_obj_map.md](design/char_obj_map.md)), and checklist ([3d_models_checklist.md](design/3d_models_checklist.md))
-- [x] **123 unique binary glTF 2.0 `.glb` models** built deterministically in `blender_scripts/` (Viking, all 19 biome creatures + skeleton minion, all 8 Forsaken bosses, all 4 ships, all 6 stations, all 6 processors/beehive, all 6 upgrades, all 8 structures, all 5 furniture pieces, 22 weapons/tools/staves/shields, armor/saddle/loot bag, all 8 boss trophies, trees, bushes, ores, rocks, monuments) + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`)
+- [x] **129 unique binary glTF 2.0 `.glb` models** built deterministically in `blender_scripts/` (Viking, all 19 biome creatures + skeleton minion, all 8 Forsaken bosses, all 4 ships, all 6 stations, all 6 processors/beehive, all 6 upgrades, all 14 structures including 3 hinged doors & 3 windows, all 5 furniture pieces, 22 weapons/tools/staves/shields, armor/saddle/loot bag, all 8 boss trophies, trees, bushes, ores, rocks, monuments) + 5 shared `AnimationLibrary` `.res` files (`assets/animations/`)
 - [x] `VisualRigAdapter` (`features/visuals/visual_rig_adapter.gd`) with auto-bound `BoneAttachment3D` sockets (`Socket_Hand_R/L`, `Socket_Back`, `Socket_Head`, `Socket_FX_Chest`, `Socket_Saddle`), cached scene/material loaders, shared animation library retargeting, `AnimationTree` (`BlendSpace1D` + masked `UpperOneShot`), Nearest filtering, distance culling, and `set_use_gltf()` procedural fallback wired into Player, Enemies, Bosses, Summoned Skeletons, and Inventory `SubViewport` preview
 
 ### V4 Bug Fixes & Visual Polish (`doc/todo/V4.md`)
@@ -80,7 +80,7 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] HUD overhaul referencing `doc/img/HUD1.png` (`features/ui/hud_vitals_orb.gd`, `hud.gd`): bottom-left circular dual-arc HP/Stamina/Eitr medallion + 3 compact pixel-icon food cards, bottom-center dark-wood/bronze 8-slot hotbar dock flanked by Gear & Forsaken Power medallions, warm obsidian-bronze theme matching `InventoryScreen` and `TaskTracker`
 
 ### V5 Upgrades (`doc/todo/v5.md`)
-- [x] Hammer Build Menu overhaul with Blender-rendered 64×64 transparent isometric icons for all 35 pieces (`blender_scripts/build_build_icons.py` -> `assets/icons/build/*.png`), `emoji_icon` metadata on `BuildPieceData`, category filter tabs, focus navigation, and Web-safe material cost pills (`features/ui/build_menu.gd`, `common/visuals/item_icon_library.gd`)
+- [x] Hammer Build Menu overhaul with Blender-rendered 64×64 transparent isometric icons for all 41 pieces (`blender_scripts/build_build_icons.py` -> `assets/icons/build/*.png`), `emoji_icon` metadata on `BuildPieceData`, category filter tabs, focus navigation, and Web-safe material cost pills (`features/ui/build_menu.gd`, `common/visuals/item_icon_library.gd`)
 - [x] Increased default character stamina from `50.0` -> `100.0` (regen `14.0` -> `18.0`/s) and wired `SurvivalStatsComponent` to honor `GameConfig.base_stamina` / `GameConfig.base_health` on recompute & respawn (`data/game_config.json`, `common/autoloads/game_config.gd`, `features/player/survival_stats_component.gd`, `features/ui/hud.gd`, `hud_vitals_orb.gd`)
 - [x] Complex procedural map & topographic UI: domain-warped continents, carved rivers, stepped bluffs, ridged alpine peaks, two-field biomes, deterministic chunk landmarks (`Stone Circle`, `Viking Ruin`, `Watchtower Ruin`, `Mineral Grove`), 20×20 slope-shaded chunks, zoomable/pannable hillshaded `WorldMapOverlay`, and `32×32` shaded `HudCircularMinimap` (`features/world/world_seed_generator.gd`, `terrain_chunk.gd`, `features/ui/world_map_overlay.gd`, `hud_circular_minimap.gd`)
 
@@ -109,6 +109,16 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Save Name & Save File Location (`SaveNamePolicy` Unicode-safe sanitizer, `SaveStorageBackend` / `DiskSaveBackend` / `WebStorageSaveBackend`, `SaveManager.save_world_as()`, non-destructive folder migration, `Pause > Save World As...`, `Settings > General` & `World Select > Solo` folder controls, Web `.vweb` download)
 - [x] Web browser shortcut guard (`BrowserShortcutGuard`, `WebPlatformBridge` `[F11]` Fullscreen + Keyboard Lock + `beforeunload` leave guard, capture-phase `web/index.html` shield, `sneak` `KEY_C` fallback, rebind validation)
 - [x] Design-pattern refactors documented in [refactor_v8.md](design/refactor_v8.md): Strategy (`SaveStorageBackend`), Facade (`GameSession`), Flyweight (`UiStyle` across 13 UI scripts), Command (`GMConsole` registry + `lang`/`save_as`), Decorator / Stat Modifier Stack (`StatModifier`, `StatModifierStack` in `SurvivalStatsComponent`), Object Pooling (`ProjectilePool` + `Projectile.reset()` across all 7 spawners), and Observer / MVP (`EventBus` V8 signals, `PauseMenuOverlay`, `GameHUD`)
+
+### V8 Gameplay, Building, Bed, Chest, Chat & Worldgen Fixes
+- [x] Enemy height-level & line-of-sight wall checks (`EnemyBase.has_line_of_sight`, `can_melee_reach`, `BossController._cast_boss_special` LOS/vertical guard) preventing attacks across elevation platforms or through walls/closed doors
+- [x] Initial pointer lock capture on entering `main_game.tscn` and `gm_test_map.tscn` (deferred retry, Web user-gesture capture in `MainMenu`, click/key recapture in `PlayerController`)
+- [x] Multiplayer chatroom fixes (`remove_child` before `queue_free` preventing passive 4-line infinite loop freeze, `chat_history_synced` on join, explicit per-peer reliable broadcast, `local_peer_id` sync) + lowered `MultiplayerSocialPanel.layer` (`15 -> 10`) with passive `MOUSE_FILTER_IGNORE` on header & scrollbar so chat never blocks Inventory Craft/Upgrade buttons
+- [x] 10-slot `ItemSlot` Chest UI (`5×2` grid showing empty slots, Drag-and-Drop bag↔chest, exact-slot `InventoryComponent.remove_from_slot()` for `Shift+Click`)
+- [x] Viking Bed overhaul: after-noon gate (`12:00`, `time_of_day >= 0.50`), lying-down pose (`PlayerController.enter_bed` + `RemoteVikingAvatar` `&"sleep"` state), multiplayer unanimous sleep vote (`NetworkManager.sleeping_peers`), and ~1s fullscreen camera blackout (`GameHUD.SleepFadeLayer`)
+- [x] Free-architecture building: removed Structural Integrity support graph/hover colors/collapse and Smoke Simulation (`smoke_volume.gd` deleted, `emits_smoke` removed from `ProcessorConfig` & `.tres` configs); added 6 doors & windows (`41` pieces total) with hinged GLB animation & synced `toggle_door` delta; enabled building onto `world_ruins` surfaces (without adding ruins to `"build_pieces"`)
+- [x] Last Death Location map markers (`SaveManager.last_death_pos`, bright magenta X on `WorldMapOverlay` and rim-clamped X on `HudCircularMinimap`)
+- [x] Bigger, gentler walkable snow mountains (`WorldSeedGenerator` `FRACTAL_FBM` massifs at `frequency = 0.0011`, `Biome.MOUNTAINS` at `h > 20.0`, `PlayerController.floor_max_angle = 48°`)
 
 ## Not Done / Future Work (`[ ]`)
 - [ ] Additional dungeon biomes (Infested Mines, Frost Caves)

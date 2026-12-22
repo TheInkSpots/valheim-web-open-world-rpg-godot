@@ -884,9 +884,9 @@ msgstr "Row 1 = Hotbar (1–8)  |  Bag (8×4)"
 msgid "INV_SUPPLY_TITLE_FMT"
 msgstr "%s (Click to take stack)"
 
-#. Storage Chest (%d/%d — Click to take, Shift+Click bag to store)
+#. Storage Chest (%d/%d — Drag or Shift+Click to move)
 msgid "INV_CHEST_TITLE_FMT"
-msgstr "Storage Chest (%d/%d — Click to take, Shift+Click bag to store)"
+msgstr "Storage Chest (%d/%d — Drag or Shift+Click to move)"
 
 #. HAND CRAFTING
 msgid "INV_HAND_CRAFTING"
@@ -1088,9 +1088,9 @@ msgstr "Online: 1/%d (Solo)"
 msgid "HUD_ONLINE_MP_FMT"
 msgstr "Online %d/%d | %s%s"
 
-#. BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
+#. BUILD: %s  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu
 msgid "HUD_BUILD_BANNER_FMT"
-msgstr "BUILD: %s  |  Stab: %d%%  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu"
+msgstr "BUILD: %s  |  [LMB] Place  [RMB] Break  [Q/R] Rot  [B] Menu"
 
 #. %s  |  %s  |  %.1f kt  |  %s
 msgid "HUD_SAIL_FMT"
@@ -1367,6 +1367,30 @@ msgstr "Wood-Iron Beam"
 #. Black Marble Block
 msgid "PIECE_BLACK_MARBLE_BLOCK"
 msgstr "Black Marble Block"
+
+#. Wood Door
+msgid "PIECE_WOOD_DOOR"
+msgstr "Wood Door"
+
+#. Iron Gate
+msgid "PIECE_IRON_GATE"
+msgstr "Iron Gate"
+
+#. Carved Double Door
+msgid "PIECE_DARKWOOD_GATE"
+msgstr "Carved Double Door"
+
+#. Wood Window Wall
+msgid "PIECE_WOOD_WINDOW"
+msgstr "Wood Window Wall"
+
+#. Crystal Window Wall
+msgid "PIECE_GLASS_WINDOW"
+msgstr "Crystal Window Wall"
+
+#. Stone Arch Window
+msgid "PIECE_STONE_ARCH_WINDOW"
+msgstr "Stone Arch Window"
 
 #. Campfire
 msgid "PIECE_CAMPFIRE"
@@ -2248,6 +2272,30 @@ msgstr "[E] Sleep Until Next Morning (Set Spawn)"
 msgid "INTERACT_BED_CLAIM"
 msgstr "[E] Claim Bed (Set Spawn Point)"
 
+#. [E] Rest (Sleep available after 12:00)
+msgid "INTERACT_BED_AFTER_NOON"
+msgstr "[E] Rest (Sleep available after 12:00)"
+
+#. Day %d — Dawn breaks...
+msgid "HUD_SLEEP_BLACKOUT_FMT"
+msgstr "Day %d — Dawn breaks..."
+
+#. Resting in bed (%d/%d Vikings sleeping) — Press [E] or [Space] to wake
+msgid "HUD_SLEEP_WAITING_FMT"
+msgstr "Resting in bed (%d/%d Vikings sleeping) — Press [E] or [Space] to wake"
+
+#. You can only sleep after noon (12:00).
+msgid "NOTIFY_SLEEP_AFTER_NOON"
+msgstr "You can only sleep after noon (12:00)."
+
+#. Spawn point set to Bed! You can sleep after noon (12:00).
+msgid "NOTIFY_SLEEP_CLAIMED_AFTER_NOON"
+msgstr "Spawn point set to Bed! You can sleep after noon (12:00)."
+
+#. Day %d — Morning breaks! You slept until dawn and feel rested.
+msgid "NOTIFY_SLEEP_DAWN_FMT"
+msgstr "Day %d — Morning breaks! You slept until dawn and feel rested."
+
 #. [E] Open %s (%d/%d)
 msgid "INTERACT_OPEN_CHEST_FMT"
 msgstr "[E] Open %s (%d/%d)"
@@ -2604,9 +2652,9 @@ msgstr "Center"
 msgid "MAP_CLOSE"
 msgstr "Close [M]"
 
-#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan
+#. White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Pink X: Last Death  |  Wheel: Zoom  |  Drag: Pan
 msgid "MAP_LEGEND_DEFAULT"
-msgstr "White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Wheel: Zoom  |  Drag: Pan"
+msgstr "White: You  |  Gold: Spawn  |  Red: Altars  |  Cyan: Beds/Portals  |  Pink X: Last Death  |  Wheel: Zoom  |  Drag: Pan"
 
 #. You: (%d, %d) %s | Seed: %d | Altars: %d/8 | Gold: Spawn  Red: Altar  Cyan: Bed/Portal
 msgid "MAP_LEGEND_PLAYER_FMT"

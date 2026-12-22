@@ -67,6 +67,12 @@ var _reticle_ticks: Array[ColorRect] = []
 var _notif_box: VBoxContainer
 var _frost_overlay: ColorRect
 var _target_frost_alpha: float = 0.0
+var _sleep_fade_layer: CanvasLayer
+var _sleep_fade_rect: ColorRect
+var _sleep_fade_label: Label
+var _sleep_status_label: Label
+var _sleep_blackout_active: bool = false
+var _last_sleep_blackout_day: int = -1
 
 var _slot_inactive_style: StyleBoxFlat
 var _slot_active_style: StyleBoxFlat
@@ -89,6 +95,10 @@ func _exit_tree() -> void:
 		EventBus.browser_shortcut_blocked.disconnect(_on_browser_shortcut_blocked)
 	if EventBus.language_changed.is_connected(_on_language_changed):
 		EventBus.language_changed.disconnect(_on_language_changed)
+	if NetworkManager.sleep_votes_updated.is_connected(_on_sleep_votes_updated):
+		NetworkManager.sleep_votes_updated.disconnect(_on_sleep_votes_updated)
+	if NetworkManager.sleep_transition_started.is_connected(_on_sleep_transition_started):
+		NetworkManager.sleep_transition_started.disconnect(_on_sleep_transition_started)
 
 
 func bind_player(player: PlayerController) -> void:
@@ -168,6 +178,8 @@ func _connect_signals() -> void:
 	WorldClock.wind_changed.connect(_on_wind_changed)
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
 	NetworkManager.connection_status_changed.connect(_on_net_status_changed)
+	NetworkManager.sleep_votes_updated.connect(_on_sleep_votes_updated)
+	NetworkManager.sleep_transition_started.connect(_on_sleep_transition_started)
 	_refresh_online_label()
 
 
@@ -182,6 +194,45 @@ func _build_hud_tree() -> void:
 	_frost_overlay.color = Color(0.55, 0.84, 1.0, 0.0)
 	_frost_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_frost_overlay)
+
+	_sleep_status_label = Label.new()
+	_sleep_status_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_sleep_status_label.offset_left = -280
+	_sleep_status_label.offset_top = -132
+	_sleep_status_label.offset_right = 280
+	_sleep_status_label.offset_bottom = -104
+	_sleep_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sleep_status_label.add_theme_font_size_override("font_size", 14)
+	_sleep_status_label.modulate = Color(0.98, 0.90, 0.56)
+	_sleep_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_status_label.visible = false
+	_apply_text_shadow(_sleep_status_label)
+	root.add_child(_sleep_status_label)
+
+	_sleep_fade_layer = CanvasLayer.new()
+	_sleep_fade_layer.name = "SleepFadeLayer"
+	_sleep_fade_layer.layer = 25
+	add_child(_sleep_fade_layer)
+
+	_sleep_fade_rect = ColorRect.new()
+	_sleep_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sleep_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	_sleep_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_fade_rect.visible = false
+	_sleep_fade_layer.add_child(_sleep_fade_rect)
+
+	_sleep_fade_label = Label.new()
+	_sleep_fade_label.set_anchors_preset(Control.PRESET_CENTER)
+	_sleep_fade_label.offset_left = -220
+	_sleep_fade_label.offset_top = -22
+	_sleep_fade_label.offset_right = 220
+	_sleep_fade_label.offset_bottom = 22
+	_sleep_fade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sleep_fade_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_sleep_fade_label.add_theme_font_size_override("font_size", 22)
+	_sleep_fade_label.modulate = Color(0.98, 0.88, 0.52)
+	_sleep_fade_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_fade_rect.add_child(_sleep_fade_label)
 
 	# --- TOP-CENTER: Nordic Compass Strip ---
 	_compass_bar = HudCompassBar.new()
@@ -720,7 +771,6 @@ func _on_status_effects_changed(effects: Dictionary) -> void:
 			"cold": col = Color(0.62, 0.86, 1.0)
 			"freezing": col = Color(0.32, 0.76, 1.0)
 			"poison": col = Color(0.62, 0.92, 0.28)
-			"smoked": col = Color(0.78, 0.62, 0.42)
 			"burning": col = Color(1.0, 0.36, 0.14)
 			"poison_resist": col = Color(0.45, 0.94, 0.56)
 			"no_skill_drain": col = Color(0.98, 0.86, 0.42)
@@ -789,13 +839,13 @@ func _on_boss_updated(boss_name: String, hp: float, max_hp: float, active: bool)
 	_boss_hp_label.text = "%d / %d" % [int(ceil(hp)), int(round(max_hp))]
 
 
-func _on_build_mode_changed(active: bool, piece_id: StringName, support_ratio: float, can_place: bool) -> void:
+func _on_build_mode_changed(active: bool, piece_id: StringName, _support_ratio: float, can_place: bool) -> void:
 	_build_panel.visible = active
 	if not active:
 		return
 	var p: BuildPieceData = ItemDatabase.get_build_piece(piece_id)
 	var pname: String = LocaleManager.tr_key_or("PIECE_" + String(piece_id).to_upper(), p.display_name if p != null else String(piece_id))
-	_build_banner.text = tr("HUD_BUILD_BANNER_FMT") % [pname, int(support_ratio * 100.0)]
+	_build_banner.text = tr("HUD_BUILD_BANNER_FMT") % pname
 	_build_banner.modulate = Color(0.65, 0.96, 0.65) if can_place else Color(0.98, 0.45, 0.35)
 
 
@@ -975,3 +1025,58 @@ func _refresh_online_label() -> void:
 	else:
 		_online_label.text = tr("HUD_ONLINE_SOLO_FMT") % NetworkManager.MAX_PLAYERS
 		_online_label.modulate = Color(0.78, 0.74, 0.66)
+
+
+func _on_sleep_votes_updated(sleeping_count: int, total_players: int, _sleeping_peer_ids: Array) -> void:
+	if _sleep_status_label == null:
+		return
+	if sleeping_count > 0 and total_players > 1:
+		_sleep_status_label.text = tr("HUD_SLEEP_WAITING_FMT") % [sleeping_count, total_players]
+		_sleep_status_label.visible = true
+	else:
+		_sleep_status_label.visible = false
+
+
+func _apply_sleep_dawn(next_day: int, morning_time: float) -> void:
+	WorldClock.apply_sleep_dawn(next_day, morning_time)
+	if _player != null and is_instance_valid(_player):
+		_player.health_component.heal(999.0)
+		_player.survival_stats.add_status_effect(&"rested", 480.0 + float(_player.survival_stats.comfort_level) * 60.0)
+		_player.set_sleep_wake_lock(false)
+		_player.exit_bed(false)
+		if SaveManager.active_world_name != "GM_Test_Arena":
+			GameSession.save_now(_player)
+	EventBus.notification_posted.emit(tr("NOTIFY_SLEEP_DAWN_FMT") % WorldClock.day_number, Color(1.0, 0.90, 0.50))
+
+
+func _on_sleep_transition_started(next_day: int, morning_time: float) -> void:
+	if _sleep_blackout_active:
+		return
+	_sleep_blackout_active = true
+	_last_sleep_blackout_day = next_day
+	if _sleep_status_label != null:
+		_sleep_status_label.visible = false
+	if _player != null and is_instance_valid(_player):
+		_player.set_sleep_wake_lock(true)
+	if DisplayServer.get_name() == "headless":
+		_apply_sleep_dawn(next_day, morning_time)
+		_sleep_blackout_active = false
+		return
+	if _sleep_fade_rect != null:
+		_sleep_fade_label.text = tr("HUD_SLEEP_BLACKOUT_FMT") % next_day
+		_sleep_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+		_sleep_fade_rect.visible = true
+		var tw: Tween = create_tween()
+		tw.tween_property(_sleep_fade_rect, "color:a", 1.0, 0.25)
+		tw.tween_interval(0.45)
+		tw.tween_callback(_apply_sleep_dawn.bind(next_day, morning_time))
+		tw.tween_interval(0.45)
+		tw.tween_property(_sleep_fade_rect, "color:a", 0.0, 0.30)
+		tw.tween_callback(func() -> void:
+			if _sleep_fade_rect != null:
+				_sleep_fade_rect.visible = false
+			_sleep_blackout_active = false
+		)
+	else:
+		_apply_sleep_dawn(next_day, morning_time)
+		_sleep_blackout_active = false

@@ -427,6 +427,12 @@ const BUILD_PIECE_EMOJIS: Dictionary = {
 	&"stone_wall": "🧱",
 	&"wood_iron_beam": "🔩",
 	&"black_marble_block": "🧱",
+	&"wood_door": "🚪",
+	&"iron_gate": "🚪",
+	&"darkwood_gate": "🚪",
+	&"wood_window": "🪟",
+	&"glass_window": "🪟",
+	&"stone_arch_window": "🪟",
 	&"campfire": "🔥",
 	&"bed": "🛏️",
 	&"deer_rug": "🦌",
@@ -573,6 +579,83 @@ func _populate_build_pieces() -> void:
 	p.texture_key = &"stone"
 	_add_piece(p)
 
+	# --- DOORS & WINDOWS ---
+	p = BuildPieceData.new()
+	p.id = &"wood_door"
+	p.display_name = "Wood Door"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 2.0, 0.24)
+	p.max_hp = 200.0
+	p.cost = {&"wood": 4}
+	p.required_station = &"workbench"
+	p.is_door = true
+	p.color = Color(0.54, 0.36, 0.20)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"iron_gate"
+	p.display_name = "Iron Gate"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD_IRON
+	p.size = Vector3(2.0, 2.0, 0.24)
+	p.max_hp = 800.0
+	p.cost = {&"iron": 4, &"wood": 2}
+	p.required_station = &"forge"
+	p.is_door = true
+	p.color = Color(0.32, 0.35, 0.40)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"darkwood_gate"
+	p.display_name = "Carved Double Door"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.CORE_WOOD
+	p.size = Vector3(2.4, 2.2, 0.28)
+	p.max_hp = 500.0
+	p.cost = {&"core_wood": 6, &"bronze": 2}
+	p.required_station = &"workbench"
+	p.is_door = true
+	p.color = Color(0.36, 0.24, 0.14)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_window"
+	p.display_name = "Wood Window Wall"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 2.0, 0.24)
+	p.max_hp = 180.0
+	p.cost = {&"wood": 3}
+	p.required_station = &"workbench"
+	p.color = Color(0.56, 0.40, 0.24)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"glass_window"
+	p.display_name = "Crystal Window Wall"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 2.0, 0.24)
+	p.max_hp = 220.0
+	p.cost = {&"wood": 2, &"resin": 4}
+	p.required_station = &"workbench"
+	p.color = Color(0.58, 0.78, 0.88)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"stone_arch_window"
+	p.display_name = "Stone Arch Window"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.STONE
+	p.size = Vector3(2.0, 2.0, 0.60)
+	p.max_hp = 850.0
+	p.cost = {&"stone": 5}
+	p.required_station = &"stonecutter"
+	p.color = Color(0.52, 0.54, 0.58)
+	p.texture_key = &"stone"
+	_add_piece(p)
+
 	p = BuildPieceData.new()
 	p.id = &"campfire"
 	p.display_name = "Campfire"
@@ -581,7 +664,6 @@ func _populate_build_pieces() -> void:
 	p.size = Vector3(1.1, 0.45, 1.1)
 	p.cost = {&"stone": 4, &"wood": 2}
 	p.emits_heat = true
-	p.emits_smoke = true
 	p.comfort_bonus = 1
 	p.comfort_group = &"fire"
 	p.color = Color(0.95, 0.48, 0.14)

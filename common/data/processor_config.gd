@@ -13,6 +13,5 @@ extends Resource
 @export var max_output_buffer: int = 10
 @export var base_cycle_seconds: float = 30.0
 @export var uses_wind: bool = false
-@export var emits_smoke: bool = false
 @export var reject_hint: String = ""
 @export var recipe_map: Dictionary = {} # StringName -> StringName

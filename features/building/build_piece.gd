@@ -1,8 +1,7 @@
 class_name BuildPiece
 extends StaticBody3D
-## Player-built structural piece with Valheim Structural Integrity support graph,
-## color-coded stability (Blue -> Green -> Yellow -> Orange -> Dark Red -> Collapse),
-## comfort contribution, Crafting Station radius, Bed respawn, Portal travel, and Campfire smoke.
+## Player-built piece with free architecture (no support decay/collapse), interactive doors,
+## comfort contribution, Crafting Station radius, Bed sleep/respawn, Portal travel, and rain-sensitive Campfires.
 
 enum StationType {
 	NONE,
@@ -18,11 +17,9 @@ static var _piece_scene_cache: Dictionary = {} # StringName -> PackedScene or nu
 
 var uid: String = ""
 var piece_id: StringName = &"wood_wall"
-var _cached_terrain_y: float = INF
 var piece_data: BuildPieceData
 var current_hp: float = 200.0
-var is_grounded: bool = false
-var support_value: float = 100.0
+var is_door_open: bool = false
 var provides_station: StringName = &""
 var station_type: StationType = StationType.NONE
 var is_station_upgrade: bool = false
@@ -40,8 +37,9 @@ const MAX_CHEST_SLOTS: int = 10
 
 var _mesh_inst: MeshInstance3D
 var _flame_mesh: MeshInstance3D
-var _smoke_timer: float = 0.0
-var _collapse_timer: float = -1.0
+var _door_leaf_col: CollisionShape3D = null
+var _door_leaf_nodes: Array[Node3D] = []
+var _door_tween: Tween = null
 
 
 static func station_name_to_type(sname: StringName) -> StationType:
@@ -157,13 +155,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _collapse_timer > 0.0:
-		_collapse_timer -= delta
-		if _collapse_timer <= 0.0:
-			collapse_and_drop()
-			return
-
-	if piece_data != null and piece_data.emits_smoke:
+	if piece_data != null and piece_data.emits_heat:
 		_tick_campfire(delta)
 
 
@@ -171,50 +163,35 @@ func is_lit_fire() -> bool:
 	return piece_data != null and piece_data.emits_heat and fire_lit
 
 
-func get_stability_ratio() -> float:
-	if piece_data == null:
-		return 1.0
-	if is_grounded:
-		return 1.0
-	var span: float = maxf(1.0, piece_data.get_max_support() - piece_data.get_min_support())
-	return clampf((support_value - piece_data.get_min_support()) / span, 0.0, 1.0)
+func set_door_open(open_state: bool, animate: bool = true) -> void:
+	is_door_open = open_state
+	if _door_leaf_col != null:
+		_door_leaf_col.disabled = is_door_open
+	if _door_tween != null and _door_tween.is_valid():
+		_door_tween.kill()
+		_door_tween = null
+	var should_anim: bool = animate and is_inside_tree() and DisplayServer.get_name() != "headless"
+	if should_anim and not _door_leaf_nodes.is_empty():
+		_door_tween = create_tween().set_parallel(true)
+	for leaf: Node3D in _door_leaf_nodes:
+		if not is_instance_valid(leaf):
+			continue
+		var target_yaw: float = 0.0
+		if is_door_open:
+			target_yaw = deg_to_rad(-95.0) if leaf.name.ends_with("_R") else deg_to_rad(95.0)
+		if should_anim and _door_tween != null:
+			_door_tween.tween_property(leaf, "rotation:y", target_yaw, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		else:
+			leaf.rotation.y = target_yaw
 
 
-static func get_stability_color(grounded: bool, ratio: float) -> Color:
-	if grounded:
-		return Color(0.22, 0.56, 0.98) # Blue: Grounded Foundation
-	if ratio > 0.72:
-		return Color(0.24, 0.86, 0.34) # Green: Strong
-	if ratio > 0.45:
-		return Color(0.95, 0.88, 0.24) # Yellow: Moderate
-	if ratio > 0.20:
-		return Color(0.96, 0.52, 0.16) # Orange: Strained
-	return Color(0.75, 0.12, 0.12) # Dark Red: Critical
-
-
-func schedule_collapse_if_unsupported() -> void:
-	if piece_data == null:
-		return
-	if not is_grounded and support_value < piece_data.get_min_support():
-		if _collapse_timer < 0.0:
-			_collapse_timer = 0.65
-	else:
-		_collapse_timer = -1.0
-
-
-func collapse_and_drop() -> void:
-	SaveManager.remove_building_by_uid(uid)
-	if NetworkManager.is_world_authority():
-		NetworkManager.broadcast_world_delta(&"remove_building", {"uid": uid})
-		var tree: SceneTree = get_tree()
-		if piece_data != null and tree != null:
-			var idx: int = 0
-			for mat_id: StringName in piece_data.cost.keys():
-				var l_uid: String = "col_%s_%d" % [uid, idx]
-				idx += 1
-				LootPickup.spawn_synced(tree, mat_id, int(piece_data.cost[mat_id]), global_position + Vector3(0.0, 0.5, 0.0), l_uid, true)
-	EventBus.notification_posted.emit("%s collapsed (insufficient structural support)!" % (piece_data.display_name if piece_data != null else "Structure"), Color(0.95, 0.36, 0.22))
-	queue_free()
+func _persist_door_state() -> void:
+	var saved: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	for i: int in range(saved.size()):
+		if saved[i] is Dictionary and String((saved[i] as Dictionary).get("uid", "")) == uid:
+			(saved[i] as Dictionary)["door_open"] = is_door_open
+			SaveManager.has_unsaved_changes = true
+			return
 
 
 var bed_claimed: bool = false
@@ -225,11 +202,13 @@ func get_interact_prompt() -> String:
 		return ""
 	var dname: String = LocaleManager.tr_key_or("PIECE_" + String(piece_data.id).to_upper(), piece_data.display_name)
 	if piece_data.is_bed:
+		if not WorldClock.can_sleep_now():
+			return tr("INTERACT_BED_AFTER_NOON") if bed_claimed else tr("INTERACT_BED_CLAIM")
 		if bed_claimed:
 			return tr("INTERACT_BED_SLEEP")
-		if WorldClock.is_night():
-			return tr("INTERACT_BED_SLEEP_SPAWN")
-		return tr("INTERACT_BED_CLAIM")
+		return tr("INTERACT_BED_SLEEP_SPAWN")
+	if piece_data.is_door:
+		return tr("INTERACT_DOOR_CLOSE") if is_door_open else tr("INTERACT_DOOR_OPEN")
 	if piece_data.is_chest:
 		return tr("INTERACT_OPEN_CHEST_FMT") % [dname, chest_items.size(), MAX_CHEST_SLOTS]
 	if piece_data.is_portal:
@@ -253,20 +232,19 @@ func interact(player: Node) -> void:
 		if not already_claimed:
 			player.call(&"set_respawn_point", spawn_pos)
 		bed_claimed = true
-		if already_claimed or WorldClock.is_night():
-			WorldClock.advance_to_morning()
-			NetworkManager.broadcast_world_delta(&"sleep_advance", {"day": WorldClock.day_number, "time": WorldClock.time_of_day})
-			var stats: Node = player.get_node_or_null("SurvivalStatsComponent")
-			if stats != null:
-				stats.call(&"add_status_effect", &"rested", 480.0 + float(int(stats.get(&"comfort_level"))) * 60.0)
-			var hp_comp: Node = player.get_node_or_null("HealthComponent")
-			if hp_comp != null:
-				hp_comp.call(&"heal", 999.0)
-			if player.has_method(&"serialize_player"):
-				GameSession.save_now(player)
-			EventBus.notification_posted.emit("Day %d — Morning breaks! You slept until dawn and feel rested." % WorldClock.day_number, Color(1.0, 0.90, 0.50))
-		else:
-			EventBus.notification_posted.emit("Spawn point set to Bed! Press [E] again to sleep until next morning.", Color(0.95, 0.88, 0.56))
+		if not WorldClock.can_sleep_now():
+			var msg_key: String = "NOTIFY_SLEEP_AFTER_NOON" if already_claimed else "NOTIFY_SLEEP_CLAIMED_AFTER_NOON"
+			EventBus.notification_posted.emit(tr(msg_key), Color(0.95, 0.88, 0.56))
+			return
+		if player.has_method(&"enter_bed"):
+			player.call(&"enter_bed", self)
+		NetworkManager.set_local_sleeping(true)
+		return
+	if piece_data.is_door:
+		set_door_open(not is_door_open, true)
+		ProceduralAudio.play_sfx(&"ui_click", -8.0)
+		_persist_door_state()
+		NetworkManager.broadcast_world_delta(&"toggle_door", {"uid": uid, "open": is_door_open})
 		return
 	if piece_data.is_chest:
 		ProceduralAudio.play_sfx(&"ui_click", -10.0)
@@ -370,14 +348,15 @@ func _use_portal(player: Node) -> void:
 	EventBus.notification_posted.emit("No paired Portal found! Build a second Runic Portal elsewhere.", Color(0.95, 0.72, 0.30))
 
 
-func _tick_campfire(delta: float) -> void:
-	# Check rain without roof & trapped smoke suffocation
+func _tick_campfire(_delta: float) -> void:
+	# Extinguish unsheltered campfires during rain (Layer 1 ruins + Layer 2 buildings shelter)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var roof_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		global_position + Vector3(0.0, 0.5, 0.0),
 		global_position + Vector3(0.0, 10.0, 0.0),
-		2
+		1 | 2
 	)
+	roof_ray.exclude = [get_rid()]
 	var has_roof: bool = not space.intersect_ray(roof_ray).is_empty()
 
 	if fire_lit and WorldClock.is_raining_or_storm() and not has_roof:
@@ -386,29 +365,6 @@ func _tick_campfire(delta: float) -> void:
 			_update_flame_visual()
 			NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": false})
 			EventBus.notification_posted.emit("Rain extinguished an unsheltered Campfire!", Color(0.60, 0.78, 0.95))
-		return
-
-	if not fire_lit:
-		return
-
-	_smoke_timer += delta
-	if _smoke_timer >= 2.2:
-		_smoke_timer = 0.0
-		var trapped_count: int = 0
-		for sm: Node in get_tree().get_nodes_in_group(&"smoke_volumes"):
-			if sm is SmokeVolume and (sm as SmokeVolume).source_fire_uid == uid and (sm as SmokeVolume).is_trapped:
-				trapped_count += 1
-		if trapped_count >= 4:
-			if NetworkManager.is_world_authority():
-				fire_lit = false
-				_update_flame_visual()
-				NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": false})
-				EventBus.notification_posted.emit("Campfire smothered by trapped smoke! Build a roof chimney vent.", Color(0.85, 0.65, 0.45))
-			return
-		var puff: SmokeVolume = SmokeVolume.new()
-		puff.source_fire_uid = uid
-		get_tree().current_scene.add_child(puff)
-		puff.global_position = global_position + Vector3(0.0, 0.65, 0.0)
 
 
 func refresh_fire_visual() -> void:
@@ -446,21 +402,49 @@ static func _find_piece_glb_path(id: StringName) -> String:
 
 func _build_geometry() -> void:
 	var sz: Vector3 = piece_data.size if piece_data != null else Vector3(2.0, 2.0, 0.25)
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var bs: BoxShape3D = BoxShape3D.new()
-	bs.size = sz
-	col.shape = bs
-	col.position.y = sz.y * 0.5
-	add_child(col)
+	if piece_data != null and piece_data.is_door:
+		var jamb_w: float = 0.22
+		var lintel_h: float = 0.22
+		for side: float in [-1.0, 1.0]:
+			var jcol: CollisionShape3D = CollisionShape3D.new()
+			var jbs: BoxShape3D = BoxShape3D.new()
+			jbs.size = Vector3(jamb_w, sz.y, sz.z)
+			jcol.shape = jbs
+			jcol.position = Vector3(side * (sz.x * 0.5 - jamb_w * 0.5), sz.y * 0.5, 0.0)
+			add_child(jcol)
+		var lcol: CollisionShape3D = CollisionShape3D.new()
+		var lbs: BoxShape3D = BoxShape3D.new()
+		lbs.size = Vector3(sz.x, lintel_h, sz.z)
+		lcol.shape = lbs
+		lcol.position = Vector3(0.0, sz.y - lintel_h * 0.5, 0.0)
+		add_child(lcol)
+		_door_leaf_col = CollisionShape3D.new()
+		var dbs: BoxShape3D = BoxShape3D.new()
+		dbs.size = Vector3(maxf(0.4, sz.x - jamb_w * 2.0), maxf(0.5, sz.y - lintel_h), sz.z)
+		_door_leaf_col.shape = dbs
+		_door_leaf_col.position = Vector3(0.0, dbs.size.y * 0.5, 0.0)
+		add_child(_door_leaf_col)
+	else:
+		var col: CollisionShape3D = CollisionShape3D.new()
+		var bs: BoxShape3D = BoxShape3D.new()
+		bs.size = sz
+		col.shape = bs
+		col.position.y = sz.y * 0.5
+		add_child(col)
 
 	var ps: PackedScene = preload_piece_scene(piece_id)
 	var loaded_glb: bool = false
+	_door_leaf_nodes.clear()
 	if ps != null:
 		var inst: Node3D = ps.instantiate() as Node3D
 		if inst != null:
 			var em_glb: Color = piece_data.color * 0.25 if (piece_data != null and piece_data.is_portal) else Color.BLACK
 			VisualRigAdapter.apply_nearest_filter(inst, Color.WHITE, em_glb)
 			add_child(inst)
+			if piece_data != null and piece_data.is_door:
+				for node: Node in inst.find_children("DoorLeaf*", "Node3D", true, false):
+					if node is Node3D:
+						_door_leaf_nodes.append(node as Node3D)
 			var first_mesh: Array[Node] = inst.find_children("*", "MeshInstance3D", true, false)
 			if not first_mesh.is_empty():
 				_mesh_inst = first_mesh[0] as MeshInstance3D
@@ -497,6 +481,10 @@ func _build_geometry() -> void:
 		_flame_mesh.add_child(light)
 
 
+	if piece_data != null and piece_data.is_door:
+		set_door_open(is_door_open, false)
+
+
 func serialize() -> Dictionary:
 	var out: Dictionary = {
 		"uid": uid,
@@ -506,4 +494,6 @@ func serialize() -> Dictionary:
 	}
 	if piece_data != null and piece_data.is_chest:
 		out["chest_items"] = serialize_chest_items()
+	if piece_data != null and piece_data.is_door:
+		out["door_open"] = is_door_open
 	return out

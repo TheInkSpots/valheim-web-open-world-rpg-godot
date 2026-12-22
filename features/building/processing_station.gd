@@ -16,7 +16,6 @@ var _status_label: Label3D = null
 var _rotor_node: Node3D = null
 var _fuel_hatch: Area3D = null
 var _sim_timer: float = 0.0
-var _smoke_acc: float = 0.0
 
 
 func setup(p_uid: String, p_data: BuildPieceData) -> void:
@@ -55,16 +54,6 @@ func _physics_process(delta: float) -> void:
 				_persist_processor()
 				NetworkManager.broadcast_world_delta(&"update_processor", {"uid": uid, "state": serialize_processor_state()})
 		_refresh_status_label()
-
-	if config.emits_smoke and not input_queue.is_empty() and (not config.requires_fuel or fuel >= config.fuel_per_item):
-		_smoke_acc += delta
-		if _smoke_acc >= 2.8:
-			_smoke_acc = 0.0
-			var puff: SmokeVolume = SmokeVolume.new()
-			puff.source_fire_uid = uid
-			get_tree().current_scene.add_child(puff)
-			var sz_y: float = piece_data.size.y if piece_data != null else 2.0
-			puff.global_position = global_position + Vector3(0.0, sz_y + 0.35, 0.0)
 
 
 func get_effective_wind_efficiency() -> float:

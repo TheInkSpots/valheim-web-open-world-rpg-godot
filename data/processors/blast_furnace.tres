@@ -14,7 +14,6 @@ max_input_queue = 10
 max_output_buffer = 10
 base_cycle_seconds = 30.0
 uses_wind = false
-emits_smoke = true
 reject_hint = "Use a Smelter for low-tier ores! Blast Furnace accepts Black Metal Scrap or Flametal Ore."
 recipe_map = {
 &"black_metal_scrap": &"black_metal",

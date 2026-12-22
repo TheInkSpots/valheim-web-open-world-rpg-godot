@@ -37,6 +37,9 @@ signal connection_status_changed(status_text: String, is_connected: bool)
 signal remote_player_state_received(peer_id: int, state: Dictionary)
 signal remote_world_delta_received(delta_type: StringName, payload: Dictionary)
 signal chat_message_received(entry: Dictionary)
+signal chat_history_synced()
+signal sleep_votes_updated(sleeping_count: int, total_players: int, sleeping_peer_ids: Array)
+signal sleep_transition_started(next_day: int, morning_time: float)
 signal room_hosted(room_code: String, signaling_url: String)
 signal debug_log_added(line: String)
 signal signaling_room_ready(is_host: bool, room_code: String, room_id: String)
@@ -65,6 +68,7 @@ var local_peer_id: int = 1
 var local_player_name: String = "Viking"
 var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": String, "zone": Vector2i, "pvp": bool, "is_host": bool}
 var chat_history: Array[Dictionary] = []
+var sleeping_peers: Dictionary = {} # peer_id (int) -> bool
 var debug_logs: PackedStringArray = PackedStringArray()
 
 var _state_rate_counts: Dictionary = {} # peer_id -> int
@@ -355,6 +359,7 @@ func host_websocket_server(port: int = DEFAULT_WS_PORT, room_label: String = "")
 	multiplayer.multiplayer_peer = peer
 	transport_mode = TransportMode.WEBSOCKET
 	is_multiplayer_active = true
+	local_peer_id = 1
 	room_code = room_label if not room_label.is_empty() else _generate_room_code()
 	connected_peers = {1: _make_peer_entry(1, local_player_name, _local_zone, false)}
 	connection_status_changed.emit("Hosting WebSocket :%d (%s)" % [port, room_code], true)
@@ -412,6 +417,7 @@ func disconnect_session() -> void:
 	_last_peer_states.clear()
 	connected_peers.clear()
 	chat_history.clear()
+	sleeping_peers.clear()
 
 
 func world_pos_to_zone(pos: Vector3) -> Vector2i:
@@ -815,6 +821,12 @@ func _rpc_register_profile(player_name: String) -> void:
 	_force_immediate_sync = true
 
 	full_world_state_requested.emit(sender_id)
+	if not chat_history.is_empty():
+		var start_idx: int = maxi(0, chat_history.size() - 30)
+		var recent: Array = []
+		for ci: int in range(start_idx, chat_history.size()):
+			recent.append(chat_history[ci])
+		_rpc_sync_chat_history.rpc_id(sender_id, recent)
 	_broadcast_chat(0, "Valheim", "%s arrived in Midgard!" % safe_name, true)
 
 
@@ -850,9 +862,20 @@ func _rpc_submit_chat_message(text: String) -> void:
 	_broadcast_chat(sender_id, sname, clean, false)
 
 
-@rpc("authority", "call_local", "reliable")
+@rpc("authority", "call_remote", "reliable")
 func _rpc_receive_chat_message(entry: Dictionary) -> void:
 	_append_chat_entry(entry)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_chat_history(entries: Array) -> void:
+	chat_history.clear()
+	for entry_var: Variant in entries:
+		if entry_var is Dictionary:
+			chat_history.append(entry_var as Dictionary)
+	while chat_history.size() > MAX_CHAT_HISTORY:
+		chat_history.pop_front()
+	chat_history_synced.emit()
 
 
 func _broadcast_chat(sender_id: int, sender_name: String, text: String, is_system: bool) -> void:
@@ -863,10 +886,82 @@ func _broadcast_chat(sender_id: int, sender_name: String, text: String, is_syste
 		"time": _time_str(),
 		"is_system": is_system,
 	}
+	_append_chat_entry(entry)
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
-		_rpc_receive_chat_message.rpc(entry)
+		for pid: int in multiplayer.get_peers():
+			_rpc_receive_chat_message.rpc_id(pid, entry)
+
+
+func set_local_sleeping(is_sleeping: bool) -> void:
+	if not is_multiplayer_active or connected_peers.size() <= 1:
+		sleeping_peers.clear()
+		if is_sleeping:
+			sleep_transition_started.emit(WorldClock.day_number + 1, 0.22)
+		else:
+			sleep_votes_updated.emit(0, 1, [])
+		return
+	if is_world_authority():
+		_update_peer_sleep_vote(1, is_sleeping)
 	else:
-		_append_chat_entry(entry)
+		_rpc_set_sleep_vote.rpc_id(1, is_sleeping)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_set_sleep_vote(is_sleeping: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_update_peer_sleep_vote(sender_id, is_sleeping)
+
+
+func _update_peer_sleep_vote(peer_id: int, is_sleeping: bool) -> void:
+	if is_sleeping:
+		sleeping_peers[peer_id] = true
+	else:
+		sleeping_peers.erase(peer_id)
+	_broadcast_sleep_votes()
+	_check_unanimous_sleep()
+
+
+func _broadcast_sleep_votes() -> void:
+	var ids: Array = []
+	for pid_var: Variant in sleeping_peers.keys():
+		ids.append(int(pid_var))
+	var total: int = maxi(1, connected_peers.size())
+	sleep_votes_updated.emit(ids.size(), total, ids)
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		for pid: int in multiplayer.get_peers():
+			_rpc_sync_sleep_votes.rpc_id(pid, ids.size(), total, ids)
+
+
+func _check_unanimous_sleep() -> void:
+	if not connected_peers.is_empty():
+		var stale: Array[int] = []
+		for pid_var: Variant in sleeping_peers.keys():
+			if not connected_peers.has(int(pid_var)):
+				stale.append(int(pid_var))
+		for s: int in stale:
+			sleeping_peers.erase(s)
+	var total: int = maxi(1, connected_peers.size())
+	if sleeping_peers.size() >= total and WorldClock.can_sleep_now():
+		var next_day: int = WorldClock.day_number + 1
+		sleeping_peers.clear()
+		_broadcast_sleep_votes()
+		if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+			for pid: int in multiplayer.get_peers():
+				_rpc_begin_sleep_transition.rpc_id(pid, next_day, 0.22)
+		sleep_transition_started.emit(next_day, 0.22)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_sleep_votes(sleeping_count: int, total_players: int, sleeping_peer_ids: Array) -> void:
+	sleep_votes_updated.emit(sleeping_count, total_players, sleeping_peer_ids)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_begin_sleep_transition(next_day: int, morning_time: float) -> void:
+	sleeping_peers.clear()
+	sleep_transition_started.emit(next_day, morning_time)
 
 
 func _append_system_chat(text: String) -> void:
@@ -1187,16 +1282,21 @@ func _on_peer_connected(peer_id: int) -> void:
 func _on_peer_disconnected(peer_id: int) -> void:
 	var left_name: String = String(connected_peers.get(peer_id, {}).get("name", "Viking_%d" % peer_id))
 	connected_peers.erase(peer_id)
+	sleeping_peers.erase(peer_id)
 	_last_peer_states.erase(peer_id)
 	_cleanup_rtc_peer(peer_id)
 	_log_debug("PLAYER LEFT", "Peer #%d (%s) left room '%s'" % [peer_id, left_name, room_code])
 	peer_list_changed.emit(connected_peers)
-	if multiplayer.multiplayer_peer != null and multiplayer.is_server() and is_multiplayer_active:
-		_rpc_sync_peer_roster.rpc(connected_peers)
-		_broadcast_chat(0, "Valheim", "%s departed." % left_name, true)
+	if is_world_authority() and is_multiplayer_active:
+		_broadcast_sleep_votes()
+		_check_unanimous_sleep()
+		if multiplayer.multiplayer_peer != null and multiplayer.is_server():
+			_rpc_sync_peer_roster.rpc(connected_peers)
+			_broadcast_chat(0, "Valheim", "%s departed." % left_name, true)
 
 
 func _on_connected_to_server() -> void:
+	local_peer_id = multiplayer.get_unique_id()
 	_force_immediate_sync = true
 	_log_debug("P2P JOINED", "Connected to Host Peer #1 in room '%s' (roomId=%s)" % [room_code, room_id])
 	if _sig_ws != null:

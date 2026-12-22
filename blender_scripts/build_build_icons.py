@@ -48,6 +48,12 @@ PIECE_GLBS = {
     "stone_wall": "buildings/structures/stone_wall.glb",
     "wood_iron_beam": "buildings/structures/wood_iron_beam.glb",
     "black_marble_block": "buildings/structures/black_marble_block.glb",
+    "wood_door": "buildings/structures/wood_door.glb",
+    "iron_gate": "buildings/structures/iron_gate.glb",
+    "darkwood_gate": "buildings/structures/darkwood_gate.glb",
+    "wood_window": "buildings/structures/wood_window.glb",
+    "glass_window": "buildings/structures/glass_window.glb",
+    "stone_arch_window": "buildings/structures/stone_arch_window.glb",
     # Furniture (5)
     "campfire": "buildings/furniture/campfire.glb",
     "bed": "buildings/furniture/bed.glb",

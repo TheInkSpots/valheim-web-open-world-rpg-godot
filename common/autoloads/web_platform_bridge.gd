@@ -150,6 +150,8 @@ func copy_to_clipboard(text: String) -> void:
 
 
 func request_pointer_lock() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	is_pointer_locked = true
 	pointer_lock_changed.emit(true)

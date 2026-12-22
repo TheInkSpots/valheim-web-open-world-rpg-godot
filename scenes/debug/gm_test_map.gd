@@ -3,7 +3,7 @@ extends Node3D
 ## - Zone A (0,0,0): Infinite Supply Chests + Zone Teleporters
 ## - Zone B (+20,0,-15): All 6 Crafting Stations + Roof / Fire / Upgrade Levers
 ## - Zone C (-20,0,-15): All 5 Processing Stations + Wind & Time-Skip Levers
-## - Zone D (+25,0,+20): Structural Integrity Towers + Sealed & Chimney Smoke Cabins
+## - Zone D (+25,0,+20): Free Architecture, Doors, Windows & Bed Sleep Showcase
 ## - Zone E (-25,0,+20): DPS Dummy + Damage/Durability Pad + Enemy/Boss Spawner Pedestals
 ## - Zone F (0,0,+45): Water Pool + Boat Spawners + 5 Biome Climate Pads.
 
@@ -59,7 +59,7 @@ func _ready() -> void:
 	_build_zone_a_supply_hub()
 	_build_zone_b_stations()
 	_build_zone_c_processors()
-	_build_zone_d_structure_smoke_lab()
+	_build_zone_d_architecture_showcase()
 	_build_zone_e_combat_arena()
 	_build_zone_f_water_and_biomes()
 	_build_zone_g_ranch_blood_and_rigs()
@@ -79,7 +79,21 @@ func _ready() -> void:
 		player.global_position = pos
 	)
 	WebPlatformBridge.set_leave_guard(true)
+	if DisplayServer.get_name() != "headless":
+		WebPlatformBridge.request_pointer_lock()
+		call_deferred(&"_ensure_initial_pointer_lock")
 	EventBus.notification_posted.emit("GM Test Map loaded! Press [~] or [F5] for GM Console, [Tab] Inventory, [J] Tasks.", Color(0.98, 0.86, 0.44))
+
+
+func _ensure_initial_pointer_lock() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	if player == null or not is_instance_valid(player) or player.ui_blocking_input:
+		return
+	WebPlatformBridge.request_pointer_lock()
+	await get_tree().process_frame
+	if is_inside_tree() and player != null and is_instance_valid(player) and not player.ui_blocking_input and Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		WebPlatformBridge.request_pointer_lock()
 
 
 func _exit_tree() -> void:
@@ -410,30 +424,32 @@ func _build_zone_c_processors() -> void:
 		)
 
 
-func _build_zone_d_structure_smoke_lab() -> void:
+func _build_zone_d_architecture_showcase() -> void:
 	var base: Vector3 = Vector3(25.0, 0.0, 20.0)
-	_make_sign(base + Vector3(0.0, 5.5, -4.0), "ZONE D — STRUCTURAL & SMOKE LAB")
+	_make_sign(base + Vector3(0.0, 5.5, -4.0), "ZONE D — FREE ARCHITECTURE, DOORS, WINDOWS & BED")
 
-	# 4 height test columns (Wood, Core Wood, Stone, Wood-Iron)
-	for pair: Array in [[&"wood_pole", -6.0, 3], [&"core_wood_pole", -3.0, 4], [&"stone_wall", 0.0, 3], [&"wood_iron_beam", 3.0, 5]]:
-		var d: BuildPieceData = ItemDatabase.get_build_piece(pair[0] as StringName)
-		if d == null:
-			continue
-		for h: int in range(int(pair[2])):
-			build_system.spawn_piece("gm_col_%s_%d" % [String(pair[0]), h], d, base + Vector3(float(pair[1]), float(h) * d.size.y, 0.0), 0.0)
+	# Floating cantilevered deck (no ground support needed)
+	var floor_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_floor")
+	if floor_d != null:
+		for ix: int in range(3):
+			build_system.spawn_piece("gm_float_%d" % ix, floor_d, base + Vector3(-2.0 + float(ix) * 2.0, 3.0, 0.0), 0.0)
 
-	# Sealed Smoky Cabin vs Chimney Cabin
-	var fire_d: BuildPieceData = ItemDatabase.get_build_piece(&"campfire")
-	var wall_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_wall")
-	var roof_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_roof")
-	if fire_d != null and wall_d != null and roof_d != null:
-		build_system.spawn_piece("gm_sealed_fire", fire_d, base + Vector3(-5.0, 0.0, 6.0), 0.0)
-		build_system.spawn_piece("gm_sealed_roof", roof_d, base + Vector3(-5.0, 2.2, 6.0), 0.0)
-		build_system.spawn_piece("gm_sealed_w1", wall_d, base + Vector3(-6.0, 0.0, 6.0), PI * 0.5)
-		build_system.spawn_piece("gm_sealed_w2", wall_d, base + Vector3(-4.0, 0.0, 6.0), PI * 0.5)
-		build_system.spawn_piece("gm_chimney_fire", fire_d, base + Vector3(3.0, 0.0, 6.0), 0.0)
-		build_system.spawn_piece("gm_chimney_w1", wall_d, base + Vector3(2.0, 0.0, 6.0), PI * 0.5)
-		build_system.spawn_piece("gm_chimney_w2", wall_d, base + Vector3(4.0, 0.0, 6.0), PI * 0.5)
+	# All 6 new Doors & Windows arranged for inspection / [E] open-close
+	var showcase_ids: Array[StringName] = [&"wood_door", &"iron_gate", &"darkwood_gate", &"wood_window", &"glass_window", &"stone_arch_window"]
+	for i: int in range(showcase_ids.size()):
+		var sd: BuildPieceData = ItemDatabase.get_build_piece(showcase_ids[i])
+		if sd != null:
+			build_system.spawn_piece("gm_dw_%s" % String(showcase_ids[i]), sd, base + Vector3(-6.2 + float(i) * 2.5, 0.0, 4.5), 0.0)
+
+	# Viking Bed + Afternoon time pad to test after-noon lying sleep & blackout
+	var bed_d: BuildPieceData = ItemDatabase.get_build_piece(&"bed")
+	if bed_d != null:
+		build_system.spawn_piece("gm_showcase_bed", bed_d, base + Vector3(6.0, 0.0, 0.0), 0.0)
+	_make_prop(base + Vector3(8.5, 0.4, 0.0), Vector3(1.8, 0.6, 1.8), Color(0.95, 0.72, 0.25), "[E] Set Afternoon (14:00) for Bed Test", func() -> void:
+		WorldClock.time_of_day = 0.59
+		WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+		EventBus.notification_posted.emit("Clock set to 14:00 — Press [E] on the Bed to sleep!", Color(0.98, 0.86, 0.44))
+	)
 
 
 func _build_zone_e_combat_arena() -> void:

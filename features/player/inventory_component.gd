@@ -115,6 +115,23 @@ func remove_item(item_id: StringName, amount: int) -> bool:
 	return true
 
 
+func remove_from_slot(slot_idx: int, amount: int) -> int:
+	if slot_idx < 0 or slot_idx >= TOTAL_SLOTS or slots[slot_idx] == null or amount <= 0:
+		return 0
+	var cur: int = int(slots[slot_idx]["amount"])
+	var taken: int = mini(cur, amount)
+	var rem: int = cur - taken
+	if rem <= 0:
+		slots[slot_idx] = null
+	else:
+		slots[slot_idx]["amount"] = rem
+	_cleanup_missing_equips()
+	inventory_changed.emit()
+	if slot_idx == active_hotbar_index:
+		active_hotbar_changed.emit(active_hotbar_index, get_active_hotbar_item())
+	return taken
+
+
 func get_item_count(item_id: StringName) -> int:
 	var total: int = 0
 	for slot: Variant in slots:

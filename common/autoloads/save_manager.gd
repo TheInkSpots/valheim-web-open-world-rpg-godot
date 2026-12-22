@@ -30,6 +30,7 @@ var world_deltas: Dictionary = {
 	"ships": [], # Array[Dictionary]
 	"dungeons": {}, # dungeon_id -> sparse delta Dictionary
 	"poi_chests": {}, # chest_uid -> Array[Dictionary]
+	"last_death_pos": [], # [x, y, z] of player's most recent death
 }
 var player_state: Dictionary = {}
 var has_unsaved_changes: bool = false
@@ -166,6 +167,7 @@ func start_new_world(world_name: String, seed_input: String) -> int:
 		"ships": [],
 		"dungeons": {},
 		"poi_chests": {},
+		"last_death_pos": [],
 	}
 	player_state = {}
 	has_unsaved_changes = true
@@ -252,6 +254,23 @@ func discover_boss_altar(boss_id: StringName, world_pos: Vector3) -> void:
 	var map: Dictionary = world_deltas["discovered_boss_altars"]
 	map[String(boss_id)] = {"x": world_pos.x, "z": world_pos.z}
 	has_unsaved_changes = true
+
+
+func set_last_death_position(pos: Vector3) -> void:
+	world_deltas["last_death_pos"] = [pos.x, pos.y, pos.z]
+	has_unsaved_changes = true
+
+
+func has_last_death_position() -> bool:
+	var arr: Variant = world_deltas.get("last_death_pos", [])
+	return arr is Array and (arr as Array).size() == 3
+
+
+func get_last_death_position() -> Vector3:
+	if not has_last_death_position():
+		return Vector3.ZERO
+	var a: Array = world_deltas["last_death_pos"] as Array
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
 func record_ship_spawned(entry: Dictionary) -> void:
@@ -349,6 +368,7 @@ func apply_save_payload(payload: Dictionary) -> bool:
 		"ships": loaded_deltas.get("ships", []),
 		"dungeons": loaded_deltas.get("dungeons", {}),
 		"poi_chests": loaded_deltas.get("poi_chests", {}),
+		"last_death_pos": loaded_deltas.get("last_death_pos", []),
 	}
 	player_state = payload.get("player", {})
 	if payload.has("clock"):

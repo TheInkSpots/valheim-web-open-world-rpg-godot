@@ -55,6 +55,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_special_cooldown -= delta
 	if _special_cooldown <= 0.0:
+		if not has_line_of_sight(target_player) or absf(target_player.global_position.y - global_position.y) > maxf(4.5, 2.2 * body_scale):
+			_special_cooldown = 0.5
+			return
 		var phase_2: bool = health.hp <= health.max_hp * 0.5
 		_special_cooldown = 4.0 if phase_2 else 6.5
 		_cast_boss_special(target_player, phase_2)

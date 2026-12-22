@@ -9,6 +9,8 @@ signal closed()
 
 var _corner_chat_panel: PanelContainer
 var _corner_chat_root: VBoxContainer
+var _chat_hdr_row: HBoxContainer
+var _chat_title_lbl: Label
 var _chat_scroll: ScrollContainer
 var _chat_vbox: VBoxContainer
 var _chat_input_row: HBoxContainer
@@ -28,15 +30,29 @@ var _active_style: StyleBoxFlat
 
 
 func _ready() -> void:
-	layer = 15
+	layer = 10
 	_passive_style = _make_style(Color(0.05, 0.07, 0.10, 0.62), Color(0.55, 0.45, 0.28, 0.55), 6, 8, 1)
 	_active_style = _make_style(Color(0.06, 0.08, 0.12, 0.92), Color(0.95, 0.78, 0.36, 0.95), 6, 8, 2)
 	_build_ui()
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
 	NetworkManager.connection_status_changed.connect(_on_status_changed)
 	NetworkManager.chat_message_received.connect(_on_chat_received)
+	NetworkManager.chat_history_synced.connect(_refresh_chat_history)
 	NetworkManager.debug_log_added.connect(_on_debug_log_added)
 	refresh_all()
+
+
+func _exit_tree() -> void:
+	if NetworkManager.peer_list_changed.is_connected(_on_peers_changed):
+		NetworkManager.peer_list_changed.disconnect(_on_peers_changed)
+	if NetworkManager.connection_status_changed.is_connected(_on_status_changed):
+		NetworkManager.connection_status_changed.disconnect(_on_status_changed)
+	if NetworkManager.chat_message_received.is_connected(_on_chat_received):
+		NetworkManager.chat_message_received.disconnect(_on_chat_received)
+	if NetworkManager.chat_history_synced.is_connected(_refresh_chat_history):
+		NetworkManager.chat_history_synced.disconnect(_refresh_chat_history)
+	if NetworkManager.debug_log_added.is_connected(_on_debug_log_added):
+		NetworkManager.debug_log_added.disconnect(_on_debug_log_added)
 
 
 func is_open() -> bool:
@@ -184,22 +200,22 @@ func _build_ui() -> void:
 	_corner_chat_root.add_theme_constant_override("separation", 5)
 	_corner_chat_panel.add_child(_corner_chat_root)
 
-	var chat_hdr_row: HBoxContainer = HBoxContainer.new()
-	chat_hdr_row.add_theme_constant_override("separation", 8)
-	_corner_chat_root.add_child(chat_hdr_row)
+	_chat_hdr_row = HBoxContainer.new()
+	_chat_hdr_row.add_theme_constant_override("separation", 8)
+	_corner_chat_root.add_child(_chat_hdr_row)
 
-	var chat_title: Label = Label.new()
-	chat_title.text = "WORLD CHAT"
-	chat_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chat_title.add_theme_font_size_override("font_size", 12)
-	chat_title.modulate = Color(0.96, 0.84, 0.48)
-	chat_hdr_row.add_child(chat_title)
+	_chat_title_lbl = Label.new()
+	_chat_title_lbl.text = "WORLD CHAT"
+	_chat_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_title_lbl.add_theme_font_size_override("font_size", 12)
+	_chat_title_lbl.modulate = Color(0.96, 0.84, 0.48)
+	_chat_hdr_row.add_child(_chat_title_lbl)
 
 	_chat_hint_label = Label.new()
 	_chat_hint_label.text = "[Enter] Type  |  [O] Players"
 	_chat_hint_label.add_theme_font_size_override("font_size", 10)
 	_chat_hint_label.modulate = Color(0.76, 0.82, 0.88, 0.82)
-	chat_hdr_row.add_child(_chat_hint_label)
+	_chat_hdr_row.add_child(_chat_hint_label)
 
 	_chat_scroll = ScrollContainer.new()
 	_chat_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -242,6 +258,15 @@ func _set_chat_interactive(active: bool) -> void:
 	_corner_chat_root.mouse_filter = filter
 	_chat_scroll.mouse_filter = filter
 	_chat_vbox.mouse_filter = filter
+	if _chat_hdr_row != null:
+		_chat_hdr_row.mouse_filter = filter
+	if _chat_title_lbl != null:
+		_chat_title_lbl.mouse_filter = filter
+	if _chat_hint_label != null:
+		_chat_hint_label.mouse_filter = filter
+	var vbar: VScrollBar = _chat_scroll.get_v_scroll_bar()
+	if vbar != null:
+		vbar.mouse_filter = filter
 
 
 func _make_style(bg_col: Color, border_col: Color, radius: int, pad: int, border_w: int) -> StyleBoxFlat:
@@ -311,6 +336,7 @@ func _refresh_chat_history() -> void:
 	if _chat_vbox == null:
 		return
 	for ch: Node in _chat_vbox.get_children():
+		_chat_vbox.remove_child(ch)
 		ch.queue_free()
 	var total: int = NetworkManager.chat_history.size()
 	var start_idx: int = maxi(0, total - 4) if not _chat_typing_active else 0
@@ -343,7 +369,9 @@ func _add_debug_line(line: String) -> void:
 	lbl.modulate = Color(1.0, 0.50, 0.40) if line.contains("[ERROR]") else (Color(0.60, 0.96, 0.72) if line.contains("[P2P JOINED]") or line.contains("[ROOM OPENED]") else Color(0.76, 0.82, 0.90))
 	_debug_vbox.add_child(lbl)
 	while _debug_vbox.get_child_count() > NetworkManager.MAX_DEBUG_LOGS:
-		_debug_vbox.get_child(0).queue_free()
+		var oldest_dbg: Node = _debug_vbox.get_child(0)
+		_debug_vbox.remove_child(oldest_dbg)
+		oldest_dbg.queue_free()
 
 
 func _make_chat_label(entry: Dictionary) -> Label:
@@ -420,7 +448,9 @@ func _on_chat_received(entry: Dictionary) -> void:
 		_add_chat_line(entry)
 		var max_lines: int = NetworkManager.MAX_CHAT_HISTORY if _chat_typing_active else 4
 		while _chat_vbox.get_child_count() > max_lines:
-			_chat_vbox.get_child(0).queue_free()
+			var oldest: Node = _chat_vbox.get_child(0)
+			_chat_vbox.remove_child(oldest)
+			oldest.queue_free()
 		_scroll_chat_to_bottom()
 
 

@@ -1,9 +1,9 @@
 class_name BuildSystem
 extends Node3D
 ## Hammer building system:
-## - Contextual edge/corner snapping + 16-step rotation (22.5 degree increments)
+## - Free architecture building (no structural support decay or collapse)
+## - Contextual edge/corner snapping, ruin surface placement + 16-step rotation (22.5 degree increments)
 ## - 20m Workbench / Stonecutter / Black Forge station radius enforcement
-## - Iterative Structural Integrity Support Graph (Blue->Green->Yellow->Orange->Dark Red->Collapse)
 ## - Right-click dismantle with material refund + Vessel spawning on water + SaveManager persistence.
 
 const ROTATION_STEPS: int = 16
@@ -22,12 +22,9 @@ var _preview_material: StandardMaterial3D
 var _last_preview_color: Color = Color(-1.0, -1.0, -1.0, -1.0)
 var _last_emitted_piece: StringName = &""
 var _last_emitted_valid: bool = false
-var _last_emitted_stab_pct: int = -1
 var _warmed_common_pieces: bool = false
 var _preview_pos: Vector3 = Vector3.ZERO
 var _preview_valid: bool = false
-var _preview_grounded: bool = true
-var _preview_support_ratio: float = 1.0
 var _placed_pieces: Array[BuildPiece] = []
 
 
@@ -64,7 +61,15 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 				var sp: BuildPiece = spawn_piece(uid, d, Vector3(float(p[0]), float(p[1]), float(p[2])), float(payload.get("rot_y", 0.0)))
 				if payload.has("chest_items"):
 					sp.apply_chest_items(payload["chest_items"])
-				recalculate_structural_integrity()
+				if payload.has("door_open"):
+					sp.set_door_open(bool(payload["door_open"]), false)
+		&"toggle_door":
+			var uid: String = String(payload.get("uid", ""))
+			var open_state: bool = bool(payload.get("open", false))
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					existing.set_door_open(open_state, true)
+					break
 		&"update_chest":
 			var uid: String = String(payload.get("uid", ""))
 			var items_arr: Array = payload.get("items", [])
@@ -89,15 +94,11 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 		&"remove_building":
 			var uid: String = String(payload.get("uid", ""))
 			SaveManager.remove_building_by_uid(uid)
-			var removed_any: bool = false
 			for i: int in range(_placed_pieces.size() - 1, -1, -1):
 				var existing: BuildPiece = _placed_pieces[i]
 				if is_instance_valid(existing) and existing.uid == uid:
 					_placed_pieces.remove_at(i)
 					existing.queue_free()
-					removed_any = true
-			if removed_any:
-				recalculate_structural_integrity()
 		&"set_fire_lit":
 			var uid: String = String(payload.get("uid", ""))
 			var lit: bool = bool(payload.get("lit", true))
@@ -173,34 +174,35 @@ func _update_preview_placement() -> void:
 	elif hit_piece != null:
 		# Snap onto neighbor edge/top socket
 		target_pos = _snap_to_piece(hit_piece, target_pos, data)
+	elif not hit.is_empty():
+		var col_node: Node = hit["collider"] as Node
+		if col_node != null and col_node.is_in_group(&"world_ruins"):
+			var nrm: Vector3 = hit.get("normal", Vector3.UP) as Vector3
+			if nrm.y < 0.5:
+				var hn: Vector3 = Vector3(nrm.x, 0.0, nrm.z).normalized()
+				target_pos = (hit["position"] as Vector3) + hn * (minf(data.size.x, data.size.z) * 0.5)
 
 	_preview_pos = target_pos
 	_preview_mesh.visible = true
 	_preview_mesh.global_position = _preview_pos + Vector3(0.0, data.size.y * 0.5, 0.0)
 	_preview_mesh.rotation = Vector3(0.0, rot_y, 0.0)
 
-	# Validate station requirement, materials, and preview structural support
+	# Validate station requirement, materials, and ship water depth (free architecture: no support check)
 	var has_station: bool = _check_station_requirement(data, _preview_pos)
 	var has_mats: bool = _has_materials(_player.inventory_component, data)
 	var terrain_y: float = _world_streamer.get_height_at(_preview_pos.x, _preview_pos.z) if _world_streamer != null else 0.0
-	_preview_grounded = (_preview_pos.y <= terrain_y + 0.45) or data.is_ship
-	_preview_support_ratio = 1.0 if _preview_grounded else _estimate_support_ratio(_preview_pos, data)
 	var water_ok: bool = (not data.is_ship) or (terrain_y < WorldSeedGenerator.SEA_LEVEL - 0.5)
 	_preview_valid = has_station and has_mats and water_ok
 
-	var stab_col: Color = BuildPiece.get_stability_color(_preview_grounded, _preview_support_ratio)
-	var final_col: Color = stab_col if _preview_valid else Color(0.95, 0.15, 0.15)
-	final_col.a = 0.52
+	var final_col: Color = Color(0.28, 0.88, 0.56, 0.52) if _preview_valid else Color(0.95, 0.18, 0.18, 0.52)
 	if _preview_material != null and not final_col.is_equal_approx(_last_preview_color):
 		_last_preview_color = final_col
 		_preview_material.albedo_color = final_col
 		_preview_material.emission = final_col
-	var stab_pct: int = int(_preview_support_ratio * 100.0)
-	if selected_piece_id != _last_emitted_piece or _preview_valid != _last_emitted_valid or stab_pct != _last_emitted_stab_pct:
+	if selected_piece_id != _last_emitted_piece or _preview_valid != _last_emitted_valid:
 		_last_emitted_piece = selected_piece_id
 		_last_emitted_valid = _preview_valid
-		_last_emitted_stab_pct = stab_pct
-		EventBus.build_mode_changed.emit(true, selected_piece_id, _preview_support_ratio, _preview_valid)
+		EventBus.build_mode_changed.emit(true, selected_piece_id, 1.0, _preview_valid)
 
 
 func try_place_piece(player: PlayerController) -> bool:
@@ -253,7 +255,6 @@ func try_place_piece(player: PlayerController) -> bool:
 	NetworkManager.broadcast_world_delta(&"place_building", piece.serialize())
 	EventBus.task_event_triggered.emit(&"piece_placed", data.id, 1)
 	ProceduralAudio.play_sfx(&"build_place", -6.0)
-	recalculate_structural_integrity()
 	return true
 
 
@@ -293,84 +294,7 @@ func try_dismantle_piece(player: PlayerController) -> bool:
 	_placed_pieces.erase(piece)
 	piece.queue_free()
 	ProceduralAudio.play_sfx(&"chop_wood", -8.0)
-	recalculate_structural_integrity()
 	return true
-
-
-func recalculate_structural_integrity() -> void:
-	# Clean freed entries
-	for i: int in range(_placed_pieces.size() - 1, -1, -1):
-		if not is_instance_valid(_placed_pieces[i]):
-			_placed_pieces.remove_at(i)
-
-	var count: int = _placed_pieces.size()
-	var positions: PackedVector3Array = PackedVector3Array()
-	var radii: PackedFloat32Array = PackedFloat32Array()
-	positions.resize(count)
-	radii.resize(count)
-
-	# Pass 1: Identify grounded foundations (Blue) using cached terrain height
-	for i: int in range(count):
-		var piece: BuildPiece = _placed_pieces[i]
-		var pos: Vector3 = piece.global_position
-		positions[i] = pos
-		radii[i] = piece.piece_data.size.length() if piece.piece_data != null else 2.0
-		if is_inf(piece._cached_terrain_y):
-			piece._cached_terrain_y = _world_streamer.get_height_at(pos.x, pos.z) if _world_streamer != null else 0.0
-		piece.is_grounded = pos.y <= piece._cached_terrain_y + 0.55
-		piece.support_value = piece.piece_data.get_max_support() if piece.is_grounded else 0.0
-
-	# Pass 2: Iterative relaxation through connected graph using squared distance checks
-	for _iter: int in range(6):
-		for i: int in range(count):
-			var piece: BuildPiece = _placed_pieces[i]
-			if piece.is_grounded:
-				continue
-			var pos_i: Vector3 = positions[i]
-			var rad_i: float = radii[i]
-			var best_support: float = 0.0
-			for j: int in range(count):
-				if i == j:
-					continue
-				var neighbor: BuildPiece = _placed_pieces[j]
-				if neighbor.support_value <= 0.0:
-					continue
-				var reach: float = maxf(rad_i, radii[j]) * 0.65 + 0.6
-				if pos_i.distance_squared_to(positions[j]) > reach * reach:
-					continue
-				var propagated: float = compute_propagated_support(neighbor.support_value, positions[j], pos_i, piece.piece_data)
-				best_support = maxf(best_support, propagated)
-			piece.support_value = minf(piece.piece_data.get_max_support(), best_support)
-
-	# Pass 3: Collapse any piece below its material minimum support threshold
-	for piece: BuildPiece in _placed_pieces:
-		piece.schedule_collapse_if_unsupported()
-
-
-static func compute_propagated_support(neighbor_support: float, neighbor_pos: Vector3, target_pos: Vector3, target_data: BuildPieceData) -> float:
-	var delta_v: Vector3 = target_pos - neighbor_pos
-	var horiz: float = Vector2(delta_v.x, delta_v.z).length()
-	var vert: float = absf(delta_v.y)
-	var dist: float = maxf(0.5, delta_v.length())
-	var loss_rate: float = target_data.get_vertical_loss() if vert >= horiz else target_data.get_horizontal_loss()
-	var decayed: float = neighbor_support * maxf(0.0, 1.0 - loss_rate * (dist / 2.0))
-	return decayed
-
-
-func _are_pieces_connected(a: BuildPiece, b: BuildPiece) -> bool:
-	var reach: float = maxf(a.piece_data.size.length(), b.piece_data.size.length()) * 0.65 + 0.6
-	return a.global_position.distance_to(b.global_position) <= reach
-
-
-func _estimate_support_ratio(pos: Vector3, data: BuildPieceData) -> float:
-	var best: float = 0.0
-	for p: BuildPiece in _placed_pieces:
-		if not is_instance_valid(p):
-			continue
-		if p.global_position.distance_to(pos) <= maxf(data.size.length(), p.piece_data.size.length()) * 0.7 + 0.7:
-			best = maxf(best, compute_propagated_support(p.support_value, p.global_position, pos, data))
-	var span: float = maxf(1.0, data.get_max_support() - data.get_min_support())
-	return clampf((best - data.get_min_support()) / span, 0.0, 1.0)
 
 
 func _snap_to_piece(existing: BuildPiece, raw_pos: Vector3, data: BuildPieceData) -> Vector3:
@@ -416,7 +340,6 @@ func _on_hotbar_changed(_slot: int, item_data: ItemData) -> void:
 	is_active = item_data != null and item_data.is_hammer
 	if not is_active:
 		_last_emitted_piece = &""
-		_last_emitted_stab_pct = -1
 		EventBus.build_mode_changed.emit(false, &"", 1.0, false)
 	else:
 		if not _warmed_common_pieces:
@@ -465,4 +388,5 @@ func _restore_saved_buildings() -> void:
 				(sp as ProcessingStation).apply_processor_state(entry["processor_state"])
 			if entry.has("beehive_state") and sp is Beehive:
 				(sp as Beehive).apply_beehive_state(entry["beehive_state"])
-	recalculate_structural_integrity()
+			if entry.has("door_open"):
+				sp.set_door_open(bool(entry["door_open"]), false)
