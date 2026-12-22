@@ -42,6 +42,7 @@ var build_system: Node = null
 var is_sneaking: bool = false
 var visual_adapter: VisualRigAdapter = null
 var sleeping_bed: Node3D = null
+var active_dungeon: Dictionary = {}
 
 @export var safe_fall_height: float = 6.0
 @export var fall_dmg_per_meter: float = 4.5
@@ -547,6 +548,34 @@ func apply_fall_damage(amount: int) -> void:
 
 
 func _update_environment_status() -> void:
+	if not active_dungeon.is_empty():
+		var d_near_fire: bool = false
+		var d_comfort_groups: Dictionary = {}
+		var d_comfort_total: int = 1
+		for p: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+			if not (p is Node3D):
+				continue
+			if (p as Node3D).global_position.distance_to(global_position) <= 10.0:
+				if p.has_method(&"is_lit_fire") and bool(p.call(&"is_lit_fire")):
+					d_near_fire = true
+				var dc_bonus: int = int(p.get(&"comfort_bonus"))
+				var dc_group: StringName = p.get(&"comfort_group")
+				if dc_bonus > 0 and dc_group != &"":
+					d_comfort_groups[dc_group] = maxi(int(d_comfort_groups.get(dc_group, 0)), dc_bonus)
+		for dv: Variant in d_comfort_groups.values():
+			d_comfort_total += int(dv)
+		survival_stats.update_environment(
+			WorldSeedGenerator.Biome.MEADOWS,
+			false,
+			inventory_component.has_frost_resist_gear(),
+			d_near_fire,
+			true,
+			false,
+			d_comfort_total,
+			0.0
+		)
+		return
+
 	var streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
 	var biome: WorldSeedGenerator.Biome = WorldSeedGenerator.Biome.MEADOWS
 	if streamer != null and streamer.has_method(&"get_biome_at"):
@@ -683,6 +712,12 @@ func _on_player_died(_killer: DamageData) -> void:
 
 
 func _respawn_player() -> void:
+	if not active_dungeon.is_empty() or global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
+		active_dungeon.clear()
+		DungeonPortal.restore_surface_lighting(get_tree())
+		var r_streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
+		if r_streamer != null and r_streamer.has_method(&"update_around_position"):
+			r_streamer.call(&"update_around_position", respawn_position)
 	global_position = respawn_position
 	velocity = Vector3.ZERO
 	_reset_fall_state()
@@ -798,13 +833,16 @@ func _animate_viking_rig(delta: float, moving: bool) -> void:
 
 
 func serialize_player() -> Dictionary:
-	return {
+	var out: Dictionary = {
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"respawn": [respawn_position.x, respawn_position.y, respawn_position.z],
 		"stats": survival_stats.serialize(),
 		"skills": skill_component.serialize(),
 		"inventory": inventory_component.serialize(),
 	}
+	if not active_dungeon.is_empty():
+		out["active_dungeon"] = active_dungeon.duplicate(true)
+	return out
 
 
 func deserialize_player(data: Dictionary) -> void:
@@ -816,6 +854,11 @@ func deserialize_player(data: Dictionary) -> void:
 	var rp: Array = data.get("respawn", [])
 	if rp.size() == 3:
 		respawn_position = Vector3(float(rp[0]), float(rp[1]), float(rp[2]))
+	var ad: Variant = data.get("active_dungeon", null)
+	if ad is Dictionary:
+		active_dungeon = (ad as Dictionary).duplicate(true)
+	else:
+		active_dungeon.clear()
 	if data.has("stats"):
 		survival_stats.deserialize(data["stats"])
 	if data.has("skills"):

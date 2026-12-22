@@ -31,6 +31,8 @@ func initialize(world_seed: int, target: Node3D) -> void:
 func _process(_delta: float) -> void:
 	if generator == null or _target_node == null or not is_instance_valid(_target_node):
 		return
+	if _target_node.global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
+		return
 	update_around_position(_target_node.global_position)
 
 

@@ -97,6 +97,7 @@ func _ensure_initial_pointer_lock() -> void:
 
 
 func _exit_tree() -> void:
+	DungeonPortal.reset_runtime_state()
 	WebPlatformBridge.set_leave_guard(false)
 	GameConfig.bots_enabled = _prev_bots_enabled
 

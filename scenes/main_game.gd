@@ -79,6 +79,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	DungeonPortal.reset_runtime_state()
 	WebPlatformBridge.set_leave_guard(false)
 
 
@@ -205,6 +206,7 @@ func _setup_world_and_systems() -> void:
 	player.name = "Player"
 	add_child(player)
 
+	DungeonPortal.reset_runtime_state()
 	world_streamer.initialize(SaveManager.active_world_seed, player)
 	var origin_y: float = world_streamer.get_height_at(0.0, 0.0)
 	sacrificial_stones.global_position = Vector3(0.0, origin_y, 0.0)
@@ -212,6 +214,30 @@ func _setup_world_and_systems() -> void:
 
 	if not SaveManager.player_state.is_empty():
 		player.deserialize_player(SaveManager.player_state)
+		if not player.active_dungeon.is_empty():
+			var restored: bool = DungeonPortal.restore_saved_dungeon(self, player, player.active_dungeon)
+			if restored:
+				var rpos: Variant = player.active_dungeon.get("return_pos", [])
+				if rpos is Array and (rpos as Array).size() == 3:
+					var ra: Array = rpos as Array
+					world_streamer.update_around_position(Vector3(float(ra[0]), float(ra[1]), float(ra[2])))
+			else:
+				player.active_dungeon.clear()
+				world_streamer.update_around_position(player.respawn_position)
+				var fb_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
+				player.global_position = Vector3(player.respawn_position.x, fb_y, player.respawn_position.z)
+				player.snap_to_ground(fb_y)
+		elif player.global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
+			# Rescue legacy saves saved inside sky-pocket before active_dungeon persistence existed
+			world_streamer.update_around_position(player.respawn_position)
+			var rescue_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
+			player.global_position = Vector3(player.respawn_position.x, rescue_y, player.respawn_position.z)
+			player.snap_to_ground(rescue_y)
+		else:
+			world_streamer.update_around_position(player.global_position)
+			var safe_y: float = maxf(player.global_position.y, world_streamer.get_height_at(player.global_position.x, player.global_position.z) + 0.25)
+			player.global_position.y = safe_y
+			player.snap_to_ground(safe_y)
 	else:
 		player.global_position = player.respawn_position
 		world_streamer.update_around_position(player.global_position)

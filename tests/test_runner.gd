@@ -2005,6 +2005,64 @@ func _test_v8_gameplay_fixes() -> void:
 	var avg_slope: float = slope_sum / maxf(1.0, float(m_count))
 	_assert(m_count >= 30 and max_mh > 24.0 and avg_slope < 0.80, "Snow mountains are broad & walkable (count=%d, max_h=%.1f, avg_slope=%.3f)" % [m_count, max_mh, avg_slope])
 
+	# 7. Tomb exit after surface portal unloaded + save/reload inside tomb + legacy sky-save rescue
+	var p_scn_d: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var tp: PlayerController = p_scn_d.instantiate() as PlayerController
+	add_child(tp)
+	await get_tree().process_frame
+	tp.global_position = Vector3(12.0, 6.5, -8.0)
+	var t_portal: DungeonPortal = DungeonPortal.new()
+	t_portal.setup(&"burial_chamber", 5, 5, SaveManager.active_world_seed)
+	add_child(t_portal)
+	await get_tree().process_frame
+	var entered_t: bool = t_portal.enter_dungeon(tp, true)
+	var saved_state: Dictionary = tp.serialize_player()
+	var interior_ref: Node3D = t_portal._interior_root
+	var t_did: String = t_portal.dungeon_id
+	t_portal.queue_free()
+	await get_tree().process_frame
+	var exit_pad: Node = interior_ref.get_node_or_null("DungeonExitPad") if interior_ref != null else null
+	var pad_ok: bool = exit_pad != null and not String(exit_pad.call(&"get_interact_prompt")).is_empty() and (exit_pad as StaticBody3D).collision_layer == 16
+	if exit_pad != null:
+		exit_pad.call(&"interact", tp)
+	var exited_after_free: bool = tp.global_position.distance_to(Vector3(12.0, 6.5, -8.0)) < 1.0 and tp.active_dungeon.is_empty()
+	_assert(entered_t and saved_state.has("active_dungeon") and pad_ok and exited_after_free, "DungeonExitPad exits cleanly with [E] even after surface DungeonPortal chunk unloads")
+	if interior_ref != null and is_instance_valid(interior_ref):
+		interior_ref.queue_free()
+	DungeonPortal._active_dungeon_interiors.erase(t_did)
+	DungeonPortal.reset_runtime_state()
+	tp.queue_free()
+	await get_tree().process_frame
+
+	var prev_ps: Dictionary = SaveManager.player_state
+	SaveManager.player_state = saved_state
+	var mg_scn: PackedScene = load("res://scenes/main_game.tscn") as PackedScene
+	var mg_tomb: Node = mg_scn.instantiate()
+	add_child(mg_tomb)
+	for _f: int in range(20):
+		await get_tree().physics_frame
+	var rp: PlayerController = mg_tomb.player
+	var stayed_on_tomb_floor: bool = rp.global_position.y >= 799.0 and not rp.active_dungeon.is_empty() and rp.health_component.hp >= rp.health_component.max_hp - 0.1
+	var reloaded_interior: Node3D = DungeonPortal._active_dungeon_interiors.get(t_did, null) as Node3D
+	var reloaded_pad: Node = reloaded_interior.get_node_or_null("DungeonExitPad") if (reloaded_interior != null and is_instance_valid(reloaded_interior)) else null
+	if reloaded_pad != null:
+		reloaded_pad.call(&"interact", rp)
+	var reload_exit_ok: bool = reloaded_pad != null and rp.global_position.y < 100.0 and rp.active_dungeon.is_empty()
+	_assert(stayed_on_tomb_floor and reload_exit_ok, "Reloading save inside tomb restores solid floor (y=%.2f) and lets player exit to surface" % rp.global_position.y)
+	mg_tomb.queue_free()
+	await get_tree().process_frame
+
+	SaveManager.player_state = {"pos": [-1200.0, 800.6, 600.0], "respawn": [0.0, 7.5, 4.0]}
+	var mg_rescue: Node = mg_scn.instantiate()
+	add_child(mg_rescue)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var rescue_ok: bool = mg_rescue.player.global_position.y < 100.0 and mg_rescue.player.active_dungeon.is_empty()
+	_assert(rescue_ok, "Legacy sky-pocket save without active_dungeon rescued safely onto surface (y=%.2f)" % mg_rescue.player.global_position.y)
+	mg_rescue.queue_free()
+	SaveManager.player_state = prev_ps
+	await get_tree().process_frame
+
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()
