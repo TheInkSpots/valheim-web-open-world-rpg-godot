@@ -194,7 +194,9 @@ func compute_bow_preview_arc(aim_origin: Vector3, aim_dir: Vector3, steps: int =
 	var hit_normal: Vector3 = Vector3.UP
 	var step_dt: float = 0.055
 	var space: PhysicsDirectSpaceState3D = owner_body.get_world_3d().direct_space_state if (owner_body != null and owner_body.is_inside_tree()) else null
-	var exclude_rids: Array[RID] = [owner_body.get_rid()] if owner_body != null else []
+	var exclude_rids: Array[RID] = []
+	if owner_body != null:
+		exclude_rids.append(owner_body.get_rid())
 
 	for _i: int in range(maxi(2, steps)):
 		vel.y -= 16.0 * bow_grav * step_dt

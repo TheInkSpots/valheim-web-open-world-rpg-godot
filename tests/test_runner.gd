@@ -2217,7 +2217,8 @@ func _test_v8_visuals_and_anim() -> void:
 	var orm_bound: bool = false
 	for mn: Node in player.visual_adapter.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = mn as MeshInstance3D
-		if mi.material_override is ShaderMaterial and bool((mi.material_override as ShaderMaterial).get_shader_parameter(&"has_orm_tex")):
+		var mat0: Material = mi.get_surface_override_material(0) if mi.mesh != null and mi.mesh.get_surface_count() > 0 else mi.material_override
+		if mat0 is ShaderMaterial and bool((mat0 as ShaderMaterial).get_shader_parameter(&"has_orm_tex")):
 			orm_bound = true
 			break
 	_assert(orm_bound, "Gritty Viking PBR GLB binds packed ORM texture to character_pbr_rim.gdshader")
