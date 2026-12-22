@@ -2063,6 +2063,84 @@ func _test_v8_gameplay_fixes() -> void:
 	SaveManager.player_state = prev_ps
 	await get_tree().process_frame
 
+	# 8. Destroy & recycle materials for player-built structures and world-generated ruins
+	var rec_bs: BuildSystem = BuildSystem.new()
+	var rec_host: Node3D = Node3D.new()
+	add_child(rec_bs)
+	add_child(rec_host)
+	var pre_loot_count: int = get_tree().get_nodes_in_group(&"loot_pickups").size()
+	var r_chest: BuildPiece = rec_bs.spawn_piece("rec_chest_1", ItemDatabase.get_build_piece(&"wood_chest"), Vector3(0.0, 0.0, 0.0), 0.0)
+	SaveManager.record_building_placed(r_chest.serialize())
+	r_chest.deposit_to_chest(&"stone", 5)
+	var big_hit: DamageData = DamageData.create(999.0, DamageData.DamageType.BLUNT, 0.0, 0.0)
+	big_hit.is_chop = true
+	var dealt_bp: float = r_chest.take_damage(big_hit)
+	await get_tree().process_frame
+	var found_wood: int = 0
+	var found_stone: int = 0
+	for ln: Node in get_tree().get_nodes_in_group(&"loot_pickups"):
+		if ln is LootPickup:
+			var lp: LootPickup = ln as LootPickup
+			if lp.loot_uid.begins_with("rec_rec_chest_1_"):
+				if lp.item_id == &"wood":
+					found_wood += lp.amount
+				elif lp.item_id == &"stone":
+					found_stone += lp.amount
+				lp.queue_free()
+	var bp_removed: bool = true
+	for b_entry: Variant in SaveManager.world_deltas.get("placed_buildings", []):
+		if b_entry is Dictionary and String((b_entry as Dictionary).get("uid", "")) == "rec_chest_1":
+			bp_removed = false
+	_assert(dealt_bp > 0.0 and bp_removed and found_wood >= 10 and found_stone >= 5, "Destroying player BuildPiece recycles cost & chest contents (wood=%d, stone=%d, pre=%d)" % [found_wood, found_stone, pre_loot_count])
+
+	var full_p: PlayerController = p_scn_d.instantiate() as PlayerController
+	add_child(full_p)
+	await get_tree().process_frame
+	for si: int in range(InventoryComponent.TOTAL_SLOTS):
+		full_p.inventory_component.slots[si] = {"id": &"stone_axe", "amount": 1, "quality": 1, "durability": 100.0}
+	var overflow_wall: BuildPiece = rec_bs.spawn_piece("rec_ovf_wall", ItemDatabase.get_build_piece(&"wood_wall"), Vector3(4.0, 0.0, 0.0), 0.0)
+	overflow_wall.destroy_and_recycle(full_p)
+	await get_tree().process_frame
+	var ovf_wood: int = 0
+	for ln: Node in get_tree().get_nodes_in_group(&"loot_pickups"):
+		if ln is LootPickup and (ln as LootPickup).loot_uid.begins_with("rec_rec_ovf_wall_"):
+			if (ln as LootPickup).item_id == &"wood":
+				ovf_wood += (ln as LootPickup).amount
+			ln.queue_free()
+	_assert(ovf_wood >= 2, "Hammer recycling with full inventory drops overflow wood cleanly (%d)" % ovf_wood)
+
+	full_p.inventory_component.slots[0] = null
+	var ruin_a: StaticBody3D = POISpawner.build_ruin(rec_host, {"pos": Vector3(0.0, 0.0, 0.0), "type": &"ruin_meadows_shack", "rot_y": 0.0, "biome": 0}, 321, "99,99")
+	var ruin_parts: Array[RuinPart] = []
+	for ch: Node in ruin_a.get_children():
+		if ch is RuinPart:
+			ruin_parts.append(ch as RuinPart)
+	var parts_meta_ok: bool = ruin_parts.size() == 4
+	for rp_item: RuinPart in ruin_parts:
+		if rp_item.collision_layer != 1 or not rp_item.is_in_group(&"world_ruins") or rp_item.is_in_group(&"build_pieces"):
+			parts_meta_ok = false
+	var rp0_uid: String = ruin_parts[0].uid
+	var rp1_uid: String = ruin_parts[1].uid
+	ruin_parts[0].take_damage(big_hit)
+	var pre_wood_bag: int = full_p.inventory_component.get_item_count(&"wood")
+	ruin_parts[1].destroy_and_recycle(full_p)
+	var post_wood_bag: int = full_p.inventory_component.get_item_count(&"wood")
+	await get_tree().process_frame
+	for ln: Node in get_tree().get_nodes_in_group(&"loot_pickups"):
+		if ln is LootPickup and (ln as LootPickup).loot_uid.begins_with("ruin_%s_" % rp0_uid):
+			ln.queue_free()
+	var removed_saved: bool = SaveManager.is_harvestable_removed("99,99", rp0_uid) and SaveManager.is_harvestable_removed("99,99", rp1_uid)
+	var ruin_b: StaticBody3D = POISpawner.build_ruin(rec_host, {"pos": Vector3(0.0, 0.0, 0.0), "type": &"ruin_meadows_shack", "rot_y": 0.0, "biome": 0}, 321, "99,99")
+	var rem_parts: int = 0
+	for ch: Node in ruin_b.get_children():
+		if ch is RuinPart:
+			rem_parts += 1
+	_assert(parts_meta_ok and post_wood_bag > pre_wood_bag and removed_saved and rem_parts == 2, "World-generated RuinParts destroy/recycle materials and stay demolished on reload (parts=%d->%d, wood+%d)" % [ruin_parts.size(), rem_parts, post_wood_bag - pre_wood_bag])
+	full_p.queue_free()
+	rec_host.queue_free()
+	rec_bs.queue_free()
+	await get_tree().process_frame
+
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()

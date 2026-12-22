@@ -39,6 +39,10 @@ func remove_harvestable_by_uid(uid: String) -> void:
 		_harvestables.erase(uid)
 
 
+func register_destructible(uid: String, node: Node) -> void:
+	_harvestables[uid] = node
+
+
 func apply_remote_harvestable_damage(uid: String, new_hp: float) -> void:
 	if _harvestables.has(uid):
 		var node: Node = _harvestables[uid]

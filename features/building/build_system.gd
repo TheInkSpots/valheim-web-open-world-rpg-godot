@@ -274,27 +274,30 @@ func spawn_piece(uid: String, data: BuildPieceData, world_pos: Vector3, rot_y: f
 	return piece
 
 
+func untrack_piece(piece: BuildPiece) -> void:
+	_placed_pieces.erase(piece)
+
+
 func try_dismantle_piece(player: PlayerController) -> bool:
 	var cam: Camera3D = player.camera
 	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
 	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
 		cam.global_position,
 		cam.global_position - cam.global_transform.basis.z * (PLACE_MAX_DISTANCE + 4.0),
-		2 # Layer 2: Building
+		1 | 2 # Layer 1: World Ruins + Layer 2: Player Buildings
 	)
+	ray.exclude = [player.get_rid()]
 	var hit: Dictionary = space.intersect_ray(ray)
-	if hit.is_empty() or not (hit["collider"] is BuildPiece):
+	if hit.is_empty():
 		return false
-	var piece: BuildPiece = hit["collider"] as BuildPiece
-	if piece.piece_data != null:
-		for mat_id: StringName in piece.piece_data.cost.keys():
-			player.inventory_component.add_item(mat_id, int(piece.piece_data.cost[mat_id]))
-	SaveManager.remove_building_by_uid(piece.uid)
-	NetworkManager.broadcast_world_delta(&"remove_building", {"uid": piece.uid})
-	_placed_pieces.erase(piece)
-	piece.queue_free()
-	ProceduralAudio.play_sfx(&"chop_wood", -8.0)
-	return true
+	var col: Object = hit["collider"]
+	if col is BuildPiece:
+		(col as BuildPiece).destroy_and_recycle(player)
+		return true
+	if col is RuinPart:
+		(col as RuinPart).destroy_and_recycle(player)
+		return true
+	return false
 
 
 func _snap_to_piece(existing: BuildPiece, raw_pos: Vector3, data: BuildPieceData) -> Vector3:

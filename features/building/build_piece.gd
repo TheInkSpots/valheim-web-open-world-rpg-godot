@@ -40,6 +40,7 @@ var _flame_mesh: MeshInstance3D
 var _door_leaf_col: CollisionShape3D = null
 var _door_leaf_nodes: Array[Node3D] = []
 var _door_tween: Tween = null
+var _destroyed: bool = false
 
 
 static func station_name_to_type(sname: StringName) -> StationType:
@@ -161,6 +162,88 @@ func _physics_process(delta: float) -> void:
 
 func is_lit_fire() -> bool:
 	return piece_data != null and piece_data.emits_heat and fire_lit
+
+
+func get_extra_recycle_items() -> Dictionary:
+	var extra: Dictionary = {}
+	for entry: Dictionary in chest_items:
+		var iid: StringName = StringName(entry.get("id", &""))
+		var amt: int = int(entry.get("amount", 0))
+		if iid != &"" and amt > 0:
+			extra[iid] = int(extra.get(iid, 0)) + amt
+	return extra
+
+
+func take_damage(data: DamageData) -> float:
+	if _destroyed or data == null:
+		return 0.0
+	var is_stone: bool = piece_data != null and piece_data.material_tier in [
+		BuildPieceData.MaterialTier.STONE,
+		BuildPieceData.MaterialTier.WOOD_IRON,
+		BuildPieceData.MaterialTier.BLACK_MARBLE,
+	]
+	var tool_bonus: float = 1.5 if ((is_stone and data.is_pickaxe) or (not is_stone and data.is_chop)) else 1.0
+	var dealt: float = maxf(6.0, data.amount * tool_bonus)
+	current_hp -= dealt
+	var tree: SceneTree = get_tree()
+	if tree != null and tree.current_scene != null:
+		DamagePopup3D.spawn(tree.current_scene, global_position + Vector3(0.0, 0.8, 0.0), "%d" % int(round(dealt)), &"normal")
+	ProceduralAudio.play_sfx_3d(&"mine_rock" if is_stone else &"chop_wood", global_position, -6.0)
+	if current_hp <= 0.0:
+		destroy_and_recycle(null)
+	return dealt
+
+
+func destroy_and_recycle(refund_player: PlayerController = null) -> Dictionary:
+	if _destroyed:
+		return {}
+	_destroyed = true
+	var recycled: Dictionary = {}
+	if piece_data != null:
+		for mat_var: Variant in piece_data.cost.keys():
+			var mid: StringName = StringName(mat_var)
+			recycled[mid] = int(recycled.get(mid, 0)) + int(piece_data.cost[mat_var])
+	var extras: Dictionary = get_extra_recycle_items()
+	for ex_var: Variant in extras.keys():
+		var eid: StringName = StringName(ex_var)
+		recycled[eid] = int(recycled.get(eid, 0)) + int(extras[ex_var])
+
+	var tree: SceneTree = get_tree()
+	var summary: PackedStringArray = PackedStringArray()
+	var idx: int = 0
+	for mat_var: Variant in recycled.keys():
+		var mat_id: StringName = StringName(mat_var)
+		var amt: int = int(recycled[mat_var])
+		if amt <= 0:
+			continue
+		summary.append("%s x%d" % [String(mat_id).replace("_", " ").capitalize(), amt])
+		var leftover: int = amt
+		if refund_player != null and is_instance_valid(refund_player) and refund_player.inventory_component != null:
+			var inv: InventoryComponent = refund_player.inventory_component
+			var before: int = inv.get_item_count(mat_id)
+			inv.add_item(mat_id, amt)
+			leftover = maxi(0, amt - (inv.get_item_count(mat_id) - before))
+		if leftover > 0 and tree != null:
+			var offset: Vector3 = Vector3(float(idx % 3 - 1) * 0.45, 0.6, float(idx / 3) * 0.45)
+			LootPickup.spawn_synced(tree, mat_id, leftover, global_position + offset, "rec_%s_%d" % [uid, idx], true)
+		idx += 1
+
+	chest_items.clear()
+	SaveManager.remove_building_by_uid(uid)
+	NetworkManager.broadcast_world_delta(&"remove_building", {"uid": uid})
+	if get_parent() != null and get_parent().has_method(&"untrack_piece"):
+		get_parent().call(&"untrack_piece", self)
+	var is_stone: bool = piece_data != null and piece_data.material_tier in [
+		BuildPieceData.MaterialTier.STONE,
+		BuildPieceData.MaterialTier.WOOD_IRON,
+		BuildPieceData.MaterialTier.BLACK_MARBLE,
+	]
+	ProceduralAudio.play_sfx_3d(&"mine_rock" if is_stone else &"chop_wood", global_position, -4.0)
+	if not summary.is_empty():
+		var dname: String = piece_data.display_name if piece_data != null else String(piece_id)
+		EventBus.notification_posted.emit("Recycled %s (%s)" % [dname, ", ".join(summary)], Color(0.68, 0.94, 0.68))
+	queue_free()
+	return recycled
 
 
 func set_door_open(open_state: bool, animate: bool = true) -> void:

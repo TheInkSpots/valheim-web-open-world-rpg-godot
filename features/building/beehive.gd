@@ -219,3 +219,10 @@ func _build_beehive_extras() -> void:
 	dot.height = 0.08
 	_bee_particles.draw_pass_1 = dot
 	add_child(_bee_particles)
+
+
+func get_extra_recycle_items() -> Dictionary:
+	var extra: Dictionary = super.get_extra_recycle_items()
+	if honey_count > 0:
+		extra[&"honey"] = int(extra.get(&"honey", 0)) + honey_count
+	return extra

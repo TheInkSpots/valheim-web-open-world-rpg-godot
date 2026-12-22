@@ -319,3 +319,14 @@ func interact(player: Node) -> void:
 		_fuel_hatch.set_script(hatch_script)
 		_fuel_hatch.set(&"station", self)
 		add_child(_fuel_hatch)
+
+
+func get_extra_recycle_items() -> Dictionary:
+	var extra: Dictionary = super.get_extra_recycle_items()
+	if config != null and config.requires_fuel and fuel > 0:
+		extra[config.fuel_item] = int(extra.get(config.fuel_item, 0)) + fuel
+	for item_id: StringName in input_queue:
+		extra[item_id] = int(extra.get(item_id, 0)) + 1
+	for item_id: StringName in output_buffer:
+		extra[item_id] = int(extra.get(item_id, 0)) + 1
+	return extra

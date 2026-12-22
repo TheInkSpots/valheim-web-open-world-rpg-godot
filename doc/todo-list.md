@@ -119,6 +119,8 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Free-architecture building: removed Structural Integrity support graph/hover colors/collapse and Smoke Simulation (`smoke_volume.gd` deleted, `emits_smoke` removed from `ProcessorConfig` & `.tres` configs); added 6 doors & windows (`41` pieces total) with hinged GLB animation & synced `toggle_door` delta; enabled building onto `world_ruins` surfaces (without adding ruins to `"build_pieces"`)
 - [x] Last Death Location map markers (`SaveManager.last_death_pos`, bright magenta X on `WorldMapOverlay` and rim-clamped X on `HudCircularMinimap`)
 - [x] Bigger, gentler walkable snow mountains (`WorldSeedGenerator` `FRACTAL_FBM` massifs at `frequency = 0.0011`, `Biome.MOUNTAINS` at `h > 20.0`, `PlayerController.floor_max_angle = 48°`)
+- [x] Tomb exit & save/reload fixes (`DungeonExitPad` self-contained exit doorway on Layer `16` after surface chunk unloads, paused `WorldStreamer` inside sky-pocket, persisted `active_dungeon` with floor restoration & legacy sky-save rescue)
+- [x] Destroy & recycle materials on both player-built structures (`BuildPiece.take_damage` / `destroy_and_recycle`, chest/processor/beehive contents refunded, full-bag overflow drops as `LootPickup`) and world-generated ruins (`RuinPart` on Layer `1` / `"world_ruins"`, Hammer `[RMB]` + melee tool recycling with `1.5x` axe/pickaxe bonus, persisted in `removed_harvestables`)
 
 ## Not Done / Future Work (`[ ]`)
 - [ ] Additional dungeon biomes (Infested Mines, Frost Caves)
