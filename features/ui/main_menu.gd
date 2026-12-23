@@ -24,6 +24,7 @@ var _mute_btn: Button = null
 var _lang_btn: Button = null
 var _status_is_default: bool = true
 
+var _player_name_input: LineEdit = null
 var _tunnel_url_input: LineEdit = null
 var _room_code_input: LineEdit = null
 var _status_label: Label = null
@@ -246,7 +247,7 @@ func _build_ui_overlay() -> void:
 	var coop_card: PanelContainer = PanelContainer.new()
 	coop_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	coop_card.offset_left = -456
-	coop_card.offset_top = -198
+	coop_card.offset_top = -236
 	coop_card.offset_right = -24
 	coop_card.offset_bottom = -20
 	coop_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.86), Color(0.73, 0.55, 0.31, 0.90), 8, 12, 2))
@@ -261,6 +262,12 @@ func _build_ui_overlay() -> void:
 	chdr.add_theme_font_size_override("font_size", 12)
 	chdr.modulate = Color(0.95, 0.82, 0.46)
 	cvb.add_child(chdr)
+
+	_player_name_input = LineEdit.new()
+	_player_name_input.placeholder_text = "Your Name (empty = random Viking_XXXX)"
+	_player_name_input.max_length = 20
+	_player_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cvb.add_child(_player_name_input)
 
 	var url_row: HBoxContainer = HBoxContainer.new()
 	url_row.add_theme_constant_override("separation", 6)
@@ -333,6 +340,8 @@ func _build_ui_overlay() -> void:
 	)
 	_char_panel.character_selected.connect(func(cd: Dictionary) -> void:
 		NetworkManager.local_player_name = String(cd.get("name", "Bjorn"))
+		if _player_name_input != null:
+			_player_name_input.text = NetworkManager.local_player_name
 		_refresh_continue_state()
 		_status_is_default = false
 		_status_label.text = tr("MENU_STATUS_ACTIVE_VIKING_FMT") % NetworkManager.local_player_name
@@ -448,12 +457,27 @@ func _on_language_changed(_locale: String) -> void:
 		_status_label.text = tr("MENU_STATUS_READY")
 
 
+func _resolve_player_name() -> String:
+	var raw: String = _player_name_input.text.strip_edges().left(20) if _player_name_input != null else ""
+	if raw.is_empty():
+		raw = "Viking_%04d" % randi_range(1000, 9999)
+		if _player_name_input != null:
+			_player_name_input.text = raw
+	NetworkManager.local_player_name = raw
+	if not ProfileStore.active_character.is_empty():
+		ProfileStore.active_character["name"] = raw
+	return raw
+
+
 func _apply_launch_query_params() -> void:
 	var url_ws: String = WebPlatformBridge.get_query_param("ws", WebPlatformBridge.get_query_param("signal", ""))
 	var url_room: String = WebPlatformBridge.get_query_param("room", "")
 	var url_name: String = WebPlatformBridge.get_query_param("name", "")
 	if not url_name.is_empty():
-		NetworkManager.local_player_name = url_name.strip_edges().left(20)
+		var clean_name: String = url_name.strip_edges().left(20)
+		NetworkManager.local_player_name = clean_name
+		if _player_name_input != null:
+			_player_name_input.text = clean_name
 	if not url_room.is_empty():
 		_room_code_input.text = url_room.strip_edges().to_upper()
 	if not url_ws.is_empty():
@@ -462,6 +486,8 @@ func _apply_launch_query_params() -> void:
 		_status_label.text = tr("MENU_STATUS_TUNNEL_LOADED")
 	elif not NetworkManager.signaling_url.is_empty():
 		_tunnel_url_input.text = NetworkManager.signaling_url
+	else:
+		_tunnel_url_input.text = NetworkManager.DEFAULT_SIGNALING_URL
 
 
 func _wire_network_signals() -> void:
@@ -495,7 +521,7 @@ func _on_launch_solo(wname: String, seed_txt: String, is_load: bool, modifiers: 
 	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
 		WebPlatformBridge.request_pointer_lock()
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	var w_seed: int = 0
 	if is_load and SaveManager.load_world(wname):
 		w_seed = SaveManager.active_world_seed
@@ -547,7 +573,7 @@ func _on_cancel_p2p() -> void:
 
 func _on_quick_coop_webrtc() -> void:
 	ProceduralAudio.unlock_audio()
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	if NetworkManager.quick_play_webrtc_room(_tunnel_url_input.text, _room_code_input.text) == OK:
 		_set_connecting_state(true, tr("MENU_STATUS_CONNECTING_FMT") % NetworkManager.signaling_url)
 
@@ -569,7 +595,7 @@ func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, roo
 	_tunnel_url_input.text = tunnel_url
 	_room_code_input.text = room_code
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	if NetworkManager.host_webrtc_room(tunnel_url, room_code) == OK:
 		_set_connecting_state(true, tr("MENU_STATUS_HOSTING_FMT") % room_code)
 
@@ -580,7 +606,7 @@ func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
 		WebPlatformBridge.request_pointer_lock()
 	_tunnel_url_input.text = tunnel_url
 	_room_code_input.text = room_code
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	if NetworkManager.join_webrtc_room(tunnel_url, room_code) == OK:
 		_set_connecting_state(true, tr("MENU_STATUS_JOINING_FMT") % room_code)
 
@@ -606,7 +632,7 @@ func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modif
 	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
 		WebPlatformBridge.request_pointer_lock()
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	var w_seed: int = SaveManager.start_new_world(wname, seed_txt)
 	WorldClock.reset_clock(w_seed)
 	ProfileStore.save_world_meta(SaveManager.active_world_name, seed_txt, modifiers, 1, 0)
@@ -619,7 +645,7 @@ func _on_join_ws_panel(ws_url: String) -> void:
 	ProceduralAudio.unlock_audio()
 	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
 		WebPlatformBridge.request_pointer_lock()
-	NetworkManager.local_player_name = String(ProfileStore.active_character.get("name", "Bjorn"))
+	_resolve_player_name()
 	if NetworkManager.join_websocket_server(ws_url) == OK:
 		_begin_world_transition("res://scenes/main_game.tscn")
 

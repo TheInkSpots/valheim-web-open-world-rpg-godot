@@ -33,6 +33,7 @@ const MAX_CHAT_HISTORY: int = 100
 const MAX_CHAT_LEN: int = 180
 const MAX_DEBUG_LOGS: int = 40
 const DEFAULT_ROOM_CODE: String = "MIDGARD"
+const DEFAULT_SIGNALING_URL: String = "wss://valheim.298787.xyz"
 const DEFAULT_ICE_SERVERS: Array = [
 	{"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"]},
 ]

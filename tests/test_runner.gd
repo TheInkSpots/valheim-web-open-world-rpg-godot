@@ -302,6 +302,13 @@ func _test_scene_instantiation() -> void:
 	await get_tree().process_frame
 	_assert(menu_inst.is_inside_tree(), "MainMenu enters tree without errors")
 	_assert(menu_inst._tunnel_url_input != null and menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu shows WebRTC Tunnel URL input immediately")
+	_assert(menu_inst._tunnel_url_input.text == NetworkManager.DEFAULT_SIGNALING_URL and NetworkManager.DEFAULT_SIGNALING_URL == "wss://valheim.298787.xyz", "MainMenu pre-fills default Cloudflare Worker signaling URL")
+	_assert(menu_inst._player_name_input != null and menu_inst._player_name_input.is_visible_in_tree(), "MainMenu shows player name input immediately")
+	menu_inst._player_name_input.text = ""
+	var rnd_name: String = menu_inst._resolve_player_name()
+	menu_inst._player_name_input.text = "  Freya  "
+	var typed_name: String = menu_inst._resolve_player_name()
+	_assert(rnd_name.begins_with("Viking_") and typed_name == "Freya", "MainMenu assigns random Viking_XXXX when name empty and trims typed name")
 	_assert(menu_inst._room_code_input != null and menu_inst._room_code_input.is_visible_in_tree(), "MainMenu shows Room Code input immediately")
 	_assert(menu_inst._status_label != null and menu_inst._status_label.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART, "MainMenu status label wraps diagnostic messages")
 	menu_inst.queue_free()

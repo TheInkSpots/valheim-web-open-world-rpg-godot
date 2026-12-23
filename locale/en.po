@@ -94,7 +94,7 @@ msgstr "QUICK CO-OP  (WebRTC P2P / Tunnel)"
 
 #. https://tunnel.trycloudflare.com or wss://...
 msgid "MENU_TUNNEL_PLACEHOLDER"
-msgstr "https://tunnel.trycloudflare.com or wss://..."
+msgstr "wss://valheim.298787.xyz"
 
 #. Test
 msgid "MENU_TEST"

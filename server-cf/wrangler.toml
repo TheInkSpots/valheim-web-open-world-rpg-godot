@@ -1,0 +1,12 @@
+name = "valheim-signaling"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+[durable_objects]
+bindings = [
+  { name = "SIGNALING", class_name = "SignalingHub" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalingHub"]

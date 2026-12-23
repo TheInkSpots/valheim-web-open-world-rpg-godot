@@ -94,7 +94,7 @@ msgstr "快速連線合作  (WebRTC P2P / 通道)"
 
 #. https://tunnel.trycloudflare.com or wss://...
 msgid "MENU_TUNNEL_PLACEHOLDER"
-msgstr "https://tunnel.trycloudflare.com 或 wss://..."
+msgstr "wss://valheim.298787.xyz"
 
 #. Test
 msgid "MENU_TEST"
