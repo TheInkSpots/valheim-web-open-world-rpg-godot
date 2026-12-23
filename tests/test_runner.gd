@@ -301,7 +301,10 @@ func _test_scene_instantiation() -> void:
 	add_child(menu_inst)
 	await get_tree().process_frame
 	_assert(menu_inst.is_inside_tree(), "MainMenu enters tree without errors")
-	_assert(menu_inst._tunnel_url_input != null and menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu shows WebRTC Tunnel URL input immediately")
+	_assert(menu_inst._custom_url_check != null and not menu_inst._custom_url_check.button_pressed and not menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu hides WebRTC Tunnel URL by default until checkbox is ticked")
+	menu_inst._custom_url_check.button_pressed = true
+	await get_tree().process_frame
+	_assert(menu_inst._tunnel_url_input != null and menu_inst._tunnel_url_input.is_visible_in_tree(), "MainMenu shows WebRTC Tunnel URL input when checkbox is ticked")
 	_assert(menu_inst._tunnel_url_input.text == NetworkManager.DEFAULT_SIGNALING_URL and NetworkManager.DEFAULT_SIGNALING_URL == "wss://valheim.298787.xyz", "MainMenu pre-fills default Cloudflare Worker signaling URL")
 	_assert(menu_inst._player_name_input != null and menu_inst._player_name_input.is_visible_in_tree(), "MainMenu shows player name input immediately")
 	menu_inst._player_name_input.text = ""

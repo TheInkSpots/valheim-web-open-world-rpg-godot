@@ -25,6 +25,7 @@ var _lang_btn: Button = null
 var _status_is_default: bool = true
 
 var _player_name_input: LineEdit = null
+var _custom_url_check: CheckBox = null
 var _tunnel_url_input: LineEdit = null
 var _room_code_input: LineEdit = null
 var _status_label: Label = null
@@ -257,11 +258,20 @@ func _build_ui_overlay() -> void:
 	cvb.add_theme_constant_override("separation", 6)
 	coop_card.add_child(cvb)
 
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 6)
+	cvb.add_child(hdr_row)
 	var chdr: Label = Label.new()
 	chdr.text = "MENU_COOP_HEADER"
+	chdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chdr.add_theme_font_size_override("font_size", 12)
 	chdr.modulate = Color(0.95, 0.82, 0.46)
-	cvb.add_child(chdr)
+	hdr_row.add_child(chdr)
+	_custom_url_check = CheckBox.new()
+	_custom_url_check.text = "Custom Server URL"
+	_custom_url_check.add_theme_font_size_override("font_size", 10)
+	_custom_url_check.button_pressed = false
+	hdr_row.add_child(_custom_url_check)
 
 	_player_name_input = LineEdit.new()
 	_player_name_input.placeholder_text = "Your Name (empty = random Viking_XXXX)"
@@ -271,7 +281,11 @@ func _build_ui_overlay() -> void:
 
 	var url_row: HBoxContainer = HBoxContainer.new()
 	url_row.add_theme_constant_override("separation", 6)
+	url_row.visible = false
 	cvb.add_child(url_row)
+	_custom_url_check.toggled.connect(func(on: bool) -> void:
+		url_row.visible = on
+	)
 	_tunnel_url_input = LineEdit.new()
 	_tunnel_url_input.placeholder_text = "MENU_TUNNEL_PLACEHOLDER"
 	_tunnel_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
