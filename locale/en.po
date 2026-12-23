@@ -408,6 +408,10 @@ msgstr "Online Players & Chat [O]"
 msgid "PAUSE_TASKS"
 msgstr "Toggle Guided Tasks [J]"
 
+#. Open Admin Console
+msgid "PAUSE_ADMIN_CONSOLE"
+msgstr "Open Admin Console"
+
 #. Save World Now
 msgid "PAUSE_SAVE_NOW"
 msgstr "Save World Now"

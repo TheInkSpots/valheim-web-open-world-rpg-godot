@@ -8,6 +8,7 @@ extends CanvasLayer
 signal resume_requested()
 signal social_requested()
 signal tasks_toggled()
+signal admin_console_requested()
 signal save_requested()
 signal save_as_requested(save_name: String)
 signal download_requested()
@@ -143,6 +144,9 @@ func _build_ui() -> void:
 	vbox.add_child(_make_btn("PAUSE_SETTINGS", Color(0.94, 0.88, 0.72), open_settings))
 	vbox.add_child(_make_btn("PAUSE_SOCIAL", Color(0.88, 0.90, 0.94), func() -> void: social_requested.emit()))
 	vbox.add_child(_make_btn("PAUSE_TASKS", Color(0.88, 0.90, 0.94), func() -> void: tasks_toggled.emit()))
+	var admin_btn: Button = _make_btn("PAUSE_ADMIN_CONSOLE", Color(0.98, 0.84, 0.44), func() -> void: admin_console_requested.emit())
+	admin_btn.visible = OS.is_debug_build() or GameConfig.gm_console_enabled
+	vbox.add_child(admin_btn)
 	vbox.add_child(_make_btn("PAUSE_SAVE_NOW", Color(0.84, 0.92, 0.82), func() -> void: save_requested.emit()))
 	vbox.add_child(_make_btn("PAUSE_SAVE_AS", Color(0.84, 0.92, 0.82), open_save_as))
 	if DisplayServer.get_name() != "headless":

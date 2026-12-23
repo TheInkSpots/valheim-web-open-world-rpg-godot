@@ -334,6 +334,12 @@ func _build_pause_overlay() -> void:
 		if task_tracker != null:
 			task_tracker.toggle_tracker()
 	)
+	_pause_layer.admin_console_requested.connect(func() -> void:
+		_close_all_modals()
+		if gm_console != null:
+			gm_console.open_console()
+		_set_ui_mode(gm_console != null and gm_console.is_open())
+	)
 	_pause_layer.save_requested.connect(func() -> void:
 		GameSession.save_now(player)
 	)
@@ -819,6 +825,13 @@ func _on_zone_delta_bundle_received(bundle: Dictionary) -> void:
 					if chunk.chunk_key == ckey:
 						chunk.remove_harvestable_by_uid(h_uid)
 						break
+	var regrow_map: Dictionary = bundle.get("harvestable_regrow_at", {}) as Dictionary
+	for ckey_var: Variant in regrow_map.keys():
+		var ckey: String = String(ckey_var)
+		var cmap: Variant = regrow_map[ckey_var]
+		if cmap is Dictionary:
+			for h_uid_var: Variant in (cmap as Dictionary).keys():
+				SaveManager.set_harvestable_regrow_at(ckey, String(h_uid_var), float((cmap as Dictionary)[h_uid_var]))
 
 
 func _find_chest_by_uid(chest_uid: String) -> Node:

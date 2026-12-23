@@ -4,6 +4,8 @@ extends Node3D
 ## Maintains a 3x3 (radius=1) or 5x5 (radius=2) active chunk grid around the player,
 ## keeping memory well under WebGL budgets while tracking biome transitions and fog-of-war.
 
+const REGROW_CHECK_INTERVAL: float = 2.0
+
 @export var view_radius_chunks: int = 2 # 5x5 chunks = 320m x 320m active area
 
 var generator: WorldSeedGenerator
@@ -11,6 +13,7 @@ var active_chunks: Dictionary = {} # Vector2i -> TerrainChunk
 var _last_player_chunk: Vector2i = Vector2i(999999, 999999)
 var _last_biome: int = -1
 var _target_node: Node3D
+var _regrow_check_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -28,12 +31,29 @@ func initialize(world_seed: int, target: Node3D) -> void:
 		update_around_position(_target_node.global_position)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if generator == null or _target_node == null or not is_instance_valid(_target_node):
 		return
 	if _target_node.global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
 		return
 	update_around_position(_target_node.global_position)
+	_regrow_check_timer += delta
+	if _regrow_check_timer >= REGROW_CHECK_INTERVAL:
+		_regrow_check_timer = 0.0
+		check_harvestable_regrowth()
+
+
+func check_harvestable_regrowth() -> int:
+	var now_s: float = WorldClock.get_total_world_seconds()
+	var respawned: int = 0
+	for chunk: TerrainChunk in active_chunks.values():
+		if not is_instance_valid(chunk):
+			continue
+		var due: PackedStringArray = SaveManager.pop_regrown_harvestables(chunk.chunk_key, now_s)
+		for uid: String in due:
+			if chunk.respawn_harvestable_by_uid(uid):
+				respawned += 1
+	return respawned
 
 
 func update_around_position(world_pos: Vector3) -> void:
@@ -118,7 +138,8 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 		&"remove_harvestable":
 			var ckey: String = String(payload.get("chunk", ""))
 			var uid: String = String(payload.get("uid", ""))
-			SaveManager.record_harvestable_removed(ckey, uid)
+			var regrow_s: float = float(payload.get("regrow_s", -1.0))
+			SaveManager.record_harvestable_removed(ckey, uid, regrow_s)
 			for chunk: TerrainChunk in active_chunks.values():
 				if chunk.chunk_key == ckey:
 					chunk.remove_harvestable_by_uid(uid)

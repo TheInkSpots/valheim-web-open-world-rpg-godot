@@ -408,6 +408,10 @@ msgstr ""
 msgid "PAUSE_TASKS"
 msgstr ""
 
+#. Open Admin Console
+msgid "PAUSE_ADMIN_CONSOLE"
+msgstr ""
+
 #. Save World Now
 msgid "PAUSE_SAVE_NOW"
 msgstr ""

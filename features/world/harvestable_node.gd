@@ -4,6 +4,10 @@ extends StaticBody3D
 ## Supports Valheim tool-tier checks, Wood Cutting / Pickaxes skills, tree felling animation,
 ## and delta persistence via SaveManager.
 
+const REGROW_TREE_SECONDS: float = 900.0 # 15m world time
+const REGROW_MINERAL_SECONDS: float = 1200.0 # 20m world time (ores & rocks)
+const REGROW_BUSH_SECONDS: float = 600.0 # 10m world time
+
 enum NodeKind {
 	TREE,
 	ROCK,
@@ -247,6 +251,18 @@ func get_interact_prompt() -> String:
 	return ""
 
 
+func get_regrow_seconds() -> float:
+	match kind:
+		NodeKind.TREE:
+			return REGROW_TREE_SECONDS
+		NodeKind.ROCK, NodeKind.ORE:
+			return REGROW_MINERAL_SECONDS
+		NodeKind.BERRY_BUSH:
+			return REGROW_BUSH_SECONDS
+		_:
+			return -1.0
+
+
 func interact(player: Node) -> void:
 	if kind == NodeKind.VEGVISIR:
 		var world_streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
@@ -262,8 +278,9 @@ func interact(player: Node) -> void:
 				if kind == NodeKind.BEEHIVE:
 					player.call(&"give_item", &"queen_bee", 1)
 				ProceduralAudio.play_sfx(&"pickup", -8.0)
-				SaveManager.record_harvestable_removed(chunk_key, uid)
-				NetworkManager.broadcast_world_delta(&"remove_harvestable", {"chunk": chunk_key, "uid": uid})
+				var regrow_s: float = get_regrow_seconds()
+				SaveManager.record_harvestable_removed(chunk_key, uid, regrow_s)
+				NetworkManager.broadcast_world_delta(&"remove_harvestable", {"chunk": chunk_key, "uid": uid, "regrow_s": regrow_s})
 				queue_free()
 
 
@@ -328,8 +345,9 @@ func apply_remote_damage(new_hp: float) -> void:
 
 func _complete_harvest() -> void:
 	_is_felling = true
-	SaveManager.record_harvestable_removed(chunk_key, uid)
-	NetworkManager.broadcast_world_delta(&"remove_harvestable", {"chunk": chunk_key, "uid": uid})
+	var regrow_s: float = get_regrow_seconds()
+	SaveManager.record_harvestable_removed(chunk_key, uid, regrow_s)
+	NetworkManager.broadcast_world_delta(&"remove_harvestable", {"chunk": chunk_key, "uid": uid, "regrow_s": regrow_s})
 
 	if kind == NodeKind.TREE and _visual_root != null:
 		# Classic Valheim falling tree tilt before bursting into wood drops

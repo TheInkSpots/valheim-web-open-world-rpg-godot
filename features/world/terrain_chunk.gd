@@ -14,6 +14,7 @@ var chunk_coords: Vector2i = Vector2i.ZERO
 var chunk_key: String = "0,0"
 var _generator: WorldSeedGenerator
 var _harvestables: Dictionary = {} # uid -> HarvestableNode
+var _prop_specs: Dictionary = {} # uid -> {"pos": Vector3, "rot_y": float, "biome": Biome, "roll": float}
 var _landmark_local_pos: Vector2 = Vector2(-9999.0, -9999.0)
 
 
@@ -37,6 +38,27 @@ func remove_harvestable_by_uid(uid: String) -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 		_harvestables.erase(uid)
+
+
+func respawn_harvestable_by_uid(uid: String) -> bool:
+	if _harvestables.has(uid) and is_instance_valid(_harvestables[uid]):
+		return false
+	if not _prop_specs.has(uid):
+		return false
+	var spec: Dictionary = _prop_specs[uid] as Dictionary
+	var local_pos: Vector3 = spec["pos"] as Vector3
+	var world_pos: Vector3 = position + local_pos
+	for bp: Node in get_tree().get_nodes_in_group(&"build_pieces"):
+		if bp is Node3D and (bp as Node3D).global_position.distance_squared_to(world_pos) < 6.25:
+			return false
+	var node: HarvestableNode = _make_biome_harvestable(uid, spec["biome"] as WorldSeedGenerator.Biome, float(spec["roll"]))
+	if node == null:
+		return false
+	add_child(node)
+	node.position = local_pos
+	node.rotation.y = float(spec["rot_y"])
+	_harvestables[uid] = node
+	return true
 
 
 func register_destructible(uid: String, node: Node) -> void:
@@ -360,18 +382,21 @@ func _populate_harvestables() -> void:
 			continue
 
 		var uid: String = "%s_p%d" % [chunk_key, i]
+		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
+		var roll: float = rng.randf()
+		var rot_y: float = rng.randf_range(0.0, TAU)
+		_prop_specs[uid] = {"pos": Vector3(lx, h, lz), "rot_y": rot_y, "biome": biome, "roll": roll}
+		placed_pts.append(local_v)
 		if SaveManager.is_harvestable_removed(chunk_key, uid):
 			continue
 
-		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
-		var node: HarvestableNode = _make_biome_harvestable(uid, biome, rng)
+		var node: HarvestableNode = _make_biome_harvestable(uid, biome, roll)
 		if node == null:
 			continue
 		add_child(node)
 		node.position = Vector3(lx, h, lz)
-		node.rotation.y = rng.randf_range(0.0, TAU)
+		node.rotation.y = rot_y
 		_harvestables[uid] = node
-		placed_pts.append(local_v)
 
 	# Chance to place a Vegvisir Runestone POI pointing to the biome's boss altar
 	if (absi(chunk_coords.x) + absi(chunk_coords.y)) % 3 == 1:
@@ -390,8 +415,7 @@ func _populate_harvestables() -> void:
 					veg.position = Vector3(32.0, vh, 32.0)
 
 
-func _make_biome_harvestable(uid: String, biome: WorldSeedGenerator.Biome, rng: RandomNumberGenerator) -> HarvestableNode:
-	var roll: float = rng.randf()
+func _make_biome_harvestable(uid: String, biome: WorldSeedGenerator.Biome, roll: float) -> HarvestableNode:
 	var node: HarvestableNode = HarvestableNode.new()
 
 	match biome:

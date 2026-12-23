@@ -628,7 +628,6 @@ func _populate_build_pieces() -> void:
 	p.max_hp = 180.0
 	p.cost = {&"wood": 3}
 	p.required_station = &"workbench"
-	p.is_window = true
 	p.color = Color(0.56, 0.40, 0.24)
 	_add_piece(p)
 
@@ -641,7 +640,6 @@ func _populate_build_pieces() -> void:
 	p.max_hp = 220.0
 	p.cost = {&"wood": 2, &"resin": 4}
 	p.required_station = &"workbench"
-	p.is_window = true
 	p.color = Color(0.58, 0.78, 0.88)
 	_add_piece(p)
 
@@ -654,7 +652,6 @@ func _populate_build_pieces() -> void:
 	p.max_hp = 850.0
 	p.cost = {&"stone": 5}
 	p.required_station = &"stonecutter"
-	p.is_window = true
 	p.color = Color(0.52, 0.54, 0.58)
 	p.texture_key = &"stone"
 	_add_piece(p)

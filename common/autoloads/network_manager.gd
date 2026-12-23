@@ -674,7 +674,23 @@ static func build_zone_delta_bundle(zones: Array[Vector2i]) -> Dictionary:
 		var ckey: String = String(ckey_var)
 		if zone_set.has(ckey):
 			removed[ckey] = (all_removed[ckey] as Array).duplicate()
-	return {"buildings": buildings, "removed_harvestables": removed}
+	var regrow_out: Dictionary = {}
+	var now_s: float = WorldClock.get_total_world_seconds()
+	var all_regrow: Dictionary = SaveManager.world_deltas.get("harvestable_regrow_at", {}) as Dictionary
+	for ckey_var: Variant in all_regrow.keys():
+		var ckey: String = String(ckey_var)
+		if not zone_set.has(ckey):
+			continue
+		var cmap: Variant = all_regrow[ckey_var]
+		if cmap is Dictionary:
+			var kept: Dictionary = {}
+			for uid_var: Variant in (cmap as Dictionary).keys():
+				var regrow_at: float = float((cmap as Dictionary)[uid_var])
+				if regrow_at > now_s:
+					kept[String(uid_var)] = regrow_at
+			if not kept.is_empty():
+				regrow_out[ckey] = kept
+	return {"buildings": buildings, "removed_harvestables": removed, "harvestable_regrow_at": regrow_out}
 
 
 func world_pos_to_zone(pos: Vector3) -> Vector2i:
@@ -1572,6 +1588,7 @@ func _rpc_sync_world_meta(world_seed: int, world_name: String, world_meta: Dicti
 	SaveManager.active_world_name = world_name
 	SaveManager.world_deltas = {
 		"removed_harvestables": {},
+		"harvestable_regrow_at": {},
 		"placed_buildings": [],
 		"hung_trophies": (world_meta.get("hung_trophies", []) as Array).duplicate(),
 		"defeated_bosses": (world_meta.get("defeated_bosses", []) as Array).duplicate(),

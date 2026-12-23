@@ -243,6 +243,11 @@ func _setup_ui() -> void:
 		if task_tracker != null:
 			task_tracker.toggle_tracker()
 	)
+	_pause_layer.admin_console_requested.connect(func() -> void:
+		_pause_layer.close_menu()
+		gm_console.open_console()
+		_set_ui_mode(gm_console.is_open())
+	)
 	_pause_layer.save_requested.connect(func() -> void:
 		GameSession.save_now(player, false)
 	)

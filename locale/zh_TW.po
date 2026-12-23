@@ -408,6 +408,10 @@ msgstr "線上玩家與聊天 [O]"
 msgid "PAUSE_TASKS"
 msgstr "切換任務指引 [J]"
 
+#. Open Admin Console
+msgid "PAUSE_ADMIN_CONSOLE"
+msgstr "開啟管理員控制台"
+
 #. Save World Now
 msgid "PAUSE_SAVE_NOW"
 msgstr "立即儲存世界"

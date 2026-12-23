@@ -21,6 +21,7 @@ var active_world_name: String = "Midgard"
 var active_world_seed: int = 133742
 var world_deltas: Dictionary = {
 	"removed_harvestables": {}, # chunk_key -> Array[String] of harvestable IDs
+	"harvestable_regrow_at": {}, # chunk_key -> { node_uid: float (world_seconds) }
 	"placed_buildings": [], # Array[Dictionary] of build pieces
 	"hung_trophies": [], # Array[String] of boss IDs hung at Sacrificial Stones
 	"defeated_bosses": [], # Array[String] of boss IDs defeated
@@ -158,6 +159,7 @@ func start_new_world(world_name: String, seed_input: String) -> int:
 	active_world_seed = hash_seed_string(seed_input)
 	world_deltas = {
 		"removed_harvestables": {},
+		"harvestable_regrow_at": {},
 		"placed_buildings": [],
 		"hung_trophies": [],
 		"defeated_bosses": [],
@@ -187,7 +189,7 @@ static func hash_seed_string(seed_text: String) -> int:
 	return absi(h) & 0x7FFFFFFF
 
 
-func record_harvestable_removed(chunk_key: String, node_uid: String) -> void:
+func record_harvestable_removed(chunk_key: String, node_uid: String, regrow_seconds: float = -1.0) -> void:
 	var removed_map: Dictionary = world_deltas["removed_harvestables"]
 	if not removed_map.has(chunk_key):
 		removed_map[chunk_key] = []
@@ -195,13 +197,69 @@ func record_harvestable_removed(chunk_key: String, node_uid: String) -> void:
 	if not arr.has(node_uid):
 		arr.append(node_uid)
 		has_unsaved_changes = true
+	if regrow_seconds > 0.0:
+		set_harvestable_regrow_at(chunk_key, node_uid, WorldClock.get_total_world_seconds() + regrow_seconds)
+	else:
+		var regrow_map: Dictionary = world_deltas.get("harvestable_regrow_at", {}) as Dictionary
+		if regrow_map.has(chunk_key):
+			(regrow_map[chunk_key] as Dictionary).erase(node_uid)
+			if (regrow_map[chunk_key] as Dictionary).is_empty():
+				regrow_map.erase(chunk_key)
+
+
+func set_harvestable_regrow_at(chunk_key: String, node_uid: String, regrow_at: float) -> void:
+	if not world_deltas.has("harvestable_regrow_at"):
+		world_deltas["harvestable_regrow_at"] = {}
+	var regrow_map: Dictionary = world_deltas["harvestable_regrow_at"] as Dictionary
+	if not regrow_map.has(chunk_key):
+		regrow_map[chunk_key] = {}
+	(regrow_map[chunk_key] as Dictionary)[node_uid] = regrow_at
+	has_unsaved_changes = true
 
 
 func is_harvestable_removed(chunk_key: String, node_uid: String) -> bool:
 	var removed_map: Dictionary = world_deltas["removed_harvestables"]
 	if not removed_map.has(chunk_key):
 		return false
-	return (removed_map[chunk_key] as Array).has(node_uid)
+	if not (removed_map[chunk_key] as Array).has(node_uid):
+		return false
+	var regrow_map: Dictionary = world_deltas.get("harvestable_regrow_at", {}) as Dictionary
+	if regrow_map.has(chunk_key):
+		var cmap: Dictionary = regrow_map[chunk_key] as Dictionary
+		if cmap.has(node_uid) and WorldClock.get_total_world_seconds() >= float(cmap[node_uid]):
+			cmap.erase(node_uid)
+			if cmap.is_empty():
+				regrow_map.erase(chunk_key)
+			(removed_map[chunk_key] as Array).erase(node_uid)
+			if (removed_map[chunk_key] as Array).is_empty():
+				removed_map.erase(chunk_key)
+			has_unsaved_changes = true
+			return false
+	return true
+
+
+func pop_regrown_harvestables(chunk_key: String, now_world_seconds: float) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	var regrow_map: Dictionary = world_deltas.get("harvestable_regrow_at", {}) as Dictionary
+	if not regrow_map.has(chunk_key):
+		return out
+	var cmap: Dictionary = regrow_map[chunk_key] as Dictionary
+	for uid_var: Variant in cmap.keys():
+		if now_world_seconds >= float(cmap[uid_var]):
+			out.append(String(uid_var))
+	if out.is_empty():
+		return out
+	var removed_map: Dictionary = world_deltas["removed_harvestables"] as Dictionary
+	for uid: String in out:
+		cmap.erase(uid)
+		if removed_map.has(chunk_key):
+			(removed_map[chunk_key] as Array).erase(uid)
+	if cmap.is_empty():
+		regrow_map.erase(chunk_key)
+	if removed_map.has(chunk_key) and (removed_map[chunk_key] as Array).is_empty():
+		removed_map.erase(chunk_key)
+	has_unsaved_changes = true
+	return out
 
 
 func record_building_placed(entry: Dictionary) -> void:
@@ -359,6 +417,7 @@ func apply_save_payload(payload: Dictionary) -> bool:
 	var loaded_deltas: Dictionary = payload.get("deltas", {})
 	world_deltas = {
 		"removed_harvestables": loaded_deltas.get("removed_harvestables", {}),
+		"harvestable_regrow_at": loaded_deltas.get("harvestable_regrow_at", {}),
 		"placed_buildings": loaded_deltas.get("placed_buildings", []),
 		"hung_trophies": loaded_deltas.get("hung_trophies", []),
 		"defeated_bosses": loaded_deltas.get("defeated_bosses", []),

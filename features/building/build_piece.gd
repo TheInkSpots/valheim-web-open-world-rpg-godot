@@ -508,15 +508,6 @@ func _build_geometry() -> void:
 		_door_leaf_col.shape = dbs
 		_door_leaf_col.position = Vector3(0.0, sz.y * 0.5, 0.0)
 		add_child(_door_leaf_col)
-	elif piece_data != null and piece_data.is_window:
-		var wjamb_w: float = 0.22
-		for side: float in [-1.0, 1.0]:
-			var wjcol: CollisionShape3D = CollisionShape3D.new()
-			var wjbs: BoxShape3D = BoxShape3D.new()
-			wjbs.size = Vector3(wjamb_w, sz.y, sz.z)
-			wjcol.shape = wjbs
-			wjcol.position = Vector3(side * (sz.x * 0.5 - wjamb_w * 0.5), sz.y * 0.5, 0.0)
-			add_child(wjcol)
 	else:
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var bs: BoxShape3D = BoxShape3D.new()

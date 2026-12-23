@@ -44,15 +44,21 @@ func is_open() -> bool:
 	return visible
 
 
+func open_console() -> void:
+	if not is_allowed():
+		return
+	visible = true
+	if _input != null:
+		_input.grab_focus()
+
+
 func toggle_console() -> void:
 	if not is_allowed():
 		return
 	if visible:
 		close_console()
 	else:
-		visible = true
-		if _input != null:
-			_input.grab_focus()
+		open_console()
 
 
 func close_console() -> void:
@@ -92,6 +98,14 @@ func execute_command(raw_line: String) -> String:
 		var entry: Dictionary = _commands[cmd] as Dictionary
 		var handler: Callable = entry["handler"] as Callable
 		out = String(handler.call(parts))
+	elif line.contains("="):
+		var eq_idx: int = line.find("=")
+		var lhs: String = line.substr(0, eq_idx).strip_edges()
+		var rhs: String = line.substr(eq_idx + 1).strip_edges()
+		if not lhs.is_empty() and rhs.is_valid_int():
+			out = _give_item_by_name(lhs, rhs.to_int())
+		else:
+			out = "Usage: <material_name>=<number> (e.g. wood=100)"
 	else:
 		out = "Unknown command '%s'. Type 'help'." % cmd
 
@@ -126,16 +140,39 @@ func _cmd_help(_parts: PackedStringArray) -> String:
 	for k_var: Variant in _commands.keys():
 		var entry: Dictionary = _commands[k_var] as Dictionary
 		usages.append(String(entry.get("usage", String(k_var))))
+	usages.append("<material>=<n>")
 	return "Commands: %s" % ", ".join(usages)
+
+
+func _resolve_item_id(raw_name: String) -> StringName:
+	var cleaned: String = raw_name.strip_edges().to_lower()
+	var id_cand: StringName = StringName(cleaned.replace(" ", "_"))
+	if ItemDatabase.get_item(id_cand) != null:
+		return id_cand
+	for iid_var: Variant in ItemDatabase.items.keys():
+		var it: ItemData = ItemDatabase.items[iid_var] as ItemData
+		if it != null and it.display_name.to_lower() == cleaned:
+			return it.id
+	return id_cand
+
+
+func _give_item_by_name(raw_name: String, count: int) -> String:
+	if _player == null:
+		return "No player bound."
+	if count <= 0:
+		return "Amount must be > 0 (e.g. wood=100)."
+	var iid: StringName = _resolve_item_id(raw_name)
+	if ItemDatabase.get_item(iid) == null:
+		return "Unknown item '%s'." % raw_name
+	var ok: bool = _player.give_item(iid, count)
+	return "Gave %s x%d" % [String(iid), count] if ok else "Failed to give '%s' (bag full)." % String(iid)
 
 
 func _cmd_give(parts: PackedStringArray) -> String:
 	if parts.size() < 2 or _player == null:
-		return "Usage: give <item_id> [count]"
-	var iid: StringName = StringName(parts[1])
+		return "Usage: give <item_id> [count] (or <material>=<number>)"
 	var cnt: int = int(parts[2]) if parts.size() >= 3 else 1
-	var ok: bool = _player.give_item(iid, maxi(1, cnt))
-	return "Gave %s x%d" % [String(iid), cnt] if ok else "Failed to give '%s' (unknown ID or bag full)." % String(iid)
+	return _give_item_by_name(parts[1], cnt)
 
 
 func _cmd_repair_all(_parts: PackedStringArray) -> String:
@@ -233,6 +270,9 @@ func _cmd_skip_queues(parts: PackedStringArray) -> String:
 		var tc: TameableComponent = node.get_node_or_null("TameableComponent") as TameableComponent
 		if tc != null:
 			tc.tick_simulation(sec, WorldClock.get_total_world_seconds(), false, false)
+	var streamer: Node = get_tree().get_first_node_in_group(&"world_streamer")
+	if streamer != null and streamer.has_method(&"check_harvestable_regrowth"):
+		streamer.call(&"check_harvestable_regrowth")
 	return "Skipped +%.0fs across %d processor(s) and %d beehive(s)." % [sec, count, hive_count]
 
 
@@ -460,7 +500,7 @@ func _build_ui() -> void:
 	vb.add_child(_log_rtl)
 
 	_input = LineEdit.new()
-	_input.placeholder_text = "e.g. give iron 20 | lang zh_TW | save_as Base1 | run_smoke_tests"
+	_input.placeholder_text = "e.g. wood=100 | give iron 20 | lang zh_TW | save_as Base1 | run_smoke_tests"
 	_input.text_submitted.connect(func(txt: String) -> void:
 		_input.text = ""
 		execute_command(txt)

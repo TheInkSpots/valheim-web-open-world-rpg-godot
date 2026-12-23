@@ -133,6 +133,7 @@ STRINGS: list[tuple[str, str, str]] = [
     ("PAUSE_SETTINGS", "Settings", "設定"),
     ("PAUSE_SOCIAL", "Online Players & Chat [O]", "線上玩家與聊天 [O]"),
     ("PAUSE_TASKS", "Toggle Guided Tasks [J]", "切換任務指引 [J]"),
+    ("PAUSE_ADMIN_CONSOLE", "Open Admin Console", "開啟管理員控制台"),
     ("PAUSE_SAVE_NOW", "Save World Now", "立即儲存世界"),
     ("PAUSE_SAVE_AS", "Save World As...", "另存世界..."),
     ("PAUSE_FULLSCREEN", "Fullscreen + Key Lock [F11]", "全螢幕 + 鎖定按鍵 [F11]"),

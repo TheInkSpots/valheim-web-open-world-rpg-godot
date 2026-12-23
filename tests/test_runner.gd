@@ -2564,7 +2564,7 @@ func _test_v12_features() -> void:
 	player.queue_free()
 	await get_tree().process_frame
 
-	# 3. Walk-through doors (open) and windows (all 3) with real Jolt physics capsule
+	# 3. Open doors allow player & bot walk-through; closed door & all 3 windows block both
 	var chamber: Node3D = Node3D.new()
 	chamber.position = Vector3(0.0, 300.0, 0.0)
 	add_child(chamber)
@@ -2581,29 +2581,43 @@ func _test_v12_features() -> void:
 	var wp: PlayerController = p_ps.instantiate() as PlayerController
 	chamber.add_child(wp)
 	wp.set_physics_process(false)
-	var test_ids: Array[StringName] = [&"wood_door", &"iron_gate", &"darkwood_gate", &"wood_window", &"glass_window", &"stone_arch_window"]
-	var blocked_closed_door: bool = false
+	var wb: EnemyBase = EnemyBase.new()
+	wb.configure_archetype(&"greydwarf", 0)
+	chamber.add_child(wb)
+	wb.set_physics_process(false)
+
+	var door_ids: Array[StringName] = [&"wood_door", &"iron_gate", &"darkwood_gate"]
+	var window_ids: Array[StringName] = [&"wood_window", &"glass_window", &"stone_arch_window"]
+	var closed_door_blocked_both: bool = false
 	var walk_failures: Array[String] = []
-	for ti: int in range(test_ids.size()):
-		var tid: StringName = test_ids[ti]
+	for tid: StringName in door_ids:
 		var bp: BuildPiece = BuildPiece.new()
 		bp.setup("v12_walk_%s" % String(tid), ItemDatabase.get_build_piece(tid))
 		chamber.add_child(bp)
 		bp.position = Vector3.ZERO
 		if tid == &"wood_door":
 			wp.position = Vector3(0.0, 0.05, 1.4)
+			wb.position = Vector3(0.0, 0.05, 2.8)
 			wp.velocity = Vector3.ZERO
+			wb.velocity = Vector3.ZERO
 			await get_tree().physics_frame
 			await get_tree().physics_frame
 			for _f: int in range(30):
 				wp.velocity = Vector3(0.0, 0.0, -5.0)
 				wp.move_and_slide()
 				await get_tree().physics_frame
-			blocked_closed_door = wp.position.z > 0.15
-		if bp.piece_data.is_door:
-			bp.set_door_open(true, false)
+			var p_blk: bool = wp.position.z > 0.15
+			wb.position = Vector3(0.0, 0.05, 1.4)
+			wp.position = Vector3(4.0, 0.05, 4.0)
+			await get_tree().physics_frame
+			for _f: int in range(30):
+				wb.velocity = Vector3(0.0, 0.0, -5.0)
+				wb.move_and_slide()
+				await get_tree().physics_frame
+			closed_door_blocked_both = p_blk and wb.position.z > 0.15
+		bp.set_door_open(true, false)
 		wp.position = Vector3(0.0, 0.05, 1.4)
-		wp.velocity = Vector3.ZERO
+		wb.position = Vector3(4.0, 0.05, 4.0)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		for _f: int in range(35):
@@ -2611,10 +2625,46 @@ func _test_v12_features() -> void:
 			wp.move_and_slide()
 			await get_tree().physics_frame
 		if wp.position.z > -0.9:
-			walk_failures.append("%s(z=%.2f)" % [String(tid), wp.position.z])
+			walk_failures.append("open_%s_player(z=%.2f)" % [String(tid), wp.position.z])
+		wp.position = Vector3(4.0, 0.05, 4.0)
+		wb.position = Vector3(0.0, 0.05, 1.4)
+		await get_tree().physics_frame
+		for _f: int in range(35):
+			wb.velocity = Vector3(0.0, 0.0, -5.0)
+			wb.move_and_slide()
+			await get_tree().physics_frame
+		if wb.position.z > -0.9:
+			walk_failures.append("open_%s_bot(z=%.2f)" % [String(tid), wb.position.z])
 		bp.queue_free()
 		await get_tree().physics_frame
-	_assert(blocked_closed_door and walk_failures.is_empty(), "V12 #4 Closed door blocks player; open doors & all 3 windows allow walk-through (fails=%s)" % ", ".join(walk_failures))
+
+	for wid: StringName in window_ids:
+		var wbp: BuildPiece = BuildPiece.new()
+		wbp.setup("v12_win_%s" % String(wid), ItemDatabase.get_build_piece(wid))
+		chamber.add_child(wbp)
+		wbp.position = Vector3.ZERO
+		wp.position = Vector3(0.0, 0.05, 1.4)
+		wb.position = Vector3(4.0, 0.05, 4.0)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for _f: int in range(30):
+			wp.velocity = Vector3(0.0, 0.0, -5.0)
+			wp.move_and_slide()
+			await get_tree().physics_frame
+		if wp.position.z <= 0.15:
+			walk_failures.append("%s_player_passed(z=%.2f)" % [String(wid), wp.position.z])
+		wp.position = Vector3(4.0, 0.05, 4.0)
+		wb.position = Vector3(0.0, 0.05, 1.4)
+		await get_tree().physics_frame
+		for _f: int in range(30):
+			wb.velocity = Vector3(0.0, 0.0, -5.0)
+			wb.move_and_slide()
+			await get_tree().physics_frame
+		if wb.position.z <= 0.15:
+			walk_failures.append("%s_bot_passed(z=%.2f)" % [String(wid), wb.position.z])
+		wbp.queue_free()
+		await get_tree().physics_frame
+	_assert(closed_door_blocked_both and walk_failures.is_empty(), "V12 #4 Open doors pass player & bot; closed door & all 3 windows block both (fails=%s)" % ", ".join(walk_failures))
 	chamber.queue_free()
 	await get_tree().process_frame
 
@@ -2759,6 +2809,89 @@ func _test_v12_features() -> void:
 	_assert(immune_ok and axe_dealt > 0.0 and tree_node.hp < 55.0, "V12 #7 Ranged/bow shots deal 0 damage to trees while melee axe still chops (axe=%.1f)" % axe_dealt)
 	tree_proj_host.queue_free()
 	tree_node.queue_free()
+	await get_tree().process_frame
+
+	# 8. Pause Menu "Open Admin Console" + `<material_name>=<number>` shorthand
+	var admin_gm: Node = (load("res://scenes/debug/gm_test_map.tscn") as PackedScene).instantiate()
+	add_child(admin_gm)
+	await get_tree().process_frame
+	admin_gm._pause_layer.open_menu()
+	admin_gm._pause_layer.admin_console_requested.emit()
+	var opened_from_pause: bool = admin_gm.gm_console.is_open() and not admin_gm._pause_layer.is_open()
+	var wood_before: int = admin_gm.player.inventory_component.get_item_count(&"wood")
+	var iron_before: int = admin_gm.player.inventory_component.get_item_count(&"iron_scrap")
+	admin_gm.gm_console.execute_command("wood=100")
+	admin_gm.gm_console.execute_command("Scrap Iron=25")
+	var wood_after: int = admin_gm.player.inventory_component.get_item_count(&"wood")
+	var iron_after: int = admin_gm.player.inventory_component.get_item_count(&"iron_scrap")
+	var bad_zero: String = admin_gm.gm_console.execute_command("wood=0")
+	var bad_txt: String = admin_gm.gm_console.execute_command("wood=abc")
+	_assert(
+		opened_from_pause
+		and wood_after == wood_before + 100
+		and iron_after == iron_before + 25
+		and bad_zero.contains("> 0")
+		and bad_txt.contains("Usage:"),
+		"V12.1 Pause menu opens Admin Console & <material>=<number> grants items cleanly (wood+%d iron_scrap+%d)" % [wood_after - wood_before, iron_after - iron_before]
+	)
+	admin_gm.queue_free()
+	await get_tree().process_frame
+
+	# 9. Timed regrowth for trees, rocks/ores & berries (ruins stay gone, buildings block regrowth)
+	SaveManager.start_new_world("RegrowTest", "REGROW-1")
+	WorldClock.reset_clock(42, 1, 0.25)
+	var ws_reg: WorldStreamer = WorldStreamer.new()
+	ws_reg.view_radius_chunks = 0
+	add_child(ws_reg)
+	var dummy_anchor: Node3D = Node3D.new()
+	add_child(dummy_anchor)
+	dummy_anchor.global_position = Vector3(32.0, 6.0, 32.0)
+	ws_reg.initialize(133742, dummy_anchor)
+	await get_tree().process_frame
+	var rchunk: TerrainChunk = ws_reg.active_chunks.get(Vector2i.ZERO, null)
+	var tree_uid: String = ""
+	var rock_uid: String = ""
+	var blocked_tree_uid: String = ""
+	var blocked_tree_pos: Vector3 = Vector3.ZERO
+	if rchunk != null:
+		for uid_var: Variant in rchunk._harvestables.keys():
+			var hn: HarvestableNode = rchunk._harvestables[uid_var] as HarvestableNode
+			if hn == null:
+				continue
+			if hn.kind == HarvestableNode.NodeKind.TREE:
+				if tree_uid.is_empty():
+					tree_uid = hn.uid
+				elif blocked_tree_uid.is_empty():
+					blocked_tree_uid = hn.uid
+					blocked_tree_pos = hn.global_position
+			elif hn.kind in [HarvestableNode.NodeKind.ROCK, HarvestableNode.NodeKind.ORE] and rock_uid.is_empty():
+				rock_uid = hn.uid
+	var found_samples: bool = not tree_uid.is_empty() and not rock_uid.is_empty() and not blocked_tree_uid.is_empty()
+	if found_samples:
+		SaveManager.record_harvestable_removed(rchunk.chunk_key, tree_uid, HarvestableNode.REGROW_TREE_SECONDS)
+		rchunk.remove_harvestable_by_uid(tree_uid)
+		SaveManager.record_harvestable_removed(rchunk.chunk_key, rock_uid, HarvestableNode.REGROW_MINERAL_SECONDS)
+		rchunk.remove_harvestable_by_uid(rock_uid)
+		SaveManager.record_harvestable_removed(rchunk.chunk_key, blocked_tree_uid, HarvestableNode.REGROW_TREE_SECONDS)
+		rchunk.remove_harvestable_by_uid(blocked_tree_uid)
+		SaveManager.record_harvestable_removed(rchunk.chunk_key, "perm_ruin_p0", -1.0)
+	var blocker_bp: BuildPiece = BuildPiece.new()
+	blocker_bp.setup("regrow_blocker", ItemDatabase.get_build_piece(&"wood_floor"))
+	add_child(blocker_bp)
+	blocker_bp.global_position = blocked_tree_pos
+	await get_tree().process_frame
+	var removed_before: bool = SaveManager.is_harvestable_removed(rchunk.chunk_key, tree_uid) and SaveManager.is_harvestable_removed(rchunk.chunk_key, rock_uid)
+	WorldClock.skip_seconds(HarvestableNode.REGROW_TREE_SECONDS + 10.0)
+	ws_reg.check_harvestable_regrowth()
+	var tree_back_early: bool = rchunk._harvestables.has(tree_uid) and not rchunk._harvestables.has(rock_uid) and not rchunk._harvestables.has(blocked_tree_uid)
+	WorldClock.skip_seconds(HarvestableNode.REGROW_MINERAL_SECONDS - HarvestableNode.REGROW_TREE_SECONDS + 10.0)
+	ws_reg.check_harvestable_regrowth()
+	var rock_back_late: bool = rchunk._harvestables.has(rock_uid)
+	var perm_stays_gone: bool = SaveManager.is_harvestable_removed(rchunk.chunk_key, "perm_ruin_p0")
+	_assert(found_samples and removed_before and tree_back_early and rock_back_late and perm_stays_gone, "V12.1 Trees (15m) & minerals (20m) regrow on schedule; buildings block & ruins stay removed")
+	blocker_bp.queue_free()
+	dummy_anchor.queue_free()
+	ws_reg.queue_free()
 	await get_tree().process_frame
 
 
