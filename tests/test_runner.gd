@@ -40,6 +40,7 @@ func _run_all_tests() -> void:
 	await _test_v8_architecture_i18n_saves_and_controls()
 	await _test_v8_gameplay_fixes()
 	await _test_v8_visuals_and_anim()
+	await _test_v9_p2p_design_patterns()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -2256,6 +2257,191 @@ func _test_v8_visuals_and_anim() -> void:
 		if tt == null or tt.get_width() < 512 or tt.get_height() < 512:
 			bad_t13.append(tn)
 	_assert(bad_t13.is_empty(), "All 13 terrain/water PNGs load at >= 512x512 (bad=%s)" % ", ".join(bad_t13))
+	await get_tree().process_frame
+
+
+func _test_v9_p2p_design_patterns() -> void:
+	# 1. Binary compression + chest byte packing + oversized header guard
+	var sample_bundle: Dictionary = {"buildings": [{"uid": "bp_1", "piece_id": "wood_wall", "pos": [1.0, 2.0, 3.0]}], "removed_harvestables": {"0,0": ["t1", "t2"]}}
+	var compressed: PackedByteArray = NetworkManager.pack_compressed_payload(sample_bundle)
+	var decoded: Variant = NetworkManager.unpack_compressed_payload(compressed)
+	var bad_spb: StreamPeerBuffer = StreamPeerBuffer.new()
+	bad_spb.put_u32(NetworkManager.MAX_COMPRESSED_UNPACK_BYTES + 1024)
+	var bad_blob: PackedByteArray = bad_spb.data_array
+	var chest_raw: Array = [{"id": "wood", "amount": 50}, {"id": "iron", "amount": 12}]
+	var chest_bytes: PackedByteArray = NetworkManager.pack_chest_items_bytes(chest_raw)
+	var chest_dec: Array = NetworkManager.unpack_chest_items_bytes(chest_bytes)
+	_assert(
+		decoded is Dictionary and ((decoded as Dictionary)["buildings"] as Array).size() == 1
+		and NetworkManager.unpack_compressed_payload(bad_blob) == null
+		and chest_dec.size() == 2 and String(chest_dec[1]["id"]) == "iron" and int(chest_dec[1]["amount"]) == 12,
+		"P2P v2 compressed payload and binary chest packing round-trip + reject oversized headers"
+	)
+
+	# 2. RemoteVikingAvatar bitmask, public status (web-safe [PvP], HP, bubble, gear), one-shot action, ship-local sync
+	var ship: ShipController = ShipController.new()
+	ship.ship_uid = "ship_test_v2"
+	ship.configure_vessel(&"karve")
+	add_child(ship)
+	ship.global_position = Vector3(40.0, 0.0, 20.0)
+	ship.rotation.y = 0.5
+	var rav: RemoteVikingAvatar = RemoteVikingAvatar.new()
+	add_child(rav)
+	rav.setup(7, "Astrid", false, false)
+	rav.apply_network_state({
+		"x": 40.0, "y": 1.0, "z": 20.0, "vx": 0.0, "vy": 0.0, "vz": 0.0, "yaw": 0.5,
+		"fl": NetworkManager.PlayerStateFlag.ON_SHIP | NetworkManager.PlayerStateFlag.GROUNDED | NetworkManager.PlayerStateFlag.BLOCKING,
+		"ship": "ship_test_v2", "lx": 0.5, "ly": 1.0, "lz": 1.5, "lyaw": 0.1,
+	})
+	rav.apply_public_status({
+		"hp": 42, "mhp": 80, "eq": ["stone_axe", "wood_shield", "leather_helm"],
+		"st": int(AnimationDriver.WeaponStance.ONE_HAND_SHIELD), "pvp": true,
+		"bf": NetworkManager.VisualBuffFlag.BUBBLE_SHIELD | NetworkManager.VisualBuffFlag.BURNING,
+		"pfl": NetworkManager.PlayerStateFlag.BLOCKING | NetworkManager.PlayerStateFlag.ON_SHIP,
+	})
+	rav.play_network_action(NetworkManager.PlayerActionId.ATTACK_2)
+	ship.global_position = Vector3(60.0, 0.0, 25.0)
+	await get_tree().process_frame
+	var expected_deck: Vector3 = ship.to_global(Vector3(0.5, 1.0, 1.5))
+	var plate_txt: String = rav._nameplate.text if rav._nameplate != null else ""
+	_assert(
+		plate_txt.contains("[PvP]") and not plate_txt.contains("⚔") and plate_txt.contains("42 / 80 HP") and plate_txt.contains("[BURN]")
+		and rav._bubble_mesh != null and rav._bubble_mesh.visible
+		and rav.global_position.distance_to(expected_deck) < 1.5
+		and rav._swing_anim_timer > 0.0,
+		"RemoteVikingAvatar supports bitmask, web-safe public status, Blood Shield, one-shot action, and ship-local sync"
+	)
+	rav.queue_free()
+	ship.queue_free()
+
+	# 3. Revision-locked chest anti-duplication (BuildPiece wood_chest & RuinLootChest)
+	var host_scene: Node3D = Node3D.new()
+	add_child(host_scene)
+	var dummy_game: Node3D = (load("res://scenes/main_game.tscn") as PackedScene).instantiate() as Node3D
+	add_child(dummy_game)
+	await get_tree().process_frame
+	var wc_data: BuildPieceData = ItemDatabase.get_build_piece(&"wood_chest")
+	var wc: BuildPiece = dummy_game.build_system.spawn_piece("chest_rev_t1", wc_data, Vector3(0.0, 2.0, 0.0), 0.0)
+	wc.deposit_to_chest(&"wood", 10)
+	var rev_after_dep: int = wc.chest_revision
+	var snaps: Array[Dictionary] = []
+	var on_snap: Callable = func(cuid: String, rev: int, items: Array, ok: bool, msg: String, _aa: String, _ap: Dictionary) -> void:
+		snaps.append({"uid": cuid, "rev": rev, "count": items.size(), "ok": ok, "msg": msg})
+	NetworkManager.chest_snapshot_received.connect(on_snap)
+	NetworkManager.disconnect_session()
+	NetworkManager.start_single_player()
+	dummy_game._on_chest_transfer_requested(1, "chest_rev_t1", rev_after_dep - 1, "withdraw", {"index": 0, "dst_idx": -1})
+	var stale_rejected: bool = snaps.size() == 1 and not bool(snaps[0]["ok"]) and wc.chest_items.size() == 1 and wc.chest_revision == rev_after_dep
+	dummy_game._on_chest_transfer_requested(1, "chest_rev_t1", rev_after_dep, "withdraw", {"index": 0, "dst_idx": -1})
+	var valid_ok: bool = snaps.size() == 2 and bool(snaps[1]["ok"]) and wc.chest_items.is_empty() and wc.chest_revision == rev_after_dep + 1
+
+	var rc: RuinLootChest = RuinLootChest.new()
+	rc.setup_ruin_chest("ruin_rev_t1", "Ancient Chest", "", 42)
+	add_child(rc)
+	rc.deposit_to_chest(&"stone", 6)
+	var r_rev: int = rc.chest_revision
+	dummy_game._on_chest_transfer_requested(1, "ruin_rev_t1", r_rev - 1, "withdraw", {"index": 0, "dst_idx": -1})
+	var r_stale_ok: bool = snaps.size() == 3 and not bool(snaps[2]["ok"]) and rc.chest_revision == r_rev
+	NetworkManager.chest_snapshot_received.disconnect(on_snap)
+	rc.queue_free()
+	_assert(stale_rejected and valid_ok and r_stale_ok, "Revision-locked chests reject stale requests and accept matching revisions on BuildPiece and RuinLootChest")
+
+	# 4. Zero-tick local catch-up on non-authority client for ProcessingStation & Beehive
+	var dummy_client: WebRTCMultiplayerPeer = WebRTCMultiplayerPeer.new()
+	dummy_client.create_client(2)
+	multiplayer.multiplayer_peer = dummy_client
+	NetworkManager.is_multiplayer_active = true
+	var kiln: ProcessingStation = ProcessingStation.new()
+	kiln.setup("kiln_t1", ItemDatabase.get_build_piece(&"charcoal_kiln"))
+	kiln.input_queue.append(&"wood")
+	var base_t: float = WorldClock.get_total_world_seconds()
+	kiln.last_world_time = base_t - 60.0
+	kiln.apply_processor_state(kiln.serialize_processor_state())
+	var hive: Beehive = Beehive.new()
+	hive.setup("hive_t1", ItemDatabase.get_build_piece(&"beehive"))
+	hive.last_world_time = base_t - 1300.0
+	hive.simulate_to_time(base_t, 1300.0)
+	_assert(not kiln.output_buffer.is_empty() and hive.honey_count >= 1, "Non-authority clients derive ProcessingStation and Beehive progress locally via timestamp catch-up")
+	kiln.queue_free()
+	hive.queue_free()
+
+	# 5. Visual-only Projectile deals zero damage on collision
+	NetworkManager.disconnect_session()
+	var target_e: EnemyBase = EnemyBase.new()
+	target_e.configure_archetype(&"greyling", 0)
+	add_child(target_e)
+	target_e.global_position = Vector3(120.0, 4.0, 120.0)
+	var hp_before: float = target_e.health.hp
+	var vis_proj: Projectile = ProjectilePool.spawn(host_scene, Vector3(120.0, 4.0, 120.0), Vector3(0.0, 0.0, -30.0), 0.35, DamageData.create(50.0, DamageData.DamageType.PIERCE), null, Color.WHITE)
+	vis_proj.is_visual_only = true
+	vis_proj._on_body_entered(target_e)
+	_assert(is_equal_approx(target_e.health.hp, hp_before), "Visual-only remote projectile does not apply duplicate damage")
+	target_e.queue_free()
+
+	# 6. Bots: puppet physics disabled, partial tick preserves far puppets, Host reach validation
+	var dummy_c2: WebRTCMultiplayerPeer = WebRTCMultiplayerPeer.new()
+	dummy_c2.create_client(2)
+	multiplayer.multiplayer_peer = dummy_c2
+	NetworkManager.is_multiplayer_active = true
+	dummy_game.enemy_spawner.clear_all_enemies()
+	dummy_game.enemy_spawner.apply_enemy_snapshot([
+		{"id": 501, "arch": "greyling", "stars": 0, "boss": false, "x": 2.0, "y": 2.0, "z": 2.0, "vx": 1.0, "vz": 0.0, "yaw": 0.0, "hp": 25.0, "mhp": 25.0, "st": 0, "stg": false},
+		{"id": 502, "arch": "greyling", "stars": 0, "boss": false, "x": 40.0, "y": 2.0, "z": 2.0, "vx": 0.0, "vz": 0.0, "yaw": 0.0, "hp": 25.0, "mhp": 25.0, "st": 0, "stg": false},
+	], true)
+	var p501: EnemyBase = dummy_game.enemy_spawner.get_enemy_by_id(501)
+	var p502: EnemyBase = dummy_game.enemy_spawner.get_enemy_by_id(502)
+	var puppet_phys_off: bool = p501 != null and not p501.is_physics_processing()
+	dummy_game.enemy_spawner.apply_enemy_snapshot([
+		{"id": 501, "arch": "greyling", "stars": 0, "boss": false, "x": 3.0, "y": 2.0, "z": 2.0, "vx": 0.0, "vz": 0.0, "yaw": 0.0, "hp": 20.0, "mhp": 25.0, "st": 0, "stg": false},
+	], false)
+	var partial_kept: bool = dummy_game.enemy_spawner.get_enemy_by_id(502) != null and p502 != null and is_equal_approx(p501.health.hp, 20.0)
+	dummy_game.enemy_spawner.apply_enemy_snapshot([
+		{"id": 501, "arch": "greyling", "stars": 0, "boss": false, "x": 3.0, "y": 2.0, "z": 2.0, "vx": 0.0, "vz": 0.0, "yaw": 0.0, "hp": 20.0, "mhp": 25.0, "st": 0, "stg": false},
+	], true)
+	var full_pruned: bool = dummy_game.enemy_spawner.get_enemy_by_id(502) == null
+	NetworkManager.disconnect_session()
+	var val_bot: EnemyBase = EnemyBase.new()
+	val_bot.net_id = 601
+	val_bot.configure_archetype(&"greyling", 0)
+	dummy_game.enemy_spawner.add_child(val_bot)
+	val_bot.global_position = Vector3(10.0, 2.0, 10.0)
+	dummy_game.enemy_spawner.register_spawned_enemy(val_bot)
+	NetworkManager._last_peer_states[3] = {"x": 80.0, "y": 2.0, "z": 80.0, "zx": 1, "zy": 1}
+	dummy_game.enemy_spawner._on_enemy_damage_requested(3, 601, NetworkManager.pack_damage_data(DamageData.create(10.0, DamageData.DamageType.SLASH)))
+	var far_rejected: bool = is_equal_approx(val_bot.health.hp, val_bot.health.max_hp)
+	NetworkManager._last_peer_states[3] = {"x": 12.8, "y": 2.0, "z": 10.0, "zx": 0, "zy": 0}
+	dummy_game.enemy_spawner._on_enemy_damage_requested(3, 601, NetworkManager.pack_damage_data(DamageData.create(10.0, DamageData.DamageType.SLASH)))
+	var near_accepted: bool = val_bot.health.hp < val_bot.health.max_hp
+	val_bot.queue_free()
+	_assert(puppet_phys_off and partial_kept and full_pruned and far_rejected and near_accepted, "Bot puppets disable AI physics, partial ticks keep far bots, and Host validates RTT-tolerant reach")
+
+	# 7. Late-join zone delta bundle strips chest_items, filters zones, and mark_zone_dirty bumps revision
+	SaveManager.world_deltas["placed_buildings"] = [
+		{"uid": "z0_chest", "piece_id": "wood_chest", "pos": [4.0, 2.0, 4.0], "chest_items": [{"id": "gold_coin", "amount": 99}]},
+		{"uid": "z9_wall", "piece_id": "wood_wall", "pos": [600.0, 2.0, 600.0]},
+	]
+	SaveManager.world_deltas["discovered_zones"] = {"0,0": true}
+	SaveManager.world_deltas["last_death_pos"] = [1.0, 2.0, 3.0]
+	var z_bundle: Dictionary = NetworkManager.build_zone_delta_bundle([Vector2i(0, 0)])
+	var b_arr: Array = z_bundle["buildings"] as Array
+	var rev1: int = NetworkManager.mark_zone_dirty(Vector2i(0, 0))
+	var rev2: int = NetworkManager.mark_zone_dirty(Vector2i(0, 0))
+	var meta_checked: Dictionary = {
+		"defeated_bosses": SaveManager.world_deltas.get("defeated_bosses", []),
+		"hung_trophies": SaveManager.world_deltas.get("hung_trophies", []),
+		"discovered_boss_altars": SaveManager.world_deltas.get("discovered_boss_altars", {}),
+	}
+	_assert(
+		b_arr.size() == 1 and String((b_arr[0] as Dictionary)["uid"]) == "z0_chest"
+		and not (b_arr[0] as Dictionary).has("chest_items")
+		and not meta_checked.has("discovered_zones") and not meta_checked.has("last_death_pos")
+		and rev2 == rev1 + 1,
+		"ZoneDelta bundle filters zones and strips chest_items; WorldMeta omits private Host fields; zone revisions increment"
+	)
+
+	dummy_game.queue_free()
+	host_scene.queue_free()
+	NetworkManager.disconnect_session()
 	await get_tree().process_frame
 
 

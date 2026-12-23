@@ -16,7 +16,12 @@ enum TransportMode {
 const MAX_PLAYERS: int = 10
 const DEFAULT_WS_PORT: int = 8765
 const ZONE_SIZE: float = 64.0
-const INTEREST_RADIUS_ZONES: int = 3
+const INTEREST_RADIUS_ZONES: int = 2 # 5x5 chunks = 320m, matching WorldStreamer.view_radius_chunks
+const BOT_NEAR_DISTANCE: float = 25.0
+const CHEST_INTERACT_MAX_DIST: float = 8.5
+const LOOT_CLAIM_MAX_DIST: float = 8.5
+const BUILD_INTERACT_MAX_DIST: float = 16.0
+const MAX_COMPRESSED_UNPACK_BYTES: int = 2097152
 const SYNC_INTERVAL: float = 0.05 # 20 Hz
 const ROSTER_SYNC_INTERVAL: float = 2.0
 const CLOCK_SYNC_INTERVAL: float = 5.0
@@ -32,10 +37,83 @@ const DEFAULT_ICE_SERVERS: Array = [
 	{"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"]},
 ]
 
+enum PlayerStateFlag {
+	NONE = 0,
+	CROUCHING = 1 << 0,
+	BLOCKING = 1 << 1,
+	SWIMMING = 1 << 2,
+	BOW_DRAWN = 1 << 3,
+	MOUNTED = 1 << 4,
+	SLEEPING = 1 << 5,
+	DEAD = 1 << 6,
+	GROUNDED = 1 << 7,
+	SPRINTING = 1 << 8,
+	ON_SHIP = 1 << 9,
+}
+
+const PERSISTENT_POSTURE_MASK: int = (
+	PlayerStateFlag.CROUCHING
+	| PlayerStateFlag.BLOCKING
+	| PlayerStateFlag.SWIMMING
+	| PlayerStateFlag.BOW_DRAWN
+	| PlayerStateFlag.MOUNTED
+	| PlayerStateFlag.SLEEPING
+	| PlayerStateFlag.DEAD
+	| PlayerStateFlag.ON_SHIP
+)
+
+enum PlayerActionId {
+	ATTACK_1 = 1,
+	ATTACK_2 = 2,
+	ATTACK_3 = 3,
+	ATTACK_HEAVY = 4,
+	BOW_SHOOT = 5,
+	CAST_MAGIC = 6,
+	DODGE_ROLL = 7,
+	PARRY_SUCCESS = 8,
+	HIT_FRONT = 9,
+	HIT_BACK = 10,
+	HIT_STAGGER = 11,
+}
+
+enum VisualBuffFlag {
+	NONE = 0,
+	BURNING = 1 << 0,
+	POISONED = 1 << 1,
+	FROSTED = 1 << 2,
+	BUBBLE_SHIELD = 1 << 3,
+	FORSAKEN_ACTIVE = 1 << 4,
+}
+
+const _ALLOWED_CLIENT_DELTAS: Array[StringName] = [
+	&"place_building",
+	&"remove_building",
+	&"toggle_door",
+	&"set_fire_lit",
+	&"update_processor",
+	&"update_beehive",
+	&"remove_harvestable",
+	&"damage_harvestable",
+	&"spawn_loot",
+	&"spawn_ship",
+	&"discover_altar",
+	&"hang_trophy",
+	&"forsaken_power_cast",
+]
+
 signal peer_list_changed(peers: Dictionary)
 signal connection_status_changed(status_text: String, is_connected: bool)
 signal remote_player_state_received(peer_id: int, state: Dictionary)
+signal remote_player_action_received(peer_id: int, action_id: int)
+signal remote_player_public_status_received(peer_id: int, status: Dictionary)
+signal remote_projectile_spawned(proj_id: int, shooter_peer_id: int, origin: Vector3, velocity: Vector3, gravity_scale: float, color: Color, aoe_radius: float)
+signal remote_projectile_hit(proj_id: int, hit_pos: Vector3)
 signal remote_world_delta_received(delta_type: StringName, payload: Dictionary)
+signal zone_delta_bundle_received(bundle: Dictionary)
+signal chest_open_requested(sender_id: int, chest_uid: String)
+signal chest_close_requested(sender_id: int, chest_uid: String)
+signal chest_transfer_requested(sender_id: int, chest_uid: String, expected_rev: int, action: String, payload: Dictionary)
+signal chest_snapshot_received(chest_uid: String, revision: int, items: Array, ok: bool, message: String, ack_action: String, ack_payload: Dictionary)
 signal chat_message_received(entry: Dictionary)
 signal chat_history_synced()
 signal sleep_votes_updated(sleeping_count: int, total_players: int, sleeping_peer_ids: Array)
@@ -45,7 +123,7 @@ signal debug_log_added(line: String)
 signal signaling_room_ready(is_host: bool, room_code: String, room_id: String)
 signal signaling_failed(reason: String)
 signal tunnel_test_completed(ok: bool, message: String)
-signal enemy_snapshot_received(enemies: Array)
+signal enemy_snapshot_received(enemies: Array, is_full_sync: bool)
 signal enemy_event_received(event_type: StringName, payload: Dictionary)
 signal enemy_damage_requested(sender_id: int, net_id: int, dmg_payload: Dictionary)
 signal enemy_parry_requested(sender_id: int, net_id: int, duration: float)
@@ -80,6 +158,16 @@ var _clock_sync_timer: float = 0.0
 var _force_immediate_sync: bool = false
 var _local_zone: Vector2i = Vector2i.ZERO
 var _last_peer_states: Dictionary = {} # peer_id (int) -> Dictionary
+var _peer_public_status: Dictionary = {} # peer_id (int) -> Dictionary
+var _hydrated_peers: Dictionary = {} # peer_id (int) -> bool
+var _zone_revisions: Dictionary = {} # "cx,cz" -> int
+var _peer_zone_revisions: Dictionary = {} # peer_id (int) -> Dictionary["cx,cz" -> int]
+var _peer_visible_peers: Dictionary = {} # peer_id (int) -> Dictionary[other_peer_id -> true]
+var _chest_watchers: Dictionary = {} # chest_uid (String) -> Dictionary[peer_id -> true]
+var _last_sent_public_status: Dictionary = {}
+var _last_sent_state_flags: int = -1
+var _pending_terrain_ready: bool = false
+var _local_proj_seq: int = 0
 
 # WebRTC P2P signaling state
 var _sig_ws: WebSocketPeer = null
@@ -415,9 +503,152 @@ func disconnect_session() -> void:
 	_force_immediate_sync = false
 	_roster_sync_timer = 0.0
 	_last_peer_states.clear()
+	_peer_public_status.clear()
+	_hydrated_peers.clear()
+	_zone_revisions.clear()
+	_peer_zone_revisions.clear()
+	_peer_visible_peers.clear()
+	_chest_watchers.clear()
+	_last_sent_public_status.clear()
+	_last_sent_state_flags = -1
+	_pending_terrain_ready = false
+	_local_proj_seq = 0
 	connected_peers.clear()
 	chat_history.clear()
 	sleeping_peers.clear()
+
+
+static func pack_compressed_payload(data: Variant) -> PackedByteArray:
+	var raw: PackedByteArray = var_to_bytes(data)
+	var compressed: PackedByteArray = raw.compress(FileAccess.COMPRESSION_DEFLATE)
+	var spb: StreamPeerBuffer = StreamPeerBuffer.new()
+	spb.put_u32(raw.size())
+	var out: PackedByteArray = spb.data_array
+	out.append_array(compressed)
+	return out
+
+
+static func unpack_compressed_payload(blob: PackedByteArray) -> Variant:
+	if blob.size() < 4:
+		return null
+	var spb: StreamPeerBuffer = StreamPeerBuffer.new()
+	spb.data_array = blob.slice(0, 4)
+	var raw_size: int = spb.get_u32()
+	if raw_size <= 0 or raw_size > MAX_COMPRESSED_UNPACK_BYTES:
+		return null
+	var raw: PackedByteArray = blob.slice(4).decompress(raw_size, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() != raw_size:
+		return null
+	return bytes_to_var(raw)
+
+
+static func pack_chest_items_bytes(items: Array) -> PackedByteArray:
+	var spb: StreamPeerBuffer = StreamPeerBuffer.new()
+	var valid_entries: Array[Dictionary] = []
+	for entry_var: Variant in items:
+		if entry_var is Dictionary and valid_entries.size() < 255:
+			valid_entries.append(entry_var as Dictionary)
+	spb.put_u8(valid_entries.size())
+	for d: Dictionary in valid_entries:
+		var id_bytes: PackedByteArray = String(d.get("id", "")).to_utf8_buffer()
+		spb.put_u16(id_bytes.size())
+		if not id_bytes.is_empty():
+			spb.put_data(id_bytes)
+		spb.put_u16(clampi(int(d.get("amount", 1)), 0, 65535))
+	return spb.data_array
+
+
+static func unpack_chest_items_bytes(blob: PackedByteArray) -> Array:
+	var out: Array = []
+	if blob.is_empty():
+		return out
+	var spb: StreamPeerBuffer = StreamPeerBuffer.new()
+	spb.data_array = blob
+	var count: int = spb.get_u8()
+	for _i: int in range(count):
+		if spb.get_available_bytes() < 4:
+			break
+		var id_len: int = spb.get_u16()
+		if spb.get_available_bytes() < id_len + 2:
+			break
+		var id_str: String = ""
+		if id_len > 0:
+			var res: Array = spb.get_data(id_len)
+			if int(res[0]) != OK:
+				break
+			id_str = (res[1] as PackedByteArray).get_string_from_utf8()
+		var amt: int = spb.get_u16()
+		if not id_str.is_empty() and amt > 0:
+			out.append({"id": id_str, "amount": amt})
+	return out
+
+
+func get_peer_zone(peer_id: int) -> Vector2i:
+	var info: Variant = connected_peers.get(peer_id, null)
+	if info is Dictionary:
+		var z: Variant = (info as Dictionary).get("zone", Vector2i.ZERO)
+		if z is Vector2i:
+			return z as Vector2i
+	return Vector2i.ZERO
+
+
+func get_peer_last_position(peer_id: int) -> Variant:
+	var st: Variant = _last_peer_states.get(peer_id, null)
+	if st is Dictionary:
+		var sd: Dictionary = st as Dictionary
+		return Vector3(float(sd.get("x", 0.0)), float(sd.get("y", 0.0)), float(sd.get("z", 0.0)))
+	return null
+
+
+func is_peer_hydrated(peer_id: int) -> bool:
+	return peer_id == 1 or bool(_hydrated_peers.get(peer_id, false))
+
+
+func has_pending_terrain_ready() -> bool:
+	return _pending_terrain_ready
+
+
+func mark_zone_dirty(zone: Vector2i) -> int:
+	var key: String = "%d,%d" % [zone.x, zone.y]
+	var rev: int = int(_zone_revisions.get(key, 0)) + 1
+	_zone_revisions[key] = rev
+	return rev
+
+
+func _zones_in_interest_grid(center: Vector2i) -> Array[Vector2i]:
+	var zones: Array[Vector2i] = []
+	for dz: int in range(-INTEREST_RADIUS_ZONES, INTEREST_RADIUS_ZONES + 1):
+		for dx: int in range(-INTEREST_RADIUS_ZONES, INTEREST_RADIUS_ZONES + 1):
+			zones.append(Vector2i(center.x + dx, center.y + dz))
+	return zones
+
+
+static func build_zone_delta_bundle(zones: Array[Vector2i]) -> Dictionary:
+	var zone_set: Dictionary = {}
+	for z: Vector2i in zones:
+		zone_set["%d,%d" % [z.x, z.y]] = true
+	var buildings: Array = []
+	var saved_buildings: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	for b_var: Variant in saved_buildings:
+		if not (b_var is Dictionary):
+			continue
+		var bd: Dictionary = b_var as Dictionary
+		var p: Variant = bd.get("pos", null)
+		if p is Array and (p as Array).size() == 3:
+			var pa: Array = p as Array
+			var bz: String = "%d,%d" % [floori(float(pa[0]) / ZONE_SIZE), floori(float(pa[2]) / ZONE_SIZE)]
+			if zone_set.has(bz):
+				var clean_b: Dictionary = bd.duplicate(true)
+				# Chests hydrate strictly on open via revision-locked RPCs, never inside zone bundles.
+				clean_b.erase("chest_items")
+				buildings.append(clean_b)
+	var removed: Dictionary = {}
+	var all_removed: Dictionary = SaveManager.world_deltas.get("removed_harvestables", {})
+	for ckey_var: Variant in all_removed.keys():
+		var ckey: String = String(ckey_var)
+		if zone_set.has(ckey):
+			removed[ckey] = (all_removed[ckey] as Array).duplicate()
+	return {"buildings": buildings, "removed_harvestables": removed}
 
 
 func world_pos_to_zone(pos: Vector3) -> Vector2i:
@@ -428,9 +659,21 @@ func is_in_interest_grid(zone_a: Vector2i, zone_b: Vector2i) -> bool:
 	return absi(zone_a.x - zone_b.x) <= INTEREST_RADIUS_ZONES and absi(zone_a.y - zone_b.y) <= INTEREST_RADIUS_ZONES
 
 
-func broadcast_local_player_state(delta: float, pos: Vector3, yaw: float, anim_state: StringName, pvp_enabled: bool) -> void:
+func broadcast_local_player_state(
+	delta: float,
+	pos: Vector3,
+	yaw: float,
+	vel: Vector3,
+	state_flags: int,
+	ship_uid: String = "",
+	local_pos: Vector3 = Vector3.ZERO,
+	local_yaw: float = 0.0
+) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
+	if state_flags != _last_sent_state_flags:
+		_force_immediate_sync = true
+		_last_sent_state_flags = state_flags
 	_sync_accumulator += delta
 	if not _force_immediate_sync and _sync_accumulator < SYNC_INTERVAL:
 		return
@@ -442,29 +685,165 @@ func broadcast_local_player_state(delta: float, pos: Vector3, yaw: float, anim_s
 		"x": snappedf(pos.x, 0.02),
 		"y": snappedf(pos.y, 0.02),
 		"z": snappedf(pos.z, 0.02),
+		"vx": snappedf(vel.x, 0.05),
+		"vy": snappedf(vel.y, 0.05),
+		"vz": snappedf(vel.z, 0.05),
 		"yaw": snappedf(yaw, 0.02),
-		"anim": String(anim_state),
+		"fl": state_flags,
 		"zx": _local_zone.x,
 		"zy": _local_zone.y,
-		"pvp": pvp_enabled,
 	}
+	if (state_flags & PlayerStateFlag.ON_SHIP) != 0 and not ship_uid.is_empty():
+		packed_state["ship"] = ship_uid
+		packed_state["lx"] = snappedf(local_pos.x, 0.02)
+		packed_state["ly"] = snappedf(local_pos.y, 0.02)
+		packed_state["lz"] = snappedf(local_pos.z, 0.02)
+		packed_state["lyaw"] = snappedf(local_yaw, 0.02)
+
 	if multiplayer.is_server():
 		if not connected_peers.has(1):
-			connected_peers[1] = _make_peer_entry(1, local_player_name, _local_zone, pvp_enabled)
+			connected_peers[1] = _make_peer_entry(1, local_player_name, _local_zone, false)
 		else:
 			connected_peers[1]["name"] = local_player_name
 			connected_peers[1]["zone"] = _local_zone
-			connected_peers[1]["pvp"] = pvp_enabled
 		_relay_player_state(1, packed_state)
 	else:
 		_rpc_submit_player_state.rpc_id(1, packed_state)
+
+
+func broadcast_public_player_status(
+	hp: int,
+	max_hp: int,
+	equip_ids: PackedStringArray,
+	weapon_stance: int,
+	pvp_enabled: bool,
+	visual_buffs: int,
+	persistent_flags: int
+) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return
+	var eq_arr: Array = [
+		equip_ids[0] if equip_ids.size() > 0 else "",
+		equip_ids[1] if equip_ids.size() > 1 else "",
+		equip_ids[2] if equip_ids.size() > 2 else "",
+	]
+	var status: Dictionary = {
+		"hp": maxi(0, hp),
+		"mhp": maxi(1, max_hp),
+		"eq": eq_arr,
+		"st": weapon_stance,
+		"pvp": pvp_enabled,
+		"bf": visual_buffs,
+		"pfl": persistent_flags & PERSISTENT_POSTURE_MASK,
+	}
+	if status == _last_sent_public_status:
+		return
+	_last_sent_public_status = status.duplicate(true)
+	if multiplayer.is_server():
+		_apply_and_relay_public_status(1, status)
+	else:
+		_rpc_submit_public_status.rpc_id(1, status)
+
+
+func broadcast_player_action(action_id: int) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null or action_id < 1 or action_id > 32:
+		return
+	if multiplayer.is_server():
+		_relay_player_action(1, action_id)
+	else:
+		_rpc_submit_player_action.rpc_id(1, action_id)
+
+
+func allocate_local_projectile_id() -> int:
+	_local_proj_seq = (_local_proj_seq + 1) & 0xFFFFF
+	return (maxi(1, local_peer_id) << 20) | _local_proj_seq
+
+
+func broadcast_projectile_spawn(proj_id: int, origin: Vector3, vel: Vector3, gravity_scale: float, col: Color, aoe_radius: float) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return
+	var payload: Dictionary = {
+		"id": proj_id,
+		"o": [snappedf(origin.x, 0.02), snappedf(origin.y, 0.02), snappedf(origin.z, 0.02)],
+		"v": [snappedf(vel.x, 0.05), snappedf(vel.y, 0.05), snappedf(vel.z, 0.05)],
+		"g": snappedf(gravity_scale, 0.01),
+		"c": [snappedf(col.r, 0.02), snappedf(col.g, 0.02), snappedf(col.b, 0.02)],
+		"aoe": snappedf(aoe_radius, 0.05),
+	}
+	if multiplayer.is_server():
+		_relay_projectile_spawn(1, payload)
+	else:
+		_rpc_submit_projectile_spawn.rpc_id(1, payload)
+
+
+func broadcast_projectile_hit(proj_id: int, hit_pos: Vector3) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return
+	var pos_arr: Array = [snappedf(hit_pos.x, 0.05), snappedf(hit_pos.y, 0.05), snappedf(hit_pos.z, 0.05)]
+	if multiplayer.is_server():
+		_relay_projectile_hit(1, proj_id, pos_arr)
+	else:
+		_rpc_submit_projectile_hit.rpc_id(1, proj_id, pos_arr)
+
+
+func request_open_chest(chest_uid: String) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+		_rpc_request_open_chest.rpc_id(1, chest_uid)
+
+
+func request_close_chest(chest_uid: String) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+		_rpc_request_close_chest.rpc_id(1, chest_uid)
+
+
+func request_chest_transfer(chest_uid: String, expected_rev: int, action: String, payload: Dictionary) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+		_rpc_request_chest_transfer.rpc_id(1, chest_uid, expected_rev, action, payload)
+
+
+func send_chest_snapshot_to_peer(
+	peer_id: int,
+	chest_uid: String,
+	revision: int,
+	items: Array,
+	ok: bool,
+	message: String,
+	ack_action: String = "",
+	ack_payload: Dictionary = {}
+) -> void:
+	if peer_id == 1:
+		chest_snapshot_received.emit(chest_uid, revision, items, ok, message, ack_action, ack_payload)
+		return
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and peer_id > 1:
+		_rpc_chest_snapshot.rpc_id(peer_id, chest_uid, revision, pack_chest_items_bytes(items), ok, message, ack_action, ack_payload)
+
+
+func notify_chest_watchers(chest_uid: String, revision: int, items: Array, exclude_peer_id: int = 0) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+		return
+	var watchers: Variant = _chest_watchers.get(chest_uid, null)
+	if not (watchers is Dictionary):
+		return
+	for pid_var: Variant in (watchers as Dictionary).keys():
+		var pid: int = int(pid_var)
+		if pid > 1 and pid != exclude_peer_id and is_peer_hydrated(pid):
+			send_chest_snapshot_to_peer(pid, chest_uid, revision, items, true, "", "", {})
+
+
+func notify_terrain_ready(player_pos: Vector3) -> void:
+	if not _pending_terrain_ready:
+		return
+	_pending_terrain_ready = false
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+		var z: Vector2i = world_pos_to_zone(player_pos)
+		_rpc_client_terrain_ready.rpc_id(1, z.x, z.y)
 
 
 func broadcast_world_delta(delta_type: StringName, payload: Dictionary) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
 	if multiplayer.is_server():
-		_rpc_apply_world_delta.rpc(String(delta_type), payload)
+		_relay_world_delta(1, delta_type, payload)
 	else:
 		_rpc_request_world_delta.rpc_id(1, String(delta_type), payload)
 
@@ -493,6 +872,7 @@ static func pack_damage_data(d: DamageData) -> Dictionary:
 		"dy": snappedf(d.knockback_direction.y, 0.01),
 		"dz": snappedf(d.knockback_direction.z, 0.01),
 		"pl": d.is_from_player,
+		"rng": d.is_ranged,
 		"chop": d.is_chop,
 		"pick": d.is_pickaxe,
 		"tier": d.tool_tier,
@@ -511,6 +891,7 @@ static func unpack_damage_data(dict: Dictionary) -> DamageData:
 		dir,
 		bool(dict.get("pl", false))
 	)
+	d.is_ranged = bool(dict.get("rng", false))
 	d.is_chop = bool(dict.get("chop", false))
 	d.is_pickaxe = bool(dict.get("pick", false))
 	d.tool_tier = int(dict.get("tier", 0))
@@ -521,7 +902,15 @@ static func unpack_damage_data(dict: Dictionary) -> DamageData:
 
 func broadcast_enemy_snapshot(enemies: Array) -> void:
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
-		_rpc_sync_enemies.rpc(enemies)
+		for pid_var: Variant in connected_peers.keys():
+			var pid: int = int(pid_var)
+			if pid > 1 and is_peer_hydrated(pid):
+				_rpc_sync_enemies.rpc_id(pid, enemies, true)
+
+
+func send_enemy_snapshot_to_peer_unreliable(peer_id: int, enemies: Array, is_full_sync: bool) -> void:
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and peer_id > 1 and is_peer_hydrated(peer_id):
+		_rpc_sync_enemies.rpc_id(peer_id, enemies, is_full_sync)
 
 
 func send_enemy_snapshot_to_peer(peer_id: int, enemies: Array) -> void:
@@ -529,9 +918,18 @@ func send_enemy_snapshot_to_peer(peer_id: int, enemies: Array) -> void:
 		_rpc_sync_enemies_reliable.rpc_id(peer_id, enemies)
 
 
-func broadcast_enemy_event(event_type: StringName, payload: Dictionary) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
-		_rpc_enemy_event.rpc(String(event_type), payload)
+func broadcast_enemy_event(event_type: StringName, payload: Dictionary, world_pos: Vector3 = Vector3.INF) -> void:
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null or not multiplayer.is_server() or connected_peers.size() <= 1:
+		return
+	var filter_zone: bool = world_pos.is_finite()
+	var ev_zone: Vector2i = world_pos_to_zone(world_pos) if filter_zone else Vector2i.ZERO
+	var ev_str: String = String(event_type)
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid <= 1 or not is_peer_hydrated(pid):
+			continue
+		if not filter_zone or is_in_interest_grid(ev_zone, get_peer_zone(pid)):
+			_rpc_enemy_event.rpc_id(pid, ev_str, payload)
 
 
 func request_enemy_damage(net_id: int, dmg: DamageData) -> void:
@@ -627,26 +1025,281 @@ func _rpc_submit_player_state(state: Dictionary) -> void:
 
 func _relay_player_state(sender_id: int, state: Dictionary) -> void:
 	var sender_zone: Vector2i = Vector2i(int(state.get("zx", 0)), int(state.get("zy", 0)))
+	var prev_zone: Vector2i = get_peer_zone(sender_id)
+	var zone_changed: bool = prev_zone != sender_zone
 	_last_peer_states[sender_id] = state
 	if connected_peers.has(sender_id):
 		connected_peers[sender_id]["zone"] = sender_zone
-		connected_peers[sender_id]["pvp"] = bool(state.get("pvp", false))
+		if state.has("pvp"):
+			connected_peers[sender_id]["pvp"] = bool(state.get("pvp", false))
+
+	if sender_id > 1 and is_peer_hydrated(sender_id) and zone_changed:
+		_stream_missing_zone_deltas_to_peer(sender_id, sender_zone)
+
+	if not _peer_visible_peers.has(sender_id):
+		_peer_visible_peers[sender_id] = {}
+	var sender_vis: Dictionary = _peer_visible_peers[sender_id] as Dictionary
 
 	for peer_id_var: Variant in connected_peers.keys():
 		var peer_id: int = int(peer_id_var)
 		if peer_id == sender_id:
 			continue
-		var target_zone: Vector2i = connected_peers[peer_id].get("zone", Vector2i.ZERO)
+		if peer_id > 1 and not is_peer_hydrated(peer_id):
+			continue
+		if not _peer_visible_peers.has(peer_id):
+			_peer_visible_peers[peer_id] = {}
+		var target_vis: Dictionary = _peer_visible_peers[peer_id] as Dictionary
+		var target_zone: Vector2i = get_peer_zone(peer_id)
 		if is_in_interest_grid(sender_zone, target_zone):
+			var newly_visible_to_target: bool = not target_vis.has(sender_id)
+			var newly_visible_to_sender: bool = not sender_vis.has(peer_id)
+			target_vis[sender_id] = true
+			sender_vis[peer_id] = true
 			if peer_id == 1:
 				remote_player_state_received.emit(sender_id, state)
+				if newly_visible_to_target and _peer_public_status.has(sender_id):
+					remote_player_public_status_received.emit(sender_id, _peer_public_status[sender_id] as Dictionary)
 			else:
 				_rpc_receive_player_state.rpc_id(peer_id, sender_id, state)
+				if newly_visible_to_target and _peer_public_status.has(sender_id):
+					_rpc_receive_public_status.rpc_id(peer_id, sender_id, _peer_public_status[sender_id] as Dictionary)
+			if sender_id > 1 and is_peer_hydrated(sender_id) and newly_visible_to_sender:
+				if _last_peer_states.has(peer_id):
+					_rpc_receive_player_state.rpc_id(sender_id, peer_id, _last_peer_states[peer_id] as Dictionary)
+				if _peer_public_status.has(peer_id):
+					_rpc_receive_public_status.rpc_id(sender_id, peer_id, _peer_public_status[peer_id] as Dictionary)
+		else:
+			target_vis.erase(sender_id)
+			sender_vis.erase(peer_id)
 
 
 @rpc("authority", "unreliable_ordered")
 func _rpc_receive_player_state(peer_id: int, state: Dictionary) -> void:
 	remote_player_state_received.emit(peer_id, state)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_submit_public_status(status: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	_apply_and_relay_public_status(sender_id, status)
+
+
+func _apply_and_relay_public_status(sender_id: int, status: Dictionary) -> void:
+	var eq_raw: Variant = status.get("eq", [])
+	var eq_clean: Array = ["", "", ""]
+	if eq_raw is Array:
+		var ea: Array = eq_raw as Array
+		for i: int in range(mini(3, ea.size())):
+			eq_clean[i] = String(ea[i]).left(40)
+	var clean: Dictionary = {
+		"hp": clampi(int(status.get("hp", 0)), 0, 10000),
+		"mhp": clampi(int(status.get("mhp", 1)), 1, 10000),
+		"eq": eq_clean,
+		"st": clampi(int(status.get("st", 0)), 0, 16),
+		"pvp": bool(status.get("pvp", false)),
+		"bf": int(status.get("bf", 0)) & 0x3F,
+		"pfl": int(status.get("pfl", 0)) & PERSISTENT_POSTURE_MASK,
+	}
+	_peer_public_status[sender_id] = clean
+	if connected_peers.has(sender_id):
+		connected_peers[sender_id]["pvp"] = bool(clean["pvp"])
+	var sender_zone: Vector2i = get_peer_zone(sender_id)
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid == sender_id or (pid > 1 and not is_peer_hydrated(pid)):
+			continue
+		if is_in_interest_grid(sender_zone, get_peer_zone(pid)):
+			if pid == 1:
+				remote_player_public_status_received.emit(sender_id, clean)
+			else:
+				_rpc_receive_public_status.rpc_id(pid, sender_id, clean)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_public_status(peer_id: int, status: Dictionary) -> void:
+	remote_player_public_status_received.emit(peer_id, status)
+
+
+@rpc("any_peer", "unreliable")
+func _rpc_submit_player_action(action_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id) or action_id < 1 or action_id > 32:
+		return
+	_relay_player_action(sender_id, action_id)
+
+
+func _relay_player_action(sender_id: int, action_id: int) -> void:
+	var sender_zone: Vector2i = get_peer_zone(sender_id)
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid == sender_id or (pid > 1 and not is_peer_hydrated(pid)):
+			continue
+		if is_in_interest_grid(sender_zone, get_peer_zone(pid)):
+			if pid == 1:
+				remote_player_action_received.emit(sender_id, action_id)
+			else:
+				_rpc_play_player_action.rpc_id(pid, sender_id, action_id)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_play_player_action(peer_id: int, action_id: int) -> void:
+	remote_player_action_received.emit(peer_id, action_id)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_submit_projectile_spawn(payload: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id):
+		return
+	_relay_projectile_spawn(sender_id, payload)
+
+
+func _relay_projectile_spawn(sender_id: int, payload: Dictionary) -> void:
+	var o_raw: Variant = payload.get("o", [])
+	var v_raw: Variant = payload.get("v", [])
+	var c_raw: Variant = payload.get("c", [1.0, 0.8, 0.4])
+	if not (o_raw is Array) or (o_raw as Array).size() != 3 or not (v_raw is Array) or (v_raw as Array).size() != 3:
+		return
+	var oa: Array = o_raw as Array
+	var va: Array = v_raw as Array
+	var origin: Vector3 = Vector3(float(oa[0]), float(oa[1]), float(oa[2]))
+	var vel: Vector3 = Vector3(float(va[0]), float(va[1]), float(va[2]))
+	if vel.length() > 130.0:
+		return
+	var sender_pos: Variant = get_peer_last_position(sender_id)
+	if sender_id > 1 and sender_pos is Vector3 and origin.distance_to(sender_pos as Vector3) > 12.0:
+		return
+	var proj_id: int = int(payload.get("id", 0))
+	var grav: float = clampf(float(payload.get("g", 0.35)), 0.0, 3.0)
+	var aoe: float = clampf(float(payload.get("aoe", 0.0)), 0.0, 8.0)
+	var ca: Array = c_raw as Array if (c_raw is Array and (c_raw as Array).size() == 3) else [1.0, 0.8, 0.4]
+	var col: Color = Color(float(ca[0]), float(ca[1]), float(ca[2]))
+	var pzone: Vector2i = world_pos_to_zone(origin)
+	var clean: Dictionary = {
+		"id": proj_id,
+		"o": [origin.x, origin.y, origin.z],
+		"v": [vel.x, vel.y, vel.z],
+		"g": grav,
+		"c": [col.r, col.g, col.b],
+		"aoe": aoe,
+	}
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid == sender_id or (pid > 1 and not is_peer_hydrated(pid)):
+			continue
+		if is_in_interest_grid(pzone, get_peer_zone(pid)):
+			if pid == 1:
+				remote_projectile_spawned.emit(proj_id, sender_id, origin, vel, grav, col, aoe)
+			else:
+				_rpc_spawn_remote_projectile.rpc_id(pid, sender_id, clean)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_spawn_remote_projectile(shooter_peer_id: int, payload: Dictionary) -> void:
+	var oa: Array = payload.get("o", []) as Array
+	var va: Array = payload.get("v", []) as Array
+	var ca: Array = payload.get("c", [1.0, 0.8, 0.4]) as Array
+	if oa.size() != 3 or va.size() != 3:
+		return
+	var col: Color = Color(float(ca[0]), float(ca[1]), float(ca[2])) if ca.size() == 3 else Color(1.0, 0.8, 0.4)
+	remote_projectile_spawned.emit(
+		int(payload.get("id", 0)),
+		shooter_peer_id,
+		Vector3(float(oa[0]), float(oa[1]), float(oa[2])),
+		Vector3(float(va[0]), float(va[1]), float(va[2])),
+		float(payload.get("g", 0.35)),
+		col,
+		float(payload.get("aoe", 0.0))
+	)
+
+
+@rpc("any_peer", "unreliable")
+func _rpc_submit_projectile_hit(proj_id: int, pos_arr: Array) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id) or pos_arr.size() != 3:
+		return
+	_relay_projectile_hit(sender_id, proj_id, pos_arr)
+
+
+func _relay_projectile_hit(sender_id: int, proj_id: int, pos_arr: Array) -> void:
+	var hit_pos: Vector3 = Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2]))
+	var hzone: Vector2i = world_pos_to_zone(hit_pos)
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid == sender_id or (pid > 1 and not is_peer_hydrated(pid)):
+			continue
+		if is_in_interest_grid(hzone, get_peer_zone(pid)):
+			if pid == 1:
+				remote_projectile_hit.emit(proj_id, hit_pos)
+			else:
+				_rpc_remote_projectile_hit.rpc_id(pid, proj_id, pos_arr)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_remote_projectile_hit(proj_id: int, pos_arr: Array) -> void:
+	if pos_arr.size() == 3:
+		remote_projectile_hit.emit(proj_id, Vector3(float(pos_arr[0]), float(pos_arr[1]), float(pos_arr[2])))
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_open_chest(chest_uid: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id) or chest_uid.is_empty() or chest_uid.length() > 96:
+		return
+	if not _chest_watchers.has(chest_uid):
+		_chest_watchers[chest_uid] = {}
+	(_chest_watchers[chest_uid] as Dictionary)[sender_id] = true
+	chest_open_requested.emit(sender_id, chest_uid)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_close_chest(chest_uid: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _chest_watchers.has(chest_uid):
+		(_chest_watchers[chest_uid] as Dictionary).erase(sender_id)
+		if (_chest_watchers[chest_uid] as Dictionary).is_empty():
+			_chest_watchers.erase(chest_uid)
+	chest_close_requested.emit(sender_id, chest_uid)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_request_chest_transfer(chest_uid: String, expected_rev: int, action: String, payload: Dictionary) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _check_action_rate_limit(sender_id) or chest_uid.is_empty() or payload.size() > 16:
+		return
+	if action != "deposit" and action != "withdraw":
+		return
+	chest_transfer_requested.emit(sender_id, chest_uid, expected_rev, action, payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_chest_snapshot(
+	chest_uid: String,
+	revision: int,
+	items_bytes: PackedByteArray,
+	ok: bool,
+	message: String,
+	ack_action: String,
+	ack_payload: Dictionary
+) -> void:
+	var items: Array = unpack_chest_items_bytes(items_bytes)
+	chest_snapshot_received.emit(chest_uid, revision, items, ok, message, ack_action, ack_payload)
 
 
 @rpc("any_peer", "reliable")
@@ -656,14 +1309,62 @@ func _rpc_request_world_delta(delta_type: String, payload: Dictionary) -> void:
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if not _check_action_rate_limit(sender_id):
 		return
-	if delta_type.is_empty() or payload.size() > 32:
+	var dt_name: StringName = StringName(delta_type)
+	if delta_type.is_empty() or payload.size() > 32 or not _ALLOWED_CLIENT_DELTAS.has(dt_name):
 		return
-	# Apply locally on Host AND relay to all other connected clients (avoiding sender echo).
-	remote_world_delta_received.emit(StringName(delta_type), payload)
+	var clean_payload: Dictionary = payload
+	if dt_name == &"place_building":
+		var pid_str: String = String(payload.get("piece_id", ""))
+		var pos_v: Variant = payload.get("pos", null)
+		if ItemDatabase.get_build_piece(StringName(pid_str)) == null or not (pos_v is Array) or (pos_v as Array).size() != 3:
+			return
+		var pa: Array = pos_v as Array
+		var bpos: Vector3 = Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+		var sender_pos: Variant = get_peer_last_position(sender_id)
+		if sender_pos is Vector3 and bpos.distance_to(sender_pos as Vector3) > BUILD_INTERACT_MAX_DIST:
+			return
+		clean_payload = payload.duplicate(true)
+		clean_payload.erase("chest_items")
+	# Apply locally on Host AND relay to hydrated peers inside the delta's zone (avoiding sender echo).
+	remote_world_delta_received.emit(dt_name, clean_payload)
+	_relay_world_delta(sender_id, dt_name, clean_payload)
+
+
+func _zone_for_world_delta(delta_type: StringName, payload: Dictionary) -> Variant:
+	if delta_type in [&"discover_altar", &"defeat_boss", &"hang_trophy", &"remove_building", &"toggle_door", &"set_fire_lit", &"update_processor", &"update_beehive", &"remove_loot"]:
+		return null
+	if delta_type in [&"remove_harvestable", &"damage_harvestable"]:
+		var parts: PackedStringArray = String(payload.get("chunk", "")).split(",")
+		if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+			return Vector2i(parts[0].to_int(), parts[1].to_int())
+		return null
+	var p: Variant = payload.get("pos", null)
+	if p is Array and (p as Array).size() == 3:
+		var pa: Array = p as Array
+		return world_pos_to_zone(Vector3(float(pa[0]), float(pa[1]), float(pa[2])))
+	return null
+
+
+func _relay_world_delta(sender_id: int, delta_type: StringName, payload: Dictionary) -> void:
+	var zone_v: Variant = _zone_for_world_delta(delta_type, payload)
+	var is_zoned: bool = zone_v is Vector2i
+	var z: Vector2i = zone_v as Vector2i if is_zoned else Vector2i.ZERO
+	var rev: int = 0
+	var zkey: String = ""
+	if is_zoned and delta_type in [&"place_building", &"remove_harvestable"]:
+		rev = mark_zone_dirty(z)
+		zkey = "%d,%d" % [z.x, z.y]
+	var dt_str: String = String(delta_type)
 	for peer_id_var: Variant in connected_peers.keys():
 		var pid: int = int(peer_id_var)
-		if pid != 1 and pid != sender_id:
-			_rpc_apply_world_delta.rpc_id(pid, delta_type, payload)
+		if pid <= 1 or pid == sender_id or not is_peer_hydrated(pid):
+			continue
+		if not is_zoned or is_in_interest_grid(z, get_peer_zone(pid)):
+			_rpc_apply_world_delta.rpc_id(pid, dt_str, payload)
+			if not zkey.is_empty():
+				if not _peer_zone_revisions.has(pid):
+					_peer_zone_revisions[pid] = {}
+				(_peer_zone_revisions[pid] as Dictionary)[zkey] = rev
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -678,13 +1379,13 @@ func _rpc_sync_world_clock(clock_data: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_sync_enemies(enemies: Array) -> void:
-	enemy_snapshot_received.emit(enemies)
+func _rpc_sync_enemies(enemies: Array, is_full_sync: bool = true) -> void:
+	enemy_snapshot_received.emit(enemies, is_full_sync)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_sync_enemies_reliable(enemies: Array) -> void:
-	enemy_snapshot_received.emit(enemies)
+	enemy_snapshot_received.emit(enemies, true)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -808,16 +1509,68 @@ func _rpc_register_profile(player_name: String) -> void:
 	if safe_name.is_empty():
 		safe_name = "Viking_%d" % sender_id
 	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false)
+	_hydrated_peers[sender_id] = false
+	_peer_zone_revisions[sender_id] = {}
 	peer_list_changed.emit(connected_peers)
 
-	_rpc_sync_world_seed.rpc_id(sender_id, SaveManager.active_world_seed, SaveManager.active_world_name, SaveManager.world_deltas, WorldClock.serialize())
+	# Step 1 of 4-step hydration: send lean WorldMeta only (no full buildings/chests, no private Host state).
+	var world_meta: Dictionary = {
+		"defeated_bosses": (SaveManager.world_deltas.get("defeated_bosses", []) as Array).duplicate(),
+		"hung_trophies": (SaveManager.world_deltas.get("hung_trophies", []) as Array).duplicate(),
+		"discovered_boss_altars": (SaveManager.world_deltas.get("discovered_boss_altars", {}) as Dictionary).duplicate(true),
+	}
+	_rpc_sync_world_meta.rpc_id(sender_id, SaveManager.active_world_seed, SaveManager.active_world_name, world_meta, WorldClock.serialize())
+
+
+@rpc("authority", "reliable")
+func _rpc_sync_world_meta(world_seed: int, world_name: String, world_meta: Dictionary, clock_data: Dictionary) -> void:
+	SaveManager.active_world_seed = world_seed
+	SaveManager.active_world_name = world_name
+	SaveManager.world_deltas = {
+		"removed_harvestables": {},
+		"placed_buildings": [],
+		"hung_trophies": (world_meta.get("hung_trophies", []) as Array).duplicate(),
+		"defeated_bosses": (world_meta.get("defeated_bosses", []) as Array).duplicate(),
+		"discovered_zones": {},
+		"discovered_boss_altars": (world_meta.get("discovered_boss_altars", {}) as Dictionary).duplicate(true),
+		"gravestones": [],
+		"ships": [],
+		"dungeons": {},
+		"poi_chests": {},
+		"last_death_pos": [],
+	}
+	if not clock_data.is_empty():
+		WorldClock.deserialize(clock_data)
+		world_clock_synced.emit(clock_data)
+	_pending_terrain_ready = true
+	EventBus.game_started.emit(world_seed, world_name)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_client_terrain_ready(zx: int, zy: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not connected_peers.has(sender_id):
+		return
+	var spawn_zone: Vector2i = Vector2i(zx, zy)
+	connected_peers[sender_id]["zone"] = spawn_zone
+	# Step 3: stream compressed ZoneDelta bundle for spawn interest grid.
+	_stream_missing_zone_deltas_to_peer(sender_id, spawn_zone)
+	# Step 4: mark hydrated, sync roster, replay visible peers/status, entities, and chat history.
+	_hydrated_peers[sender_id] = true
 	_rpc_sync_peer_roster.rpc(connected_peers)
 
-	# Replay latest known positions of all currently active peers so joiners see everyone immediately
+	if not _peer_visible_peers.has(sender_id):
+		_peer_visible_peers[sender_id] = {}
+	var sender_vis: Dictionary = _peer_visible_peers[sender_id] as Dictionary
 	for pid_var: Variant in _last_peer_states.keys():
 		var pid: int = int(pid_var)
-		if pid != sender_id:
-			_rpc_receive_player_state.rpc_id(sender_id, pid, _last_peer_states[pid])
+		if pid != sender_id and is_in_interest_grid(spawn_zone, get_peer_zone(pid)):
+			sender_vis[pid] = true
+			_rpc_receive_player_state.rpc_id(sender_id, pid, _last_peer_states[pid] as Dictionary)
+			if _peer_public_status.has(pid):
+				_rpc_receive_public_status.rpc_id(sender_id, pid, _peer_public_status[pid] as Dictionary)
 	_force_immediate_sync = true
 
 	full_world_state_requested.emit(sender_id)
@@ -827,18 +1580,34 @@ func _rpc_register_profile(player_name: String) -> void:
 		for ci: int in range(start_idx, chat_history.size()):
 			recent.append(chat_history[ci])
 		_rpc_sync_chat_history.rpc_id(sender_id, recent)
+	var safe_name: String = String(connected_peers[sender_id].get("name", "Viking_%d" % sender_id))
 	_broadcast_chat(0, "Valheim", "%s arrived in Midgard!" % safe_name, true)
 
 
-@rpc("authority", "reliable")
-func _rpc_sync_world_seed(world_seed: int, world_name: String, deltas: Dictionary, clock_data: Dictionary) -> void:
-	SaveManager.active_world_seed = world_seed
-	SaveManager.active_world_name = world_name
-	SaveManager.world_deltas = deltas.duplicate(true)
-	if not clock_data.is_empty():
-		WorldClock.deserialize(clock_data)
-		world_clock_synced.emit(clock_data)
-	EventBus.game_started.emit(world_seed, world_name)
+func _stream_missing_zone_deltas_to_peer(peer_id: int, center_zone: Vector2i) -> void:
+	if not _peer_zone_revisions.has(peer_id):
+		_peer_zone_revisions[peer_id] = {}
+	var sent_map: Dictionary = _peer_zone_revisions[peer_id] as Dictionary
+	var missing: Array[Vector2i] = []
+	for z: Vector2i in _zones_in_interest_grid(center_zone):
+		var zkey: String = "%d,%d" % [z.x, z.y]
+		var cur_rev: int = int(_zone_revisions.get(zkey, 0))
+		if not sent_map.has(zkey) or int(sent_map[zkey]) < cur_rev:
+			missing.append(z)
+			sent_map[zkey] = cur_rev
+	if missing.is_empty():
+		return
+	var bundle: Dictionary = build_zone_delta_bundle(missing)
+	if (bundle["buildings"] as Array).is_empty() and (bundle["removed_harvestables"] as Dictionary).is_empty():
+		return
+	_rpc_apply_zone_delta_bundle.rpc_id(peer_id, pack_compressed_payload(bundle))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_apply_zone_delta_bundle(compressed: PackedByteArray) -> void:
+	var decoded: Variant = unpack_compressed_payload(compressed)
+	if decoded is Dictionary:
+		zone_delta_bundle_received.emit(decoded as Dictionary)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1284,6 +2053,21 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	connected_peers.erase(peer_id)
 	sleeping_peers.erase(peer_id)
 	_last_peer_states.erase(peer_id)
+	_peer_public_status.erase(peer_id)
+	_hydrated_peers.erase(peer_id)
+	_peer_zone_revisions.erase(peer_id)
+	_peer_visible_peers.erase(peer_id)
+	for other_var: Variant in _peer_visible_peers.keys():
+		(_peer_visible_peers[other_var] as Dictionary).erase(peer_id)
+	var empty_chests: Array[String] = []
+	for cuid_var: Variant in _chest_watchers.keys():
+		var cuid: String = String(cuid_var)
+		var wmap: Dictionary = _chest_watchers[cuid] as Dictionary
+		wmap.erase(peer_id)
+		if wmap.is_empty():
+			empty_chests.append(cuid)
+	for cuid: String in empty_chests:
+		_chest_watchers.erase(cuid)
 	_cleanup_rtc_peer(peer_id)
 	_log_debug("PLAYER LEFT", "Peer #%d (%s) left room '%s'" % [peer_id, left_name, room_code])
 	peer_list_changed.emit(connected_peers)

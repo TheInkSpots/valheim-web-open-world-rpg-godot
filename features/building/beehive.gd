@@ -41,7 +41,7 @@ func _physics_process(delta: float) -> void:
 		var prev_count: int = honey_count
 		simulate_to_time(now_t, daytime_dt)
 		if honey_count != prev_count and NetworkManager.is_world_authority():
-			_sync_state()
+			_persist_beehive()
 
 
 func _has_open_sky_and_space() -> bool:
@@ -174,13 +174,17 @@ func serialize() -> Dictionary:
 	return out
 
 
-func _sync_state() -> void:
+func _persist_beehive() -> void:
 	var saved: Array = SaveManager.world_deltas.get("placed_buildings", [])
 	for i: int in range(saved.size()):
 		if saved[i] is Dictionary and String((saved[i] as Dictionary).get("uid", "")) == uid:
 			(saved[i] as Dictionary)["beehive_state"] = serialize_beehive_state()
 			SaveManager.has_unsaved_changes = true
 			break
+
+
+func _sync_state() -> void:
+	_persist_beehive()
 	NetworkManager.broadcast_world_delta(&"update_beehive", {"uid": uid, "state": serialize_beehive_state()})
 	_refresh_visuals()
 

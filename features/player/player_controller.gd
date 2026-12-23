@@ -97,6 +97,7 @@ func _ready() -> void:
 	health_component.died.connect(_on_player_died)
 	health_component.damaged.connect(_on_player_damaged)
 	combat_component.attack_performed.connect(_on_attack_performed)
+	combat_component.parry_succeeded.connect(_on_parry_succeeded)
 	combat_component.bow_charge_changed.connect(_on_bow_charge_changed)
 
 	_build_viking_mesh()
@@ -224,7 +225,7 @@ func _physics_process(delta: float) -> void:
 			if wake_vec.length_squared() > 0.01 or Input.is_action_just_pressed(&"jump"):
 				exit_bed(true)
 				return
-		NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"sleep", survival_stats.pvp_enabled)
+		_sync_network_player_state(delta)
 		return
 
 	if current_mount != null and is_instance_valid(current_mount):
@@ -245,10 +246,7 @@ func _physics_process(delta: float) -> void:
 		_env_check_timer = 0.0
 		_update_environment_status()
 
-	var anim_state: StringName = &"run" if velocity.length() > 1.0 else &"idle"
-	if is_swimming:
-		anim_state = &"swim_move" if Vector2(velocity.x, velocity.z).length() > 0.4 else &"swim_idle"
-	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, anim_state, survival_stats.pvp_enabled)
+	_sync_network_player_state(delta)
 
 
 func _process_movement(delta: float) -> void:
@@ -272,6 +270,7 @@ func _process_movement(delta: float) -> void:
 			health_component.grant_iframes(0.38)
 			_reset_fall_state()
 			ProceduralAudio.play_sfx(&"swing", -9.0)
+			NetworkManager.broadcast_player_action(NetworkManager.PlayerActionId.DODGE_ROLL)
 
 	if _dodge_timer > 0.0:
 		_dodge_timer -= delta
@@ -364,7 +363,7 @@ func _process_sailing_mount(delta: float) -> void:
 	var helm_pos: Vector3 = current_ship.call(&"get_helm_world_position")
 	global_position = helm_pos
 	visual_root.rotation.y = (current_ship as Node3D).rotation.y
-	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"sail", survival_stats.pvp_enabled)
+	_sync_network_player_state(delta)
 
 
 func mount_ship(ship: Node) -> void:
@@ -416,7 +415,7 @@ func _process_lox_mount(delta: float) -> void:
 	visual_root.rotation.y = current_mount.rotation.y
 	if current_mount.tameable != null:
 		EventBus.mount_state_changed.emit(true, current_mount.display_name, current_mount.tameable.mount_stamina, current_mount.tameable.mount_stamina_max)
-	NetworkManager.broadcast_local_player_state(delta, global_position, visual_root.rotation.y, &"idle", survival_stats.pvp_enabled)
+	_sync_network_player_state(delta)
 
 
 func receive_damage(data: DamageData, attacker: Node = null) -> float:
@@ -875,23 +874,125 @@ func _on_equipment_changed() -> void:
 func _on_player_damaged(final_dmg: float, data: DamageData, _tag: StringName) -> void:
 	if final_dmg > 0.0:
 		ProceduralAudio.play_sfx(&"hit_flesh", -5.0)
-		if visual_adapter != null and data != null:
+		var action_id: int = NetworkManager.PlayerActionId.HIT_STAGGER
+		if data != null and visual_root != null:
 			var local_dir: Vector3 = visual_root.global_transform.basis.inverse() * data.knockback_direction
-			visual_adapter.play_directional_hit(local_dir)
+			if local_dir.z > 0.25:
+				action_id = NetworkManager.PlayerActionId.HIT_BACK
+			elif local_dir.z < -0.25:
+				action_id = NetworkManager.PlayerActionId.HIT_FRONT
+			if visual_adapter != null:
+				visual_adapter.play_directional_hit(local_dir)
+		NetworkManager.broadcast_player_action(action_id)
+
+
+func _on_parry_succeeded(_attacker: Node) -> void:
+	NetworkManager.broadcast_player_action(NetworkManager.PlayerActionId.PARRY_SUCCESS)
 
 
 func _on_attack_performed(_step: int, _secondary: bool, _wname: StringName) -> void:
 	_swing_anim_timer = 0.28
 	if visual_root != null:
 		visual_root.rotation.y = yaw
+	var action_id: int = NetworkManager.PlayerActionId.ATTACK_1 if _step <= 1 else (NetworkManager.PlayerActionId.ATTACK_2 if _step == 2 else NetworkManager.PlayerActionId.ATTACK_3)
+	if _secondary:
+		action_id = NetworkManager.PlayerActionId.ATTACK_HEAVY
+	var clip: StringName = &"Attack_1" if _step <= 1 else (&"Attack_2" if _step == 2 else &"Attack_3")
+	var active_w: ItemData = inventory_component.get_equipped_weapon_data()
+	if active_w != null and active_w.category in [ItemData.Category.STAFF_ELEMENTAL, ItemData.Category.STAFF_BLOOD]:
+		clip = &"Cast_Magic"
+		action_id = NetworkManager.PlayerActionId.CAST_MAGIC
+	elif active_w != null and active_w.category == ItemData.Category.BOW:
+		clip = &"Bow_Shoot" if (visual_adapter != null and visual_adapter._action_clips.has(&"Bow_Shoot")) else &"Bow_Draw"
+		action_id = NetworkManager.PlayerActionId.BOW_SHOOT
 	if visual_adapter != null:
-		var clip: StringName = &"Attack_1" if _step <= 1 else (&"Attack_2" if _step == 2 else &"Attack_3")
-		var active_w: ItemData = inventory_component.get_equipped_weapon_data()
-		if active_w != null and active_w.category in [ItemData.Category.STAFF_ELEMENTAL, ItemData.Category.STAFF_BLOOD]:
-			clip = &"Cast_Magic"
-		elif active_w != null and active_w.category == ItemData.Category.BOW:
-			clip = &"Bow_Shoot" if visual_adapter._action_clips.has(&"Bow_Shoot") else &"Bow_Draw"
 		visual_adapter.play_upper_action(clip)
+	NetworkManager.broadcast_player_action(action_id)
+
+
+func _find_standing_ship() -> ShipController:
+	if current_ship is ShipController and is_instance_valid(current_ship):
+		return current_ship as ShipController
+	for i: int in range(get_slide_collision_count()):
+		var col: KinematicCollision3D = get_slide_collision(i)
+		if col != null and col.get_collider() is ShipController:
+			return col.get_collider() as ShipController
+	return null
+
+
+func _build_state_flags(standing_ship: ShipController) -> int:
+	var fl: int = NetworkManager.PlayerStateFlag.NONE
+	if health_component != null and health_component.is_dead:
+		return NetworkManager.PlayerStateFlag.DEAD
+	if is_sleeping():
+		fl |= NetworkManager.PlayerStateFlag.SLEEPING
+	if is_sneaking:
+		fl |= NetworkManager.PlayerStateFlag.CROUCHING
+	if combat_component != null:
+		if combat_component.is_blocking:
+			fl |= NetworkManager.PlayerStateFlag.BLOCKING
+		if combat_component.is_bow_charging():
+			fl |= NetworkManager.PlayerStateFlag.BOW_DRAWN
+	if is_swimming:
+		fl |= NetworkManager.PlayerStateFlag.SWIMMING
+	if current_mount != null and is_instance_valid(current_mount):
+		fl |= NetworkManager.PlayerStateFlag.MOUNTED
+	if standing_ship != null:
+		fl |= NetworkManager.PlayerStateFlag.ON_SHIP
+	if is_on_floor() and not is_swimming:
+		fl |= NetworkManager.PlayerStateFlag.GROUNDED
+	if not ui_blocking_input and not is_sneaking and not is_swimming and Input.is_action_pressed(&"sprint") and Vector2(velocity.x, velocity.z).length() > WALK_SPEED * 1.15:
+		fl |= NetworkManager.PlayerStateFlag.SPRINTING
+	return fl
+
+
+func _compute_visual_buffs() -> int:
+	var bf: int = NetworkManager.VisualBuffFlag.NONE
+	if survival_stats != null:
+		if survival_stats.has_effect(&"burning"):
+			bf |= NetworkManager.VisualBuffFlag.BURNING
+		if survival_stats.has_effect(&"poison"):
+			bf |= NetworkManager.VisualBuffFlag.POISONED
+		if survival_stats.has_effect(&"freezing") or survival_stats.has_effect(&"cold"):
+			bf |= NetworkManager.VisualBuffFlag.FROSTED
+		if survival_stats.forsaken_active_remaining > 0.0:
+			bf |= NetworkManager.VisualBuffFlag.FORSAKEN_ACTIVE
+	if health_component != null and health_component.blood_shield_hp > 0.0:
+		bf |= NetworkManager.VisualBuffFlag.BUBBLE_SHIELD
+	return bf
+
+
+func _sync_network_player_state(delta: float, force: bool = false) -> void:
+	if not NetworkManager.is_multiplayer_active:
+		return
+	var standing_ship: ShipController = _find_standing_ship()
+	var fl: int = _build_state_flags(standing_ship)
+	var yaw_val: float = visual_root.rotation.y if visual_root != null else yaw
+	var ship_uid: String = ""
+	var local_pos: Vector3 = Vector3.ZERO
+	var local_yaw: float = 0.0
+	if standing_ship != null and not standing_ship.ship_uid.is_empty():
+		ship_uid = standing_ship.ship_uid
+		local_pos = standing_ship.to_local(global_position)
+		local_yaw = yaw_val - standing_ship.rotation.y
+	NetworkManager.broadcast_local_player_state(1.0 if force else delta, global_position, yaw_val, velocity, fl, ship_uid, local_pos, local_yaw)
+	var w: ItemData = inventory_component.get_equipped_weapon_data() if inventory_component != null else null
+	var s: ItemData = inventory_component.get_equipped_shield_data() if inventory_component != null else null
+	var eq_ids: PackedStringArray = PackedStringArray([
+		String(w.id) if w != null else "",
+		String(s.id) if s != null else "",
+		String(inventory_component.equipped_helm) if inventory_component != null else "",
+	])
+	var stance: int = int(AnimationDriver.stance_for_item(w))
+	NetworkManager.broadcast_public_player_status(
+		int(ceil(health_component.hp)) if health_component != null else 0,
+		int(ceil(health_component.max_hp)) if health_component != null else 25,
+		eq_ids,
+		stance,
+		survival_stats.pvp_enabled if survival_stats != null else false,
+		_compute_visual_buffs(),
+		fl
+	)
 
 
 func _on_player_died(_killer: DamageData) -> void:
@@ -907,7 +1008,7 @@ func _on_player_died(_killer: DamageData) -> void:
 	if visual_root != null:
 		visual_root.visible = false
 	collision_layer = 0
-	NetworkManager.broadcast_local_player_state(1.0, death_pos, visual_root.rotation.y if visual_root != null else 0.0, &"dead", survival_stats.pvp_enabled)
+	_sync_network_player_state(1.0, true)
 	SaveManager.set_last_death_position(death_pos)
 	var no_drain: bool = survival_stats.has_effect(&"no_skill_drain")
 	skill_component.apply_death_penalty(no_drain)
@@ -942,7 +1043,7 @@ func _respawn_player() -> void:
 		visual_root.visible = true
 	collision_layer = 4
 	survival_stats.on_player_respawned()
-	NetworkManager.broadcast_local_player_state(1.0, respawn_position, visual_root.rotation.y if visual_root != null else 0.0, &"idle", survival_stats.pvp_enabled)
+	_sync_network_player_state(1.0, true)
 	EventBus.player_respawned.emit(respawn_position)
 
 

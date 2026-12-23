@@ -46,13 +46,11 @@ func _physics_process(delta: float) -> void:
 	_sim_timer += delta
 	if _sim_timer >= 0.5:
 		_sim_timer = 0.0
-		if NetworkManager.is_world_authority():
-			var prev_out: int = output_buffer.size()
-			var prev_q: int = input_queue.size()
-			simulate_to_time(WorldClock.get_total_world_seconds(), get_effective_wind_efficiency())
-			if output_buffer.size() != prev_out or input_queue.size() != prev_q:
-				_persist_processor()
-				NetworkManager.broadcast_world_delta(&"update_processor", {"uid": uid, "state": serialize_processor_state()})
+		var prev_out: int = output_buffer.size()
+		var prev_q: int = input_queue.size()
+		simulate_to_time(WorldClock.get_total_world_seconds(), get_effective_wind_efficiency())
+		if (output_buffer.size() != prev_out or input_queue.size() != prev_q) and NetworkManager.is_world_authority():
+			_persist_processor()
 		_refresh_status_label()
 
 
@@ -215,8 +213,7 @@ func apply_processor_state(state: Dictionary) -> void:
 		output_buffer.append(StringName(String(v)))
 	cycle_progress = float(state.get("cycle_progress", 0.0))
 	last_world_time = float(state.get("last_world_time", WorldClock.get_total_world_seconds()))
-	if NetworkManager.is_world_authority():
-		simulate_to_time(WorldClock.get_total_world_seconds(), get_effective_wind_efficiency())
+	simulate_to_time(WorldClock.get_total_world_seconds(), get_effective_wind_efficiency())
 	_refresh_status_label()
 
 
@@ -227,6 +224,7 @@ func serialize() -> Dictionary:
 
 
 func _sync_state() -> void:
+	# shortcut: concurrent client processor harvest uses last-write-wins delta; add revision lock like chests if multi-player smelter races occur
 	_persist_processor()
 	_refresh_status_label()
 	NetworkManager.broadcast_world_delta(&"update_processor", {"uid": uid, "state": serialize_processor_state()})

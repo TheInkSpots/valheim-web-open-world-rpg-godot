@@ -26,6 +26,7 @@ var is_pickaxe: bool = false
 var tool_tier: int = 0
 var attacker_peer_id: int = 1
 var is_from_player: bool = false
+var is_ranged: bool = false
 var source_name: StringName = &""
 
 

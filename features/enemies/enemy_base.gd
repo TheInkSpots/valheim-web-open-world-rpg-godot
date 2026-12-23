@@ -44,6 +44,7 @@ var _visual_root: Node3D
 var _visual_adapter: VisualRigAdapter = null
 var _net_target_pos: Vector3 = Vector3.ZERO
 var _net_target_yaw: float = 0.0
+var _net_vel: Vector3 = Vector3.ZERO
 var _net_has_state: bool = false
 var _stomp_cooldown: float = 0.0
 
@@ -122,6 +123,8 @@ func _ready() -> void:
 	_home_pos = global_position
 	_patrol_target = _home_pos
 	_build_body_and_mesh()
+	if is_network_puppet:
+		set_physics_process(false)
 
 
 func _apply_tamed_groups() -> void:
@@ -147,6 +150,9 @@ func _on_offspring_spawned(species_id: StringName, child_star: int, spawn_pos: V
 	child.configure_as_offspring(species_id, child_star, WorldClock.get_total_world_seconds() + grow_s)
 	tree.current_scene.add_child(child)
 	child.global_position = spawn_pos
+	var spawner: Node = tree.get_first_node_in_group(&"boss_spawner_listeners")
+	if spawner != null and spawner.has_method(&"register_spawned_enemy"):
+		spawner.call(&"register_spawned_enemy", child)
 
 
 func _on_matured(_c: Node3D) -> void:
@@ -247,15 +253,21 @@ func _is_near_lit_fire(radius: float) -> bool:
 	return false
 
 
-func _physics_process(delta: float) -> void:
-	if state == AIState.DEAD:
+func _process(delta: float) -> void:
+	if not is_network_puppet or state == AIState.DEAD or not _net_has_state:
 		return
+	var alpha: float = clampf(14.0 * delta, 0.0, 1.0)
+	var prev_pos: Vector3 = global_position
+	global_position = global_position.lerp(_net_target_pos, alpha)
+	rotation.y = lerp_angle(rotation.y, _net_target_yaw, alpha)
+	if _visual_adapter != null:
+		var est_vel: Vector3 = (global_position - prev_pos) / maxf(delta, 0.001)
+		var drive_vel: Vector3 = _net_vel if Vector2(_net_vel.x, _net_vel.z).length() > 0.2 else est_vel
+		_visual_adapter.update_locomotion(delta, drive_vel, global_transform.basis, true, false, false)
 
-	if is_network_puppet:
-		if _net_has_state:
-			var alpha: float = clampf(14.0 * delta, 0.0, 1.0)
-			global_position = global_position.lerp(_net_target_pos, alpha)
-			rotation.y = lerp_angle(rotation.y, _net_target_yaw, alpha)
+
+func _physics_process(delta: float) -> void:
+	if state == AIState.DEAD or is_network_puppet:
 		return
 
 	if _attack_timer > 0.0:
@@ -358,7 +370,7 @@ func _tick_tamed_ai(delta: float) -> void:
 
 
 func serialize_network_state() -> Dictionary:
-	return {
+	var out: Dictionary = {
 		"id": net_id,
 		"arch": String(archetype_id),
 		"stars": star_level,
@@ -366,19 +378,28 @@ func serialize_network_state() -> Dictionary:
 		"x": snappedf(global_position.x, 0.02),
 		"y": snappedf(global_position.y, 0.02),
 		"z": snappedf(global_position.z, 0.02),
+		"vx": snappedf(velocity.x, 0.05),
+		"vz": snappedf(velocity.z, 0.05),
 		"yaw": snappedf(rotation.y, 0.02),
 		"hp": snappedf(health.hp, 0.1) if health != null else 1.0,
 		"mhp": snappedf(health.max_hp, 0.1) if health != null else 1.0,
 		"st": int(state),
 		"stg": health.is_staggered() if health != null else false,
 	}
+	if tameable != null and tameable.is_tamed:
+		out["tame"] = true
+	return out
 
 
 func apply_network_state(d: Dictionary) -> void:
 	var new_pos: Vector3 = Vector3(float(d.get("x", 0.0)), float(d.get("y", 0.0)), float(d.get("z", 0.0)))
 	_net_target_pos = new_pos
 	_net_target_yaw = float(d.get("yaw", 0.0))
+	_net_vel = Vector3(float(d.get("vx", 0.0)), 0.0, float(d.get("vz", 0.0)))
 	state = int(d.get("st", int(AIState.IDLE))) as AIState
+	if bool(d.get("tame", false)) and tameable != null and not tameable.is_tamed:
+		tameable.is_tamed = true
+		_apply_tamed_groups()
 	if not _net_has_state or global_position.distance_to(_net_target_pos) > 20.0:
 		_net_has_state = true
 		global_position = _net_target_pos
@@ -437,7 +458,7 @@ func receive_damage(data: DamageData, attacker: Node = null) -> float:
 				"hp": snappedf(health.hp, 0.1),
 				"mhp": snappedf(health.max_hp, 0.1),
 				"pos": [snappedf(global_position.x, 0.05), snappedf(global_position.y, 0.05), snappedf(global_position.z, 0.05)],
-			})
+			}, global_position)
 	return dealt
 
 
@@ -449,7 +470,7 @@ func on_parried(stagger_duration: float) -> void:
 	state = AIState.STAGGERED
 	DamagePopup3D.spawn(get_tree().current_scene, global_position, "STAGGERED!", &"parry")
 	if NetworkManager.is_multiplayer_active:
-		NetworkManager.broadcast_enemy_event(&"stagger", {"id": net_id, "dur": stagger_duration})
+		NetworkManager.broadcast_enemy_event(&"stagger", {"id": net_id, "dur": stagger_duration}, global_position)
 
 
 func _update_target() -> void:
@@ -561,7 +582,7 @@ func _execute_attack(target: Node3D) -> void:
 	dmg.source_name = archetype_id
 	play_attack_lunge()
 	if NetworkManager.is_multiplayer_active:
-		NetworkManager.broadcast_enemy_event(&"attack", {"id": net_id})
+		NetworkManager.broadcast_enemy_event(&"attack", {"id": net_id}, global_position)
 	if target is RemoteVikingAvatar:
 		NetworkManager.notify_enemy_attack_player((target as RemoteVikingAvatar).peer_id, net_id, dmg)
 	elif target.has_method(&"receive_damage"):
@@ -606,7 +627,7 @@ func _on_died(_killer: DamageData) -> void:
 				"id": net_id,
 				"boss": self is BossController,
 				"boss_id": String(archetype_id),
-			})
+			}, Vector3.INF if self is BossController else global_position)
 		_drop_loot()
 	queue_free()
 

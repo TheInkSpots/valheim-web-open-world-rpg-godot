@@ -13,6 +13,7 @@ var world_streamer: WorldStreamer
 var player_target: Node3D
 var _timer: float = 2.0
 var _sync_timer: float = 0.0
+var _sync_tick_counter: int = 0
 var _next_net_id: int = 1
 var _enemies_by_id: Dictionary = {} # int -> EnemyBase
 
@@ -69,6 +70,15 @@ func get_enemy_by_id(net_id: int) -> EnemyBase:
 	if e != null and is_instance_valid(e):
 		return e
 	return null
+
+
+func register_spawned_enemy(enemy: EnemyBase) -> void:
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if enemy.net_id <= 0:
+		enemy.net_id = _next_net_id
+		_next_net_id += 1
+	_enemies_by_id[enemy.net_id] = enemy
 
 
 func spawn_forsaken_boss(boss_id: StringName, spawn_pos: Vector3) -> BossController:
@@ -229,11 +239,41 @@ func _serialize_all_enemies() -> Array:
 	return list
 
 
+func _serialize_enemies_for_peer(peer_id: int, near_only: bool) -> Array:
+	_prune_invalid_enemies()
+	var list: Array = []
+	var peer_zone: Vector2i = NetworkManager.get_peer_zone(peer_id)
+	var peer_pos_v: Variant = NetworkManager.get_peer_last_position(peer_id)
+	var has_peer_pos: bool = peer_pos_v is Vector3
+	var peer_pos: Vector3 = peer_pos_v as Vector3 if has_peer_pos else Vector3.ZERO
+	for eid_var: Variant in _enemies_by_id.keys():
+		var e: EnemyBase = _enemies_by_id[eid_var]
+		if e == null or not is_instance_valid(e) or e.state == EnemyBase.AIState.DEAD:
+			continue
+		var ez: Vector2i = NetworkManager.world_pos_to_zone(e.global_position)
+		var is_boss: bool = e is BossController
+		var in_zone: bool = NetworkManager.is_in_interest_grid(ez, peer_zone) or (is_boss and absi(ez.x - peer_zone.x) <= NetworkManager.INTEREST_RADIUS_ZONES + 1 and absi(ez.y - peer_zone.y) <= NetworkManager.INTEREST_RADIUS_ZONES + 1)
+		if not in_zone:
+			continue
+		if near_only and not is_boss and has_peer_pos and e.global_position.distance_to(peer_pos) > NetworkManager.BOT_NEAR_DISTANCE:
+			continue
+		list.append(e.serialize_network_state())
+	return list
+
+
 func _broadcast_snapshot() -> void:
-	NetworkManager.broadcast_enemy_snapshot(_serialize_all_enemies())
+	_sync_tick_counter = (_sync_tick_counter + 1) % 3
+	var is_full_zone_tick: bool = (_sync_tick_counter == 0) # ~5 Hz full interest zone; ~15 Hz near bots (<25m)
+	for pid_var: Variant in NetworkManager.connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid <= 1 or not NetworkManager.is_peer_hydrated(pid):
+			continue
+		var list: Array = _serialize_enemies_for_peer(pid, not is_full_zone_tick)
+		if is_full_zone_tick or not list.is_empty():
+			NetworkManager.send_enemy_snapshot_to_peer_unreliable(pid, list, is_full_zone_tick)
 
 
-func apply_enemy_snapshot(enemies: Array) -> void:
+func apply_enemy_snapshot(enemies: Array, is_full_sync: bool = true) -> void:
 	if NetworkManager.is_world_authority():
 		return
 	var seen_ids: Dictionary = {}
@@ -251,6 +291,8 @@ func apply_enemy_snapshot(enemies: Array) -> void:
 		if enemy != null:
 			enemy.apply_network_state(d)
 
+	if not is_full_sync:
+		return
 	var to_remove: Array[int] = []
 	for eid_var: Variant in _enemies_by_id.keys():
 		var eid: int = int(eid_var)
@@ -366,19 +408,30 @@ func _on_enemy_damage_requested(sender_id: int, net_id: int, dmg_payload: Dictio
 	if enemy == null:
 		return
 	var dmg: DamageData = NetworkManager.unpack_damage_data(dmg_payload)
+	dmg.amount = clampf(dmg.amount, 0.0, 2500.0)
+	dmg.stagger_damage = clampf(dmg.stagger_damage, 0.0, 2500.0)
 	var attacker_node: Node = null
 	var scene_root: Node = get_tree().current_scene
 	if scene_root != null:
 		attacker_node = scene_root.get_node_or_null("RemoteViking_%d" % sender_id)
+	var attacker_pos: Variant = (attacker_node as Node3D).global_position if attacker_node is Node3D else NetworkManager.get_peer_last_position(sender_id)
+	if attacker_pos is Vector3:
+		var max_reach: float = 190.0 if dmg.is_ranged else maxf(5.5, enemy.attack_range + 2.5)
+		if (attacker_pos as Vector3).distance_to(enemy.global_position) > max_reach:
+			return
 	enemy.receive_damage(dmg, attacker_node)
 
 
-func _on_enemy_parry_requested(_sender_id: int, net_id: int, duration: float) -> void:
+func _on_enemy_parry_requested(sender_id: int, net_id: int, duration: float) -> void:
 	if not NetworkManager.is_world_authority():
 		return
 	var enemy: EnemyBase = get_enemy_by_id(net_id)
-	if enemy != null:
-		enemy.on_parried(duration)
+	if enemy == null:
+		return
+	var attacker_pos: Variant = NetworkManager.get_peer_last_position(sender_id)
+	if attacker_pos is Vector3 and (attacker_pos as Vector3).distance_to(enemy.global_position) > maxf(6.0, enemy.attack_range + 2.8):
+		return
+	enemy.on_parried(duration)
 
 
 func _on_boss_summon_requested(_sender_id: int, boss_id: StringName, spawn_pos: Vector3) -> void:
@@ -390,4 +443,4 @@ func _on_boss_summon_requested(_sender_id: int, boss_id: StringName, spawn_pos: 
 func _on_full_world_state_requested(peer_id: int) -> void:
 	if not NetworkManager.is_world_authority():
 		return
-	NetworkManager.send_enemy_snapshot_to_peer(peer_id, _serialize_all_enemies())
+	NetworkManager.send_enemy_snapshot_to_peer(peer_id, _serialize_enemies_for_peer(peer_id, false))

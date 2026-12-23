@@ -25,8 +25,10 @@ var task_tracker: TaskTracker
 var gm_console: GMConsole
 var _pause_layer: PauseMenuOverlay
 var _remote_avatars: Dictionary = {} # peer_id (int) -> RemoteVikingAvatar
+var _remote_projectiles: Dictionary = {} # proj_id (int) -> Projectile
 var _active_loot: Dictionary = {} # loot_uid (String) -> LootPickup
 var _active_ships: Dictionary = {} # ship_uid (String) -> ShipController
+var _last_ship_states: Dictionary = {} # ship_uid (String) -> Dictionary
 var _ship_sync_timer: float = 0.0
 var _autosave_timer: float = 0.0
 
@@ -55,8 +57,16 @@ func _ready() -> void:
 			player.global_position = pos
 	)
 	NetworkManager.remote_player_state_received.connect(_on_remote_player_state)
+	NetworkManager.remote_player_action_received.connect(_on_remote_player_action)
+	NetworkManager.remote_player_public_status_received.connect(_on_remote_player_public_status)
+	NetworkManager.remote_projectile_spawned.connect(_on_remote_projectile_spawned)
+	NetworkManager.remote_projectile_hit.connect(_on_remote_projectile_hit)
 	NetworkManager.peer_list_changed.connect(_on_peer_list_changed)
 	NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
+	NetworkManager.zone_delta_bundle_received.connect(_on_zone_delta_bundle_received)
+	NetworkManager.chest_open_requested.connect(_on_chest_open_requested)
+	NetworkManager.chest_close_requested.connect(_on_chest_close_requested)
+	NetworkManager.chest_transfer_requested.connect(_on_chest_transfer_requested)
 	NetworkManager.loot_grant_received.connect(_on_loot_grant_received)
 	NetworkManager.enemy_attack_player_received.connect(_on_enemy_attack_player_received)
 	NetworkManager.pvp_damage_received.connect(_on_pvp_damage_received)
@@ -66,6 +76,8 @@ func _ready() -> void:
 	WebPlatformBridge.pointer_lock_changed.connect(_on_pointer_lock_changed)
 
 	_on_peer_list_changed(NetworkManager.connected_peers)
+	if NetworkManager.has_pending_terrain_ready() and not NetworkManager.is_world_authority() and player != null:
+		NetworkManager.notify_terrain_ready(player.global_position)
 
 	if DisplayServer.get_name() != "headless":
 		WebPlatformBridge.request_pointer_lock()
@@ -102,7 +114,7 @@ func _process(delta: float) -> void:
 
 	if NetworkManager.is_world_authority() and NetworkManager.is_multiplayer_active and not _active_ships.is_empty() and NetworkManager.connected_peers.size() > 1:
 		_ship_sync_timer += delta
-		if _ship_sync_timer >= 0.1:
+		if _ship_sync_timer >= 0.05: # 20 Hz, dirty ships only
 			_ship_sync_timer = 0.0
 			_broadcast_ship_snapshot()
 
@@ -525,6 +537,8 @@ func _on_world_synced(world_seed: int, _world_name: String) -> void:
 	if absf(player.global_position.y - (py + 1.2)) > 2.5 or player.global_position.y < py + 0.5:
 		player.snap_to_ground(py + 1.2)
 	world_streamer.update_around_position(player.global_position)
+	if not NetworkManager.is_world_authority():
+		NetworkManager.notify_terrain_ready(player.global_position)
 
 
 func spawn_world_loot(loot_uid: String, item_id: StringName, amount: int, world_pos: Vector3, broadcast: bool = true) -> LootPickup:
@@ -618,7 +632,23 @@ func _serialize_all_ships() -> Array:
 
 
 func _broadcast_ship_snapshot() -> void:
-	NetworkManager.broadcast_ship_snapshot(_serialize_all_ships())
+	var dirty: Array = []
+	var all_ships: Array = _serialize_all_ships()
+	var seen: Dictionary = {}
+	for entry_var: Variant in all_ships:
+		if not (entry_var is Dictionary):
+			continue
+		var d: Dictionary = entry_var as Dictionary
+		var uid: String = String(d.get("uid", ""))
+		seen[uid] = true
+		if not _last_ship_states.has(uid) or (_last_ship_states[uid] as Dictionary) != d:
+			_last_ship_states[uid] = d.duplicate()
+			dirty.append(d)
+	for uid_var: Variant in _last_ship_states.keys():
+		if not seen.has(uid_var):
+			_last_ship_states.erase(uid_var)
+	if not dirty.is_empty():
+		NetworkManager.broadcast_ship_snapshot(dirty)
 
 
 func _on_ship_snapshot_received(ships: Array) -> void:
@@ -694,6 +724,9 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 			var pickup: LootPickup = _active_loot.get(uid, null)
 			if pickup == null or not is_instance_valid(pickup) or peer_id <= 0:
 				return
+			var claimer_pos: Variant = NetworkManager.get_peer_last_position(peer_id)
+			if peer_id > 1 and claimer_pos is Vector3 and (claimer_pos as Vector3).distance_to(pickup.global_position) > NetworkManager.LOOT_CLAIM_MAX_DIST:
+				return
 			var item_id: StringName = pickup.item_id
 			var amt: int = pickup.amount
 			_active_loot.erase(uid)
@@ -731,9 +764,10 @@ func _on_enemy_attack_player_received(enemy_net_id: int, dmg_payload: Dictionary
 func _on_full_world_state_requested(peer_id: int) -> void:
 	if not NetworkManager.is_world_authority():
 		return
+	var peer_zone: Vector2i = NetworkManager.get_peer_zone(peer_id)
 	for uid_var: Variant in _active_loot.keys():
 		var p: LootPickup = _active_loot[uid_var]
-		if p != null and is_instance_valid(p):
+		if p != null and is_instance_valid(p) and NetworkManager.is_in_interest_grid(NetworkManager.world_pos_to_zone(p.global_position), peer_zone):
 			NetworkManager.send_world_delta_to_peer(peer_id, &"spawn_loot", {
 				"uid": p.loot_uid,
 				"item_id": String(p.item_id),
@@ -741,6 +775,152 @@ func _on_full_world_state_requested(peer_id: int) -> void:
 				"pos": [snappedf(p.global_position.x, 0.02), snappedf(p.global_position.y, 0.02), snappedf(p.global_position.z, 0.02)],
 			})
 	NetworkManager.send_ship_snapshot_to_peer(peer_id, _serialize_all_ships())
+
+
+func _on_zone_delta_bundle_received(bundle: Dictionary) -> void:
+	var buildings: Array = bundle.get("buildings", []) as Array
+	if build_system != null:
+		for b_var: Variant in buildings:
+			if not (b_var is Dictionary):
+				continue
+			var bd: Dictionary = b_var as Dictionary
+			var uid: String = String(bd.get("uid", ""))
+			var already: bool = false
+			for ex: BuildPiece in build_system._placed_pieces:
+				if is_instance_valid(ex) and ex.uid == uid:
+					already = true
+					break
+			if already:
+				continue
+			var p_data: BuildPieceData = ItemDatabase.get_build_piece(StringName(String(bd.get("piece_id", ""))))
+			var pos_a: Array = bd.get("pos", []) as Array
+			if p_data != null and pos_a.size() == 3:
+				SaveManager.record_building_placed(bd)
+				var sp: BuildPiece = build_system.spawn_piece(uid, p_data, Vector3(float(pos_a[0]), float(pos_a[1]), float(pos_a[2])), float(bd.get("rot_y", 0.0)))
+				if bd.has("door_open"):
+					sp.set_door_open(bool(bd["door_open"]), false)
+				if bd.has("processor_state") and sp is ProcessingStation:
+					(sp as ProcessingStation).apply_processor_state(bd["processor_state"] as Dictionary)
+				if bd.has("beehive_state") and sp is Beehive:
+					(sp as Beehive).apply_beehive_state(bd["beehive_state"] as Dictionary)
+	var rem_map: Dictionary = bundle.get("removed_harvestables", {}) as Dictionary
+	for ckey_var: Variant in rem_map.keys():
+		var ckey: String = String(ckey_var)
+		for h_uid_var: Variant in (rem_map[ckey_var] as Array):
+			var h_uid: String = String(h_uid_var)
+			SaveManager.record_harvestable_removed(ckey, h_uid)
+			if world_streamer != null:
+				for chunk: TerrainChunk in world_streamer.active_chunks.values():
+					if chunk.chunk_key == ckey:
+						chunk.remove_harvestable_by_uid(h_uid)
+						break
+
+
+func _find_chest_by_uid(chest_uid: String) -> Node:
+	if chest_uid.is_empty():
+		return null
+	if build_system != null:
+		for bp: BuildPiece in build_system._placed_pieces:
+			if is_instance_valid(bp) and bp.uid == chest_uid and bp.piece_data != null and bp.piece_data.is_chest:
+				return bp
+	for rc: Node in get_tree().get_nodes_in_group(&"ruin_chests"):
+		if rc is RuinLootChest and is_instance_valid(rc) and (rc as RuinLootChest).chest_uid == chest_uid:
+			return rc
+	return null
+
+
+func _on_chest_open_requested(sender_id: int, chest_uid: String) -> void:
+	if not NetworkManager.is_world_authority():
+		return
+	var chest: Node = _find_chest_by_uid(chest_uid)
+	if chest == null:
+		NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, 0, [], false, "Chest not found.")
+		return
+	var sender_pos: Variant = NetworkManager.get_peer_last_position(sender_id)
+	if sender_id > 1 and sender_pos is Vector3 and (sender_pos as Vector3).distance_to((chest as Node3D).global_position) > NetworkManager.CHEST_INTERACT_MAX_DIST:
+		NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, int(chest.get(&"chest_revision")), [], false, "Too far from chest.")
+		return
+	NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, int(chest.get(&"chest_revision")), chest.call(&"serialize_chest_items") as Array, true, "")
+
+
+func _on_chest_close_requested(_sender_id: int, _chest_uid: String) -> void:
+	pass
+
+
+func _on_chest_transfer_requested(sender_id: int, chest_uid: String, expected_rev: int, action: String, payload: Dictionary) -> void:
+	if not NetworkManager.is_world_authority():
+		return
+	var chest: Node = _find_chest_by_uid(chest_uid)
+	if chest == null:
+		NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, 0, [], false, "Chest not found.")
+		return
+	var sender_pos: Variant = NetworkManager.get_peer_last_position(sender_id)
+	if sender_id > 1 and sender_pos is Vector3 and (sender_pos as Vector3).distance_to((chest as Node3D).global_position) > NetworkManager.CHEST_INTERACT_MAX_DIST:
+		NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, int(chest.get(&"chest_revision")), chest.call(&"serialize_chest_items") as Array, false, "Too far from chest.")
+		return
+	var cur_rev: int = int(chest.get(&"chest_revision"))
+	if expected_rev != cur_rev:
+		NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, cur_rev, chest.call(&"serialize_chest_items") as Array, false, "Chest changed by another Viking — refreshed.")
+		return
+	if action == "deposit":
+		var iid: StringName = StringName(String(payload.get("item_id", "")))
+		var amt: int = maxi(0, int(payload.get("amount", 0)))
+		var moved: int = int(chest.call(&"deposit_to_chest", iid, amt))
+		var new_rev: int = int(chest.get(&"chest_revision"))
+		var items_after: Array = chest.call(&"serialize_chest_items") as Array
+		NetworkManager.send_chest_snapshot_to_peer(
+			sender_id, chest_uid, new_rev, items_after, moved > 0, "" if moved > 0 else "Chest is full!",
+			"deposit", {"item_id": String(iid), "moved": moved, "bag_idx": int(payload.get("bag_idx", -1))}
+		)
+		if moved > 0:
+			NetworkManager.notify_chest_watchers(chest_uid, new_rev, items_after, sender_id)
+	elif action == "withdraw":
+		var idx: int = int(payload.get("index", -1))
+		var taken: Dictionary = chest.call(&"withdraw_from_chest", idx) as Dictionary
+		var new_rev: int = int(chest.get(&"chest_revision"))
+		var items_after: Array = chest.call(&"serialize_chest_items") as Array
+		if taken.is_empty():
+			NetworkManager.send_chest_snapshot_to_peer(sender_id, chest_uid, new_rev, items_after, false, "Slot empty — refreshed.")
+			return
+		NetworkManager.send_chest_snapshot_to_peer(
+			sender_id, chest_uid, new_rev, items_after, true, "",
+			"withdraw", {"id": String(taken["id"]), "amount": int(taken["amount"]), "dst_idx": int(payload.get("dst_idx", -1))}
+		)
+		NetworkManager.notify_chest_watchers(chest_uid, new_rev, items_after, sender_id)
+
+
+func _on_remote_player_action(peer_id: int, action_id: int) -> void:
+	var avatar: RemoteVikingAvatar = _remote_avatars.get(peer_id, null)
+	if avatar != null and is_instance_valid(avatar):
+		avatar.play_network_action(action_id)
+
+
+func _on_remote_player_public_status(peer_id: int, status: Dictionary) -> void:
+	var avatar: RemoteVikingAvatar = _remote_avatars.get(peer_id, null)
+	if avatar == null or not is_instance_valid(avatar):
+		var peer_info: Dictionary = NetworkManager.connected_peers.get(peer_id, {})
+		avatar = RemoteVikingAvatar.new()
+		add_child(avatar)
+		avatar.setup(peer_id, String(peer_info.get("name", "Viking_%d" % peer_id)), peer_id == 1 or bool(peer_info.get("is_host", false)), bool(status.get("pvp", false)))
+		_remote_avatars[peer_id] = avatar
+	avatar.apply_public_status(status)
+
+
+func _on_remote_projectile_spawned(proj_id: int, shooter_peer_id: int, origin: Vector3, vel: Vector3, gravity_scale: float, col: Color, aoe_radius: float) -> void:
+	var shooter_node: Node = _remote_avatars.get(shooter_peer_id, null)
+	var proj: Projectile = ProjectilePool.spawn(self, origin, vel, gravity_scale, null, shooter_node, col, aoe_radius, false, 7.0)
+	if proj != null:
+		proj.net_proj_id = proj_id
+		proj.is_visual_only = true
+		_remote_projectiles[proj_id] = proj
+
+
+func _on_remote_projectile_hit(proj_id: int, hit_pos: Vector3) -> void:
+	var proj: Projectile = _remote_projectiles.get(proj_id, null)
+	_remote_projectiles.erase(proj_id)
+	if proj != null and is_instance_valid(proj) and proj.net_proj_id == proj_id and proj.is_visual_only:
+		proj.global_position = hit_pos
+		proj._on_body_entered(self)
 
 
 func _on_remote_player_state(peer_id: int, state: Dictionary) -> void:

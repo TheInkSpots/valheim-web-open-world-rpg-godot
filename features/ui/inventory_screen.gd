@@ -82,11 +82,40 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 	EventBus.language_changed.connect(_on_language_changed)
+	NetworkManager.chest_snapshot_received.connect(_on_chest_snapshot_received)
+	visibility_changed.connect(_on_visibility_changed)
 
 
 func _exit_tree() -> void:
+	_detach_active_chest()
 	if EventBus.language_changed.is_connected(_on_language_changed):
 		EventBus.language_changed.disconnect(_on_language_changed)
+	if NetworkManager.chest_snapshot_received.is_connected(_on_chest_snapshot_received):
+		NetworkManager.chest_snapshot_received.disconnect(_on_chest_snapshot_received)
+
+
+func _on_visibility_changed() -> void:
+	if not visible and _active_chest != null:
+		_detach_active_chest()
+
+
+func _get_chest_uid(chest: Node) -> String:
+	if chest == null or not is_instance_valid(chest):
+		return ""
+	if chest is BuildPiece:
+		return (chest as BuildPiece).uid
+	if chest is RuinLootChest:
+		return (chest as RuinLootChest).chest_uid
+	return ""
+
+
+func _detach_active_chest() -> void:
+	if _active_chest == null:
+		return
+	var cuid: String = _get_chest_uid(_active_chest)
+	_active_chest = null
+	if not cuid.is_empty() and not NetworkManager.is_world_authority():
+		NetworkManager.request_close_chest(cuid)
 
 
 func _on_language_changed(_locale: String) -> void:
@@ -143,7 +172,7 @@ func bind_player(player: PlayerController) -> void:
 
 func open_screen() -> void:
 	clear_station_context(false)
-	_active_chest = null
+	_detach_active_chest()
 	_infinite_supply_items.clear()
 	_right_tab = &"craft"
 	visible = true
@@ -162,7 +191,7 @@ func open_for_station(station_id: StringName, station_name: String, station_node
 	_station_title = station_name
 	_active_station_node = station_node
 	_active_station_level = maxi(1, station_level)
-	_active_chest = null
+	_detach_active_chest()
 	_infinite_supply_items.clear()
 	_selected_recipe = null
 	_selected_upgrade_idx = -1
@@ -173,15 +202,20 @@ func open_for_station(station_id: StringName, station_name: String, station_node
 
 func open_chest(chest_piece: Node) -> void:
 	clear_station_context(false)
+	_detach_active_chest()
 	_active_chest = chest_piece
 	_infinite_supply_items.clear()
+	if not NetworkManager.is_world_authority():
+		var cuid: String = _get_chest_uid(chest_piece)
+		if not cuid.is_empty():
+			NetworkManager.request_open_chest(cuid)
 	visible = true
 	refresh()
 
 
 func open_infinite_supply_chest(title: String, item_ids: Array[StringName]) -> void:
 	clear_station_context(false)
-	_active_chest = null
+	_detach_active_chest()
 	_supply_title = title
 	_infinite_supply_items = item_ids.duplicate()
 	visible = true
@@ -201,7 +235,7 @@ func clear_station_context(do_refresh: bool = true) -> void:
 
 func close_screen() -> void:
 	clear_station_context(false)
-	_active_chest = null
+	_detach_active_chest()
 	_infinite_supply_items.clear()
 	if _tooltip != null:
 		_tooltip.visible = false
@@ -1064,37 +1098,97 @@ func _on_slot_dropped(src_c: StringName, src_idx: int, dst_c: StringName, dst_id
 	elif src_c == &"bag" and dst_c == &"chest" and _active_chest != null and is_instance_valid(_active_chest):
 		if src_idx >= 0 and src_idx < InventoryComponent.TOTAL_SLOTS and inv.slots[src_idx] is Dictionary:
 			var sd: Dictionary = inv.slots[src_idx] as Dictionary
-			var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
-			if moved > 0:
-				inv.remove_from_slot(src_idx, moved)
-				ProceduralAudio.play_sfx(&"ui_click", -8.0)
+			if NetworkManager.is_world_authority():
+				var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
+				if moved > 0:
+					inv.remove_from_slot(src_idx, moved)
+					ProceduralAudio.play_sfx(&"ui_click", -8.0)
+			else:
+				NetworkManager.request_chest_transfer(
+					_get_chest_uid(_active_chest),
+					int(_active_chest.get(&"chest_revision")),
+					"deposit",
+					{"item_id": String(sd["id"]), "amount": int(sd["amount"]), "bag_idx": src_idx}
+				)
+				return
 	elif src_c == &"chest" and dst_c == &"bag" and _active_chest != null and is_instance_valid(_active_chest):
+		if not NetworkManager.is_world_authority():
+			NetworkManager.request_chest_transfer(
+				_get_chest_uid(_active_chest),
+				int(_active_chest.get(&"chest_revision")),
+				"withdraw",
+				{"index": src_idx, "dst_idx": dst_idx}
+			)
+			return
 		var taken: Dictionary = _active_chest.call(&"withdraw_from_chest", src_idx)
 		if not taken.is_empty():
-			var iid: StringName = StringName(taken["id"])
-			var amt: int = int(taken["amount"])
-			var it: ItemData = ItemDatabase.get_item(iid)
-			var placed_all: bool = false
-			if dst_idx >= 0 and dst_idx < InventoryComponent.TOTAL_SLOTS and it != null:
-				if inv.slots[dst_idx] == null and amt <= it.max_stack:
-					inv.slots[dst_idx] = {"id": iid, "amount": amt, "quality": 1, "durability": it.max_durability}
-					inv.inventory_changed.emit()
-					placed_all = true
-				elif inv.slots[dst_idx] is Dictionary and StringName((inv.slots[dst_idx] as Dictionary)["id"]) == iid and it.max_stack > 1:
-					var dst_d: Dictionary = inv.slots[dst_idx] as Dictionary
-					var space: int = it.max_stack - int(dst_d["amount"])
-					if space >= amt:
-						dst_d["amount"] = int(dst_d["amount"]) + amt
-						inv.inventory_changed.emit()
-						placed_all = true
-					elif space > 0:
-						dst_d["amount"] = int(dst_d["amount"]) + space
-						amt -= space
-						inv.inventory_changed.emit()
-			if not placed_all and amt > 0:
-				if not inv.add_item(iid, amt):
-					_active_chest.call(&"deposit_to_chest", iid, amt)
+			_place_withdrawn_item_in_bag(inv, StringName(taken["id"]), int(taken["amount"]), dst_idx)
 			ProceduralAudio.play_sfx(&"pickup", -10.0)
+	refresh()
+
+
+func _place_withdrawn_item_in_bag(inv: InventoryComponent, iid: StringName, amt_in: int, dst_idx: int) -> void:
+	var amt: int = amt_in
+	var it: ItemData = ItemDatabase.get_item(iid)
+	var placed_all: bool = false
+	if dst_idx >= 0 and dst_idx < InventoryComponent.TOTAL_SLOTS and it != null:
+		if inv.slots[dst_idx] == null and amt <= it.max_stack:
+			inv.slots[dst_idx] = {"id": iid, "amount": amt, "quality": 1, "durability": it.max_durability}
+			inv.inventory_changed.emit()
+			placed_all = true
+		elif inv.slots[dst_idx] is Dictionary and StringName((inv.slots[dst_idx] as Dictionary)["id"]) == iid and it.max_stack > 1:
+			var dst_d: Dictionary = inv.slots[dst_idx] as Dictionary
+			var space: int = it.max_stack - int(dst_d["amount"])
+			if space >= amt:
+				dst_d["amount"] = int(dst_d["amount"]) + amt
+				inv.inventory_changed.emit()
+				placed_all = true
+			elif space > 0:
+				dst_d["amount"] = int(dst_d["amount"]) + space
+				amt -= space
+				inv.inventory_changed.emit()
+	if not placed_all and amt > 0 and not inv.add_item(iid, amt) and _active_chest != null and is_instance_valid(_active_chest) and NetworkManager.is_world_authority():
+		_active_chest.call(&"deposit_to_chest", iid, amt)
+
+
+func _on_chest_snapshot_received(
+	chest_uid: String,
+	revision: int,
+	items: Array,
+	ok: bool,
+	message: String,
+	ack_action: String,
+	ack_payload: Dictionary
+) -> void:
+	if _active_chest == null or not is_instance_valid(_active_chest) or _get_chest_uid(_active_chest) != chest_uid:
+		return
+	if _active_chest is RuinLootChest:
+		(_active_chest as RuinLootChest).apply_chest_items(items, true, revision)
+	elif _active_chest is BuildPiece:
+		(_active_chest as BuildPiece).apply_chest_items(items, revision)
+	if not ok:
+		if not message.is_empty():
+			EventBus.notification_posted.emit(message, Color(0.95, 0.62, 0.28))
+		refresh()
+		return
+	if _player != null:
+		var inv: InventoryComponent = _player.inventory_component
+		if ack_action == "deposit":
+			var moved: int = int(ack_payload.get("moved", 0))
+			var bag_idx: int = int(ack_payload.get("bag_idx", -1))
+			var iid: StringName = StringName(String(ack_payload.get("item_id", "")))
+			if moved > 0:
+				if bag_idx >= 0 and bag_idx < InventoryComponent.TOTAL_SLOTS:
+					inv.remove_from_slot(bag_idx, moved)
+				elif iid != &"":
+					inv.remove_item(iid, moved)
+				ProceduralAudio.play_sfx(&"ui_click", -8.0)
+		elif ack_action == "withdraw":
+			var wiid: StringName = StringName(String(ack_payload.get("id", "")))
+			var wamt: int = int(ack_payload.get("amount", 0))
+			if wiid != &"" and wamt > 0:
+				_place_withdrawn_item_in_bag(inv, wiid, wamt, int(ack_payload.get("dst_idx", -1)))
+				ProceduralAudio.play_sfx(&"pickup", -10.0)
 	refresh()
 
 
@@ -1121,9 +1215,18 @@ func _on_slot_action(cid: StringName, idx: int, eq_slot: StringName, action_name
 				var slot: Variant = inv.slots[idx]
 				if slot is Dictionary:
 					var sd: Dictionary = slot as Dictionary
-					var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
-					if moved > 0:
-						inv.remove_from_slot(idx, moved)
+					if NetworkManager.is_world_authority():
+						var moved: int = int(_active_chest.call(&"deposit_to_chest", StringName(sd["id"]), int(sd["amount"])))
+						if moved > 0:
+							inv.remove_from_slot(idx, moved)
+					else:
+						NetworkManager.request_chest_transfer(
+							_get_chest_uid(_active_chest),
+							int(_active_chest.get(&"chest_revision")),
+							"deposit",
+							{"item_id": String(sd["id"]), "amount": int(sd["amount"]), "bag_idx": idx}
+						)
+						return
 			else:
 				inv.split_slot(idx)
 	refresh()
@@ -1139,6 +1242,14 @@ func _handle_backdrop_drop(bag_idx: int) -> void:
 
 func _on_chest_withdraw(idx: int) -> void:
 	if _player == null or _active_chest == null or not is_instance_valid(_active_chest):
+		return
+	if not NetworkManager.is_world_authority():
+		NetworkManager.request_chest_transfer(
+			_get_chest_uid(_active_chest),
+			int(_active_chest.get(&"chest_revision")),
+			"withdraw",
+			{"index": idx, "dst_idx": -1}
+		)
 		return
 	if idx < 0 or idx >= _active_chest.chest_items.size():
 		return
@@ -1161,9 +1272,18 @@ func _on_stack_all_to_chest() -> void:
 		var sd: Dictionary = inv.slots[i] as Dictionary
 		var iid: StringName = StringName(sd["id"])
 		if existing_ids.has(iid):
-			var moved: int = _active_chest.deposit_to_chest(iid, int(sd["amount"]))
-			if moved > 0:
-				inv.remove_item(iid, moved)
+			if NetworkManager.is_world_authority():
+				var moved: int = int(_active_chest.call(&"deposit_to_chest", iid, int(sd["amount"])))
+				if moved > 0:
+					inv.remove_item(iid, moved)
+			else:
+				NetworkManager.request_chest_transfer(
+					_get_chest_uid(_active_chest),
+					int(_active_chest.get(&"chest_revision")),
+					"deposit",
+					{"item_id": String(iid), "amount": int(sd["amount"]), "bag_idx": i}
+				)
+				return
 	refresh()
 
 

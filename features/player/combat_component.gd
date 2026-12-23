@@ -147,9 +147,12 @@ func release_bow_shot(aim_dir: Vector3, aim_origin: Vector3 = Vector3.ZERO) -> v
 	var dmg_amt: float = weapon.damage * charge_factor * skill_mult * stats.get_damage_bonus_multiplier()
 	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.65, 3.0, launch_dir, true)
 	dmg.tool_tier = weapon.tier
+	dmg.is_ranged = true
 
 	var arrow_color: Color = get_arrow_color(arrow_id)
-	ProjectilePool.spawn(get_tree().current_scene, spawn_pos, launch_dir * bow_speed, bow_grav, dmg, owner_body, arrow_color, 0.0, false, 7.0)
+	var proj_vel: Vector3 = launch_dir * bow_speed
+	var proj: Projectile = ProjectilePool.spawn(get_tree().current_scene, spawn_pos, proj_vel, bow_grav, dmg, owner_body, arrow_color, 0.0, false, 7.0)
+	_sync_spawned_projectile(proj, spawn_pos, proj_vel, bow_grav, arrow_color, 0.0)
 
 	skills.gain_xp(&"bows", 1.2, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -6.0)
@@ -240,7 +243,12 @@ func perform_secondary_attack(aim_origin: Vector3, aim_dir: Vector3) -> void:
 		var launch_dir: Vector3 = launch["dir"]
 		var dmg_amt: float = weapon.damage * 1.65 * skills.get_damage_multiplier(&"spears") * stats.get_damage_bonus_multiplier()
 		var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.2, 5.0, launch_dir, true)
-		ProjectilePool.spawn(get_tree().current_scene, launch["pos"] as Vector3, launch_dir * 30.0, 0.85, dmg, owner_body, Color(0.84, 0.82, 0.76))
+		dmg.is_ranged = true
+		var sp_pos: Vector3 = launch["pos"] as Vector3
+		var sp_vel: Vector3 = launch_dir * 30.0
+		var sp_col: Color = Color(0.84, 0.82, 0.76)
+		var sp_proj: Projectile = ProjectilePool.spawn(get_tree().current_scene, sp_pos, sp_vel, 0.85, dmg, owner_body, sp_col)
+		_sync_spawned_projectile(sp_proj, sp_pos, sp_vel, 0.85, sp_col, 0.0)
 		skills.gain_xp(&"spears", 1.5, stats.is_rested())
 		ProceduralAudio.play_sfx(&"swing", -5.0)
 		_attack_cooldown = 0.75
@@ -258,7 +266,12 @@ func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> 
 	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"crossbows") * stats.get_damage_bonus_multiplier()
 	var dmg: DamageData = DamageData.create(dmg_amt, DamageData.DamageType.PIERCE, dmg_amt * 1.3, 8.0, launch_dir, true)
-	ProjectilePool.spawn(get_tree().current_scene, launch["pos"] as Vector3, launch_dir * 58.0, 0.12, dmg, owner_body, Color(0.92, 0.90, 0.82))
+	dmg.is_ranged = true
+	var cb_pos: Vector3 = launch["pos"] as Vector3
+	var cb_vel: Vector3 = launch_dir * 58.0
+	var cb_col: Color = Color(0.92, 0.90, 0.82)
+	var cb_proj: Projectile = ProjectilePool.spawn(get_tree().current_scene, cb_pos, cb_vel, 0.12, dmg, owner_body, cb_col)
+	_sync_spawned_projectile(cb_proj, cb_pos, cb_vel, 0.12, cb_col, 0.0)
 	skills.gain_xp(&"crossbows", 1.6, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -4.0)
 	_attack_cooldown = 1.65 # Fixed reload time
@@ -302,20 +315,34 @@ func _cast_staff(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> voi
 	var launch_dir: Vector3 = launch["dir"]
 	var dmg_amt: float = weapon.damage * skills.get_damage_multiplier(&"elemental_magic") * stats.get_damage_bonus_multiplier()
 	var dmg: DamageData = DamageData.create(dmg_amt, weapon.damage_type, dmg_amt * 0.8, 5.5, launch_dir, true)
-	ProjectilePool.spawn(
+	dmg.is_ranged = true
+	var st_pos: Vector3 = launch["pos"] as Vector3
+	var st_vel: Vector3 = launch_dir * (28.0 if is_fire else 36.0)
+	var st_grav: float = 0.45 if is_fire else 0.1
+	var st_col: Color = Color(1.0, 0.40, 0.14) if is_fire else Color(0.45, 0.88, 1.0)
+	var st_aoe: float = 3.8 if is_fire else 0.0
+	var st_proj: Projectile = ProjectilePool.spawn(
 		get_tree().current_scene,
-		launch["pos"] as Vector3,
-		launch_dir * (28.0 if is_fire else 36.0),
-		0.45 if is_fire else 0.1,
+		st_pos,
+		st_vel,
+		st_grav,
 		dmg,
 		owner_body,
-		Color(1.0, 0.40, 0.14) if is_fire else Color(0.45, 0.88, 1.0),
-		3.8 if is_fire else 0.0
+		st_col,
+		st_aoe
 	)
+	_sync_spawned_projectile(st_proj, st_pos, st_vel, st_grav, st_col, st_aoe)
 	skills.gain_xp(&"elemental_magic", 1.5, stats.is_rested())
 	ProceduralAudio.play_sfx(&"magic_cast", -6.0)
 	_attack_cooldown = 0.9 / maxf(0.4, weapon.attack_speed)
 	attack_performed.emit(1, false, weapon.id)
+
+
+func _sync_spawned_projectile(proj: Projectile, origin: Vector3, vel: Vector3, grav: float, col: Color, aoe: float) -> void:
+	if proj == null or not NetworkManager.is_multiplayer_active:
+		return
+	proj.net_proj_id = NetworkManager.allocate_local_projectile_id()
+	NetworkManager.broadcast_projectile_spawn(proj.net_proj_id, origin, vel, grav, col, aoe)
 
 
 func _resolve_projectile_launch(aim_origin: Vector3, aim_dir: Vector3, max_range: float = 180.0, proj_speed: float = 0.0, grav_scale: float = 0.0, comp_weight: float = 0.0) -> Dictionary:

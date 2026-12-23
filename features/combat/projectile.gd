@@ -20,6 +20,8 @@ var max_lifetime: float = 7.0
 var shooter: Node = null
 var color: Color = Color(0.95, 0.85, 0.5)
 var ignore_enemies: bool = false
+var net_proj_id: int = 0
+var is_visual_only: bool = false
 var _age: float = 0.0
 var _hit_processed: bool = false
 var _pool: Node = null
@@ -80,6 +82,8 @@ func reset() -> void:
 	max_lifetime = 7.0
 	shooter = null
 	ignore_enemies = false
+	net_proj_id = 0
+	is_visual_only = false
 	_age = 0.0
 	_hit_processed = true
 	if _trail_mesh_inst != null:
@@ -280,12 +284,15 @@ func _on_body_entered(body: Node3D) -> void:
 	_hit_processed = true
 
 	_spawn_impact_flash()
-	if aoe_radius > 0.0:
-		_trigger_aoe()
-	elif body.has_method(&"receive_damage") and damage_data != null:
-		body.call(&"receive_damage", damage_data, shooter)
-	elif body.has_method(&"take_damage") and damage_data != null:
-		body.call(&"take_damage", damage_data)
+	if not is_visual_only:
+		if net_proj_id > 0 and NetworkManager.is_multiplayer_active:
+			NetworkManager.broadcast_projectile_hit(net_proj_id, global_position)
+		if aoe_radius > 0.0:
+			_trigger_aoe()
+		elif body.has_method(&"receive_damage") and damage_data != null:
+			body.call(&"receive_damage", damage_data, shooter)
+		elif body.has_method(&"take_damage") and damage_data != null:
+			body.call(&"take_damage", damage_data)
 	_release()
 
 

@@ -32,6 +32,7 @@ var comfort_bonus: int = 0
 var comfort_group: StringName = &""
 var fire_lit: bool = true
 var chest_items: Array[Dictionary] = [] # up to 10 stacks {"id": StringName, "amount": int}
+var chest_revision: int = 0
 
 const MAX_CHEST_SLOTS: int = 10
 
@@ -375,8 +376,10 @@ func deposit_to_chest(item_id: StringName, amount: int) -> int:
 		remaining -= add_amt
 	var deposited: int = amount - remaining
 	if deposited > 0:
+		chest_revision += 1
 		_persist_chest()
-		NetworkManager.broadcast_world_delta(&"update_chest", {"uid": uid, "items": serialize_chest_items()})
+		if NetworkManager.is_world_authority() and NetworkManager.is_multiplayer_active:
+			NetworkManager.notify_chest_watchers(uid, chest_revision, serialize_chest_items())
 	return deposited
 
 
@@ -385,8 +388,10 @@ func withdraw_from_chest(index: int) -> Dictionary:
 		return {}
 	var taken: Dictionary = chest_items[index].duplicate()
 	chest_items.remove_at(index)
+	chest_revision += 1
 	_persist_chest()
-	NetworkManager.broadcast_world_delta(&"update_chest", {"uid": uid, "items": serialize_chest_items()})
+	if NetworkManager.is_world_authority() and NetworkManager.is_multiplayer_active:
+		NetworkManager.notify_chest_watchers(uid, chest_revision, serialize_chest_items())
 	return taken
 
 
@@ -397,12 +402,14 @@ func serialize_chest_items() -> Array:
 	return out
 
 
-func apply_chest_items(items_arr: Array) -> void:
+func apply_chest_items(items_arr: Array, new_revision: int = -1) -> void:
 	chest_items.clear()
 	for entry_var: Variant in items_arr:
 		if entry_var is Dictionary and chest_items.size() < MAX_CHEST_SLOTS:
 			var d: Dictionary = entry_var as Dictionary
 			chest_items.append({"id": StringName(String(d.get("id", ""))), "amount": int(d.get("amount", 1))})
+	if new_revision >= 0:
+		chest_revision = new_revision
 	_persist_chest()
 
 

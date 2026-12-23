@@ -85,7 +85,7 @@ func _cast_boss_special(target: Node3D, phase_2: bool) -> void:
 			"dmg": NetworkManager.pack_damage_data(dmg),
 			"col": [boss_data.accent_color.r, boss_data.accent_color.g, boss_data.accent_color.b],
 			"aoe": 3.2,
-		})
+		}, global_position)
 
 
 func _on_boss_health_changed(cur_hp: float, m_hp: float) -> void:
