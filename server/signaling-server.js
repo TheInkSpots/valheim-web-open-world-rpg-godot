@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 
-const PORT = Number(process.env.PORT || 8080);
+const PORT = Number(process.env.PORT || 8012);
 const MAX_PLAYERS = 10;
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 const DEFAULT_ROOM_CODE = "MIDGARD";

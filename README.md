@@ -4,6 +4,9 @@ Demo: https://theinkspots.github.io/valheim-web-open-world-rpg-godot/
 
 A third-person open-world Norse survival action-RPG built with **Godot Engine 4.8**, engineered for **Web Browser (HTML5 / WebAssembly / WebGL 2.0)** and desktop play, supporting **1–10 players** via **WebRTC P2P** with a lightweight Node.js WSS signaling server.
 
+
+
+
 ---
 
 ## Godot Engine & Rendering Configuration
