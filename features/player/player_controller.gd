@@ -79,6 +79,15 @@ var _sleep_wake_lock: bool = false
 var _visual_rest_pos: Vector3 = Vector3.ZERO
 var _nocked_arrow: Node3D = null
 var _nocked_tip_mat: StandardMaterial3D = null
+var _xp_fx_root: Node3D = null
+var _xp_fx_light: OmniLight3D = null
+var _xp_fx_pillar: MeshInstance3D = null
+var _xp_fx_ring: MeshInstance3D = null
+var _xp_fx_motes: Array[MeshInstance3D] = []
+var _xp_fx_mat: StandardMaterial3D = null
+var _xp_fx_timer: float = 0.0
+var _xp_fx_duration: float = 0.85
+var _xp_fx_is_level_up: bool = false
 
 
 func _ready() -> void:
@@ -98,6 +107,8 @@ func _ready() -> void:
 	combat_component.attack_performed.connect(_on_attack_performed)
 	combat_component.parry_succeeded.connect(_on_parry_succeeded)
 	combat_component.bow_charge_changed.connect(_on_bow_charge_changed)
+	survival_stats.character_leveled_up.connect(_on_character_leveled_up)
+	EventBus.player_xp_earned.connect(_on_player_xp_earned)
 
 	_build_viking_mesh()
 
@@ -105,6 +116,11 @@ func _ready() -> void:
 	if inventory_component.get_item_count(&"stone_axe") == 0 and SaveManager.player_state.is_empty():
 		inventory_component.grant_starter_kit()
 	_on_equipment_changed()
+
+
+func _exit_tree() -> void:
+	if EventBus.player_xp_earned.is_connected(_on_player_xp_earned):
+		EventBus.player_xp_earned.disconnect(_on_player_xp_earned)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -214,6 +230,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tick_xp_light_fx(delta)
 	if health_component.is_dead:
 		return
 
@@ -305,7 +322,7 @@ func _process_movement(delta: float) -> void:
 				_encumbered_msg_timer = 6.0
 				EventBus.notification_posted.emit("Encumbered! Store items in a Chest or drop items.", Color(0.95, 0.62, 0.25))
 	elif is_swimming:
-		target_speed = SWIM_SPEED
+		target_speed = SWIM_SPEED * skill_component.get_swim_speed_multiplier()
 		if move_dir.length_squared() > 0.01:
 			var swim_drain: float = SWIM_STAMINA_DRAIN_PER_SEC * skill_component.get_stamina_cost_multiplier(&"swimming")
 			if survival_stats.drain_stamina_continuous(swim_drain, delta):
@@ -724,6 +741,123 @@ func _update_nocked_arrow(ratio: float, active: bool) -> void:
 	if _nocked_tip_mat != null:
 		var charged: bool = ratio >= 0.85
 		_nocked_tip_mat.emission_energy_multiplier = lerpf(0.6, 2.8 if charged else 1.5, clampf(ratio, 0.0, 1.0))
+
+
+func _on_player_xp_earned(amount: int, reason: String) -> void:
+	if survival_stats == null or amount <= 0:
+		return
+	var gained: int = survival_stats.add_character_xp(amount, reason)
+	play_xp_light_effect(gained > 0, amount)
+
+
+func _on_character_leveled_up(_new_level: int, levels_gained: int) -> void:
+	if skill_component != null and levels_gained > 0:
+		skill_component.add_skill_points(levels_gained * SkillComponent.SKILL_POINTS_PER_LEVEL)
+
+
+func play_xp_light_effect(is_level_up: bool, xp_amount: int = 0) -> void:
+	_ensure_xp_light_fx()
+	_xp_fx_is_level_up = is_level_up
+	_xp_fx_duration = 1.65 if is_level_up else 0.85
+	_xp_fx_timer = _xp_fx_duration
+	if _xp_fx_root != null:
+		_xp_fx_root.visible = true
+	if _xp_fx_light != null:
+		_xp_fx_light.light_color = Color(1.0, 0.96, 0.62) if is_level_up else Color(1.0, 0.84, 0.34)
+		_xp_fx_light.omni_range = 7.5 if is_level_up else 4.5
+		_xp_fx_light.light_energy = 3.2 if is_level_up else 1.8
+	if _xp_fx_mat != null:
+		var c: Color = Color(1.0, 0.94, 0.48, 0.48) if is_level_up else Color(1.0, 0.82, 0.28, 0.30)
+		_xp_fx_mat.albedo_color = c
+	if is_inside_tree() and get_tree() != null and get_tree().current_scene != null:
+		var label_txt: String = ("LEVEL UP! LV.%d" % survival_stats.character_level) if is_level_up else ("+%d XP" % xp_amount)
+		DamagePopup3D.spawn(get_tree().current_scene, global_position + Vector3(0.0, 1.35, 0.0), label_txt, &"crit" if is_level_up else &"parry")
+
+
+func _ensure_xp_light_fx() -> void:
+	if _xp_fx_root != null and is_instance_valid(_xp_fx_root):
+		return
+	_xp_fx_root = Node3D.new()
+	_xp_fx_root.name = "XpLightFx"
+	_xp_fx_root.visible = false
+	add_child(_xp_fx_root)
+
+	_xp_fx_light = OmniLight3D.new()
+	_xp_fx_light.position = Vector3(0.0, 1.15, 0.0)
+	_xp_fx_light.shadow_enabled = false
+	_xp_fx_light.light_color = Color(1.0, 0.84, 0.34)
+	_xp_fx_light.omni_range = 4.5
+	_xp_fx_light.light_energy = 0.0
+	_xp_fx_root.add_child(_xp_fx_light)
+
+	_xp_fx_mat = StandardMaterial3D.new()
+	_xp_fx_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_xp_fx_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_xp_fx_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_xp_fx_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_xp_fx_mat.albedo_color = Color(1.0, 0.82, 0.28, 0.32)
+
+	_xp_fx_pillar = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = 0.62
+	cm.bottom_radius = 0.62
+	cm.height = 2.0
+	cm.radial_segments = 16
+	cm.cap_top = false
+	cm.cap_bottom = false
+	_xp_fx_pillar.mesh = cm
+	_xp_fx_pillar.position = Vector3(0.0, 1.0, 0.0)
+	_xp_fx_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_xp_fx_pillar.material_override = _xp_fx_mat
+	_xp_fx_root.add_child(_xp_fx_pillar)
+
+	_xp_fx_ring = MeshInstance3D.new()
+	var tm: TorusMesh = TorusMesh.new()
+	tm.inner_radius = 0.52
+	tm.outer_radius = 0.68
+	_xp_fx_ring.mesh = tm
+	_xp_fx_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_xp_fx_ring.material_override = _xp_fx_mat
+	_xp_fx_root.add_child(_xp_fx_ring)
+
+	_xp_fx_motes.clear()
+	var mm: SphereMesh = SphereMesh.new()
+	mm.radius = 0.05
+	mm.height = 0.10
+	for _i: int in range(6):
+		var mote: MeshInstance3D = MeshInstance3D.new()
+		mote.mesh = mm
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mote.material_override = _xp_fx_mat
+		_xp_fx_root.add_child(mote)
+		_xp_fx_motes.append(mote)
+
+
+func _tick_xp_light_fx(delta: float) -> void:
+	if _xp_fx_timer <= 0.0:
+		return
+	_xp_fx_timer = maxf(0.0, _xp_fx_timer - delta)
+	var t: float = 1.0 - (_xp_fx_timer / maxf(0.01, _xp_fx_duration))
+	var fade: float = maxf(0.0, 1.0 - t)
+	if _xp_fx_light != null:
+		_xp_fx_light.light_energy = (3.2 if _xp_fx_is_level_up else 1.8) * fade
+	if _xp_fx_mat != null:
+		_xp_fx_mat.albedo_color.a = (0.48 if _xp_fx_is_level_up else 0.30) * fade
+	if _xp_fx_ring != null:
+		_xp_fx_ring.position.y = lerpf(0.15, 2.35 if _xp_fx_is_level_up else 1.75, t)
+		var rs: float = lerpf(0.85, 1.65 if _xp_fx_is_level_up else 1.25, t)
+		_xp_fx_ring.scale = Vector3(rs, 1.0, rs)
+	if _xp_fx_pillar != null:
+		var ps: float = lerpf(0.9, 1.25 if _xp_fx_is_level_up else 1.05, t)
+		_xp_fx_pillar.scale = Vector3(ps, 1.0, ps)
+	for i: int in range(_xp_fx_motes.size()):
+		var ang: float = t * TAU * 1.8 + float(i) * (TAU / float(_xp_fx_motes.size()))
+		var r: float = 0.72 + (0.28 * t if _xp_fx_is_level_up else 0.12 * t)
+		_xp_fx_motes[i].position = Vector3(cos(ang) * r, 0.25 + t * 2.0 + float(i % 2) * 0.2, sin(ang) * r)
+	if _xp_fx_timer <= 0.0 and _xp_fx_root != null:
+		_xp_fx_root.visible = false
+		if _xp_fx_light != null:
+			_xp_fx_light.light_energy = 0.0
 
 
 func _on_equipment_changed() -> void:

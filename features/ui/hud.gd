@@ -38,7 +38,11 @@ var _dock_left_bar: ProgressBar
 var _dock_right_lbl: Label
 var _dock_right_bar: ProgressBar
 var _player_name_label: Label
+var _xp_bar: ProgressBar
 var _gear_strip_label: Label
+var _last_char_level: int = 1
+var _last_char_xp: int = 0
+var _last_char_xp_need: int = 100
 
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -95,6 +99,8 @@ func _exit_tree() -> void:
 		EventBus.browser_shortcut_blocked.disconnect(_on_browser_shortcut_blocked)
 	if EventBus.language_changed.is_connected(_on_language_changed):
 		EventBus.language_changed.disconnect(_on_language_changed)
+	if EventBus.player_level_changed.is_connected(_on_player_level_changed):
+		EventBus.player_level_changed.disconnect(_on_player_level_changed)
 	if NetworkManager.sleep_votes_updated.is_connected(_on_sleep_votes_updated):
 		NetworkManager.sleep_votes_updated.disconnect(_on_sleep_votes_updated)
 	if NetworkManager.sleep_transition_started.is_connected(_on_sleep_transition_started):
@@ -107,7 +113,7 @@ func bind_player(player: PlayerController) -> void:
 	_player.inventory_component.active_hotbar_changed.connect(_on_active_hotbar_changed)
 	_player.combat_component.bow_charge_changed.connect(_on_bow_charge_changed)
 	if _player_name_label != null:
-		_player_name_label.text = NetworkManager.local_player_name
+		_player_name_label.text = tr("HUD_LEVEL_FMT") % [_last_char_level, NetworkManager.local_player_name]
 	_refresh_hotbar()
 	_refresh_gear_strip()
 
@@ -174,6 +180,7 @@ func _connect_signals() -> void:
 	EventBus.world_saved.connect(_on_world_saved)
 	EventBus.browser_shortcut_blocked.connect(_on_browser_shortcut_blocked)
 	EventBus.language_changed.connect(_on_language_changed)
+	EventBus.player_level_changed.connect(_on_player_level_changed)
 	WorldClock.time_updated.connect(_on_time_updated)
 	WorldClock.wind_changed.connect(_on_wind_changed)
 	NetworkManager.peer_list_changed.connect(_on_peers_changed)
@@ -349,11 +356,17 @@ func _build_hud_tree() -> void:
 	bl_row.add_child(food_vb)
 
 	_player_name_label = Label.new()
-	_player_name_label.text = NetworkManager.local_player_name
+	_player_name_label.text = tr("HUD_LEVEL_FMT") % [_last_char_level, NetworkManager.local_player_name]
 	_player_name_label.add_theme_font_size_override("font_size", 12)
 	_player_name_label.modulate = Color(0.68, 0.96, 0.66)
 	_apply_text_shadow(_player_name_label)
 	food_vb.add_child(_player_name_label)
+
+	_xp_bar = _make_vital_bar(Color(0.98, 0.84, 0.30), 180.0, 4.0)
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.max_value = float(maxi(1, _last_char_xp_need))
+	_xp_bar.value = float(_last_char_xp)
+	food_vb.add_child(_xp_bar)
 
 	var food_row: HBoxContainer = HBoxContainer.new()
 	food_row.add_theme_constant_override("separation", 4)
@@ -879,6 +892,17 @@ func _on_forsaken_updated(power_id: StringName, active_rem: float, cd_rem: float
 	else:
 		_dock_right_lbl.text = "[F]\n%s" % tr("HUD_FORSAKEN_RDY")
 		_dock_right_bar.value = 1.0
+
+
+func _on_player_level_changed(level: int, xp: int, xp_needed: int) -> void:
+	_last_char_level = level
+	_last_char_xp = xp
+	_last_char_xp_need = maxi(1, xp_needed)
+	if _player_name_label != null:
+		_player_name_label.text = tr("HUD_LEVEL_FMT") % [level, NetworkManager.local_player_name]
+	if _xp_bar != null:
+		_xp_bar.max_value = float(_last_char_xp_need)
+		_xp_bar.value = clampf(float(xp), 0.0, float(_last_char_xp_need))
 
 
 func _on_chill_changed(chill_value: float, stage: int) -> void:

@@ -226,7 +226,7 @@ func _fire_crossbow(weapon: ItemData, aim_origin: Vector3, aim_dir: Vector3) -> 
 	_sync_spawned_projectile(cb_proj, cb_pos, cb_vel, 0.12, cb_col, 0.0)
 	skills.gain_xp(&"crossbows", 1.6, stats.is_rested())
 	ProceduralAudio.play_sfx(&"bow_shoot", -4.0)
-	_attack_cooldown = 1.65 # Fixed reload time
+	_attack_cooldown = 1.65 / maxf(0.5, skills.get_crossbow_reload_multiplier())
 	attack_performed.emit(1, false, weapon.id)
 
 
@@ -397,7 +397,8 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 		if col.has_method(&"receive_damage"):
 			var applied_dmg: DamageData = dmg_data
 			if player_sneaking and col is EnemyBase and (col as EnemyBase).state in [EnemyBase.AIState.IDLE, EnemyBase.AIState.PATROL]:
-				applied_dmg = DamageData.create(final_dmg * 2.5, dmg_type, dmg_data.stagger_damage * 2.0, dmg_data.knockback_force, forward, true)
+				var bs_mult: float = skills.get_sneak_backstab_multiplier() if skills != null else 2.5
+				applied_dmg = DamageData.create(final_dmg * bs_mult, dmg_type, dmg_data.stagger_damage * 2.0, dmg_data.knockback_force, forward, true)
 				applied_dmg.is_crit = true
 				applied_dmg.source_name = dmg_data.source_name
 			col.call(&"receive_damage", applied_dmg, owner_body)

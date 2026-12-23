@@ -3131,3 +3131,127 @@ msgstr "奪取英靈之冠"
 #. Loot Odin's final proof from The Frost Sovereign!
 msgid "TASK_T_CROWN_OF_VALHEIM_HINT"
 msgstr "從冰霜君王身上取得奧丁的最終證明！"
+
+#. Raw Deer Meat
+msgid "ITEM_RAW_DEER_MEAT"
+msgstr "生鹿肉"
+
+#. Raw Wolf Meat
+msgid "ITEM_RAW_WOLF_MEAT"
+msgstr "生狼肉"
+
+#. Raw Lox Meat
+msgid "ITEM_RAW_LOX_MEAT"
+msgstr "生牛獸肉"
+
+#. Grilled Neck Tail
+msgid "ITEM_GRILLED_NECK_TAIL"
+msgstr "烤蜥蜴尾"
+
+#. Cooked Wolf Meat
+msgid "ITEM_COOKED_WOLF_MEAT"
+msgstr "烤狼肉"
+
+#. Cooked Lox Meat
+msgid "ITEM_COOKED_LOX_MEAT"
+msgstr "烤牛獸肉"
+
+#. Boar Jerky
+msgid "ITEM_BOAR_JERKY"
+msgstr "野豬肉乾"
+
+#. Deer Stew
+msgid "ITEM_DEER_STEW"
+msgstr "鹿肉燉鍋"
+
+#. Wolf Skewer
+msgid "ITEM_WOLF_SKEWER"
+msgstr "狼肉串燒"
+
+#. Wood Beam 2m (Horiz)
+msgid "PIECE_WOOD_BEAM_H"
+msgstr "木橫樑 2m"
+
+#. Wood Beam 26°
+msgid "PIECE_WOOD_BEAM_26"
+msgstr "木斜樑 26°"
+
+#. Wood Beam 45°
+msgid "PIECE_WOOD_BEAM_45"
+msgstr "木斜樑 45°"
+
+#. Wood Pole 1m
+msgid "PIECE_WOOD_POLE_1M"
+msgstr "木柱 1m"
+
+#. Wood Pole 4m
+msgid "PIECE_WOOD_POLE_4M"
+msgstr "木柱 4m"
+
+#. Log Beam 4m
+msgid "PIECE_CORE_WOOD_BEAM_H"
+msgstr "圓木橫樑 4m"
+
+#. Log Beam 26°
+msgid "PIECE_CORE_WOOD_BEAM_26"
+msgstr "圓木斜樑 26°"
+
+#. Iron-Wood Beam (Horiz)
+msgid "PIECE_WOOD_IRON_BEAM_H"
+msgstr "鐵木橫樑"
+
+#. Iron-Wood Beam 45°
+msgid "PIECE_WOOD_IRON_BEAM_45"
+msgstr "鐵木斜樑 45°"
+
+#. Cooking Station
+msgid "PIECE_COOKING_STATION"
+msgstr "烤肉架"
+
+#. Upgrade -> Lv.%d
+msgid "INV_UPGRADE_STATION_FMT"
+msgstr "升級 -> Lv.%d"
+
+#. MAX LV.
+msgid "INV_STATION_MAX"
+msgstr "已達滿級"
+
+#. Upgraded %s to Lv. %d!
+msgid "NOTIFY_STATION_UPGRADED_FMT"
+msgstr "已將 %s 升級至 Lv.%d！"
+
+#. Lv.%d  %s
+msgid "HUD_LEVEL_FMT"
+msgstr "Lv.%d  %s"
+
+#. Lv.%d (XP %d/%d) | SP: %d
+msgid "INV_LEVEL_STATS_FMT"
+msgstr "Lv.%d (經驗 %d/%d) | 技能點: %d"
+
+#. Skill Points: %d  (+3 per Character Level)
+msgid "INV_SKILL_POINTS_FMT"
+msgstr "技能點數: %d  (角色每升 1 級 +3)"
+
+#. Skills (+%d)
+msgid "INV_TAB_SKILLS_SP_FMT"
+msgstr "技能 (+%d)"
+
+#. LEVEL UP! Lv. %d (+8 HP, +10 Stamina, +20 Weight, +3 SP)
+msgid "NOTIFY_LEVEL_UP_FMT"
+msgstr "升級了！Lv.%d (+8 生命, +10 體力, +20 負重, +3 技能點)"
+
+#. [E] Take %s
+msgid "INTERACT_COOK_TAKE_FMT"
+msgstr "[E] 領取 %s"
+
+#. [E] Hang Raw Meat (%d/%d)
+msgid "INTERACT_COOK_HANG_FMT"
+msgstr "[E] 掛上生肉 (%d/%d)"
+
+#. Cooking... (%ds left)
+msgid "INTERACT_COOK_WAIT_FMT"
+msgstr "烹調中... (剩餘 %d 秒)"
+
+#. Cooking Station — Needs a lit Campfire below!
+msgid "INTERACT_COOK_NEED_FIRE"
+msgstr "烤肉架 — 下方需要燃燒的營火！"

@@ -59,7 +59,7 @@ func bind_player(player: PlayerController) -> void:
 	_player = player
 	if _player != null:
 		_player.inventory_component.inventory_changed.connect(_on_inventory_changed)
-	_evaluate_inventory_tasks()
+	_evaluate_inventory_tasks(false)
 	refresh_ui()
 
 
@@ -107,7 +107,22 @@ func reset_tasks() -> void:
 	refresh_ui()
 
 
-func complete_task(task_id: String) -> void:
+static func get_task_xp_reward(task: Dictionary) -> int:
+	var phase: int = maxi(0, int(task.get("phase", 0)))
+	var base_xp: float = 40.0 + float(phase) * 55.0 + float(phase * phase) * 18.0
+	var prio_mult: float = 1.5 if String(task.get("priority", "hint")) == "primary" else 1.0
+	var cond_mult: float = 1.0
+	match String(task.get("condition", "")):
+		"boss_defeated":
+			cond_mult = 1.6
+		"trophy_hung", "mount_ridden":
+			cond_mult = 1.25
+		"item_crafted", "piece_placed", "own_items", "creature_tamed":
+			cond_mult = 1.1
+	return roundi(base_xp * prio_mult * cond_mult)
+
+
+func complete_task(task_id: String, grant_xp: bool = true) -> void:
 	if task_id.is_empty() or _completed.has(task_id):
 		return
 	_completed[task_id] = true
@@ -115,7 +130,14 @@ func complete_task(task_id: String) -> void:
 	SaveManager.has_unsaved_changes = true
 	for t: Dictionary in _tasks:
 		if String(t["id"]) == task_id:
-			EventBus.notification_posted.emit(tr("TASKS_COMPLETE_NOTIFY_FMT") % ProgressionTasks.get_task_title(t), Color(0.62, 0.98, 0.68))
+			var t_title: String = ProgressionTasks.get_task_title(t)
+			var task_xp: int = get_task_xp_reward(t) if grant_xp else 0
+			var msg: String = tr("TASKS_COMPLETE_NOTIFY_FMT") % t_title
+			if task_xp > 0:
+				msg += " (+%d XP)" % task_xp
+			EventBus.notification_posted.emit(msg, Color(0.62, 0.98, 0.68))
+			if task_xp > 0:
+				EventBus.player_xp_earned.emit(task_xp, t_title)
 			break
 	refresh_ui()
 
@@ -216,6 +238,8 @@ func _on_foods_changed(food_slots: Array) -> void:
 func _on_task_event(event_kind: StringName, target_id: StringName, _amount: int) -> void:
 	var ev_s: String = String(event_kind)
 	var tgt_s: String = String(target_id)
+	if ev_s == "station_upgraded" and tgt_s == "workbench":
+		complete_task("t_upgrade_workbench")
 	for t: Dictionary in _tasks:
 		var tid: String = String(t["id"])
 		if _completed.has(tid):
@@ -224,10 +248,10 @@ func _on_task_event(event_kind: StringName, target_id: StringName, _amount: int)
 		if String(t["condition"]) == ev_s and (t_tgt == tgt_s or t_tgt == "*"):
 			complete_task(tid)
 	if ev_s in ["boss_defeated", "ore_smelted", "item_crafted", "trophy_hung", "piece_placed"]:
-		_evaluate_inventory_tasks()
+		_evaluate_inventory_tasks(true)
 
 
-func _evaluate_inventory_tasks() -> void:
+func _evaluate_inventory_tasks(grant_xp: bool = true) -> void:
 	var inv: InventoryComponent = _player.inventory_component if _player != null else null
 	var defeated: Array = SaveManager.world_deltas.get("defeated_bosses", [])
 	var hung: Array = SaveManager.world_deltas.get("hung_trophies", [])
@@ -251,16 +275,16 @@ func _evaluate_inventory_tasks() -> void:
 					all_met = false
 					break
 			if all_met:
-				complete_task(tid)
+				complete_task(tid, grant_xp)
 		elif cond == "boss_defeated":
 			if defeated.has(tgt):
-				complete_task(tid)
+				complete_task(tid, grant_xp)
 		elif cond == "trophy_hung":
 			if hung.has(tgt):
-				complete_task(tid)
+				complete_task(tid, grant_xp)
 		elif cond == "piece_placed":
 			if placed_ids.has(tgt):
-				complete_task(tid)
+				complete_task(tid, grant_xp)
 
 
 func _build_ui() -> void:

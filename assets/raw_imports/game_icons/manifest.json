@@ -762,6 +762,96 @@
         0.18
       ]
     },
+    "raw_deer_meat": {
+      "svg": "lorc__meat.svg",
+      "repo_path": "lorc/meat.svg",
+      "author": "lorc",
+      "color": [
+        0.76,
+        0.22,
+        0.24
+      ]
+    },
+    "raw_wolf_meat": {
+      "svg": "lorc__meat.svg",
+      "repo_path": "lorc/meat.svg",
+      "author": "lorc",
+      "color": [
+        0.66,
+        0.24,
+        0.28
+      ]
+    },
+    "raw_lox_meat": {
+      "svg": "lorc__meat.svg",
+      "repo_path": "lorc/meat.svg",
+      "author": "lorc",
+      "color": [
+        0.74,
+        0.28,
+        0.18
+      ]
+    },
+    "grilled_neck_tail": {
+      "svg": "delapouite__eel.svg",
+      "repo_path": "delapouite/eel.svg",
+      "author": "delapouite",
+      "color": [
+        0.78,
+        0.48,
+        0.22
+      ]
+    },
+    "cooked_wolf_meat": {
+      "svg": "delapouite__steak.svg",
+      "repo_path": "delapouite/steak.svg",
+      "author": "delapouite",
+      "color": [
+        0.62,
+        0.28,
+        0.2
+      ]
+    },
+    "cooked_lox_meat": {
+      "svg": "delapouite__steak.svg",
+      "repo_path": "delapouite/steak.svg",
+      "author": "delapouite",
+      "color": [
+        0.72,
+        0.36,
+        0.18
+      ]
+    },
+    "boar_jerky": {
+      "svg": "delapouite__sausage.svg",
+      "repo_path": "delapouite/sausage.svg",
+      "author": "delapouite",
+      "color": [
+        0.72,
+        0.3,
+        0.22
+      ]
+    },
+    "deer_stew": {
+      "svg": "delapouite__berries-bowl.svg",
+      "repo_path": "delapouite/berries-bowl.svg",
+      "author": "delapouite",
+      "color": [
+        0.78,
+        0.42,
+        0.22
+      ]
+    },
+    "wolf_skewer": {
+      "svg": "delapouite__steak.svg",
+      "repo_path": "delapouite/steak.svg",
+      "author": "delapouite",
+      "color": [
+        0.84,
+        0.5,
+        0.24
+      ]
+    },
     "queens_jam": {
       "svg": "delapouite__honey-jar.svg",
       "repo_path": "delapouite/honey-jar.svg",

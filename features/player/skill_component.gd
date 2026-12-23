@@ -7,6 +7,7 @@ signal skill_leveled_up(skill_id: StringName, new_level: int)
 signal skills_changed()
 
 const MAX_LEVEL: int = 100
+const SKILL_POINTS_PER_LEVEL: int = 3
 
 const ALL_SKILLS: Array[StringName] = [
 	&"swords", &"axes", &"clubs", &"knives", &"polearms", &"spears",
@@ -17,6 +18,7 @@ const ALL_SKILLS: Array[StringName] = [
 
 var levels: Dictionary = {} # StringName -> int (0..100)
 var xp: Dictionary = {} # StringName -> float
+var skill_points: int = 0
 
 
 func _ready() -> void:
@@ -63,10 +65,34 @@ func gain_xp(skill_id: StringName, base_amount: float, rested_active: bool = fal
 	skills_changed.emit()
 
 
+func add_skill_points(amount: int) -> void:
+	if amount <= 0:
+		return
+	skill_points += amount
+	skills_changed.emit()
+
+
+func spend_skill_point(skill_id: StringName) -> bool:
+	if skill_points < 1 or not ALL_SKILLS.has(skill_id):
+		return false
+	var cur_lvl: int = get_level(skill_id)
+	if cur_lvl >= MAX_LEVEL:
+		return false
+	skill_points -= 1
+	var new_lvl: int = cur_lvl + 1
+	levels[skill_id] = new_lvl
+	skill_leveled_up.emit(skill_id, new_lvl)
+	ProceduralAudio.play_sfx(&"skill_up", -8.0, 0.02)
+	var sname: String = LocaleManager.tr_key_or("SKILL_" + String(skill_id).to_upper(), format_skill_name(skill_id))
+	EventBus.notification_posted.emit(tr("NOTIFY_SKILL_UP_FMT") % [sname, new_lvl], Color(0.98, 0.86, 0.35))
+	skills_changed.emit()
+	return true
+
+
 func get_damage_multiplier(skill_id: StringName) -> float:
-	# Scales from 1.0x at lvl 0 up to 1.30x at lvl 100 (per CONTEXT.md)
+	# Scales from 1.0x at lvl 0 up to 2.0x at lvl 100 (+1% per level)
 	var lvl: float = float(get_level(skill_id)) / 100.0
-	return 1.0 + lvl * 0.30
+	return 1.0 + lvl * 1.0
 
 
 func get_stamina_cost_multiplier(skill_id: StringName) -> float:
@@ -76,24 +102,52 @@ func get_stamina_cost_multiplier(skill_id: StringName) -> float:
 
 
 func get_block_armor_multiplier() -> float:
-	# Blocking skill increases block armor value up to +50% at level 100
+	# Blocking skill increases block armor value up to +75% at level 100
 	var lvl: float = float(get_level(&"blocking")) / 100.0
-	return 1.0 + lvl * 0.50
+	return 1.0 + lvl * 0.75
 
 
 func get_sprint_speed_multiplier() -> float:
 	var lvl: float = float(get_level(&"running")) / 100.0
-	return 1.0 + lvl * 0.25
+	return 1.0 + lvl * 0.35
 
 
 func get_jump_height_multiplier() -> float:
 	var lvl: float = float(get_level(&"jumping")) / 100.0
-	return 1.0 + lvl * 0.20
+	return 1.0 + lvl * 0.30
+
+
+func get_swim_speed_multiplier() -> float:
+	var lvl: float = float(get_level(&"swimming")) / 100.0
+	return 1.0 + lvl * 0.40
+
+
+func get_sneak_backstab_multiplier() -> float:
+	var lvl: float = float(get_level(&"sneaking")) / 100.0
+	return 2.5 + lvl * 1.0
+
+
+func get_crossbow_reload_multiplier() -> float:
+	var lvl: float = float(get_level(&"crossbows")) / 100.0
+	return 1.0 + lvl * 0.50
 
 
 func get_bow_draw_speed_multiplier() -> float:
 	var lvl: float = float(get_level(&"bows")) / 100.0
 	return 1.0 + lvl * 0.70
+
+
+func get_skill_strength_text(skill_id: StringName) -> String:
+	var lv: int = get_level(skill_id)
+	match skill_id:
+		&"blocking": return "+%d%% Block" % roundi((get_block_armor_multiplier() - 1.0) * 100.0)
+		&"running": return "+%d%% Spd" % roundi((get_sprint_speed_multiplier() - 1.0) * 100.0)
+		&"jumping": return "+%d%% Jump" % roundi((get_jump_height_multiplier() - 1.0) * 100.0)
+		&"swimming": return "+%d%% Swim" % roundi((get_swim_speed_multiplier() - 1.0) * 100.0)
+		&"sneaking": return "%.1fx Crit" % get_sneak_backstab_multiplier()
+		&"bows": return "+%d%% Draw" % roundi((get_bow_draw_speed_multiplier() - 1.0) * 100.0)
+		&"crossbows": return "+%d%% Rel" % roundi((get_crossbow_reload_multiplier() - 1.0) * 100.0)
+		_: return "+%d%% Dmg" % lv
 
 
 func apply_death_penalty(has_no_skill_drain: bool) -> void:
@@ -118,7 +172,7 @@ func serialize() -> Dictionary:
 	for s: StringName in ALL_SKILLS:
 		out_levels[String(s)] = int(levels.get(s, 0))
 		out_xp[String(s)] = float(xp.get(s, 0.0))
-	return {"levels": out_levels, "xp": out_xp}
+	return {"levels": out_levels, "xp": out_xp, "skill_points": skill_points}
 
 
 func deserialize(data: Dictionary) -> void:
@@ -128,4 +182,5 @@ func deserialize(data: Dictionary) -> void:
 		var k: String = String(s)
 		levels[s] = clampi(int(in_l.get(k, 0)), 0, MAX_LEVEL)
 		xp[s] = maxf(0.0, float(in_x.get(k, 0.0)))
+	skill_points = maxi(0, int(data.get("skill_points", 0)))
 	skills_changed.emit()

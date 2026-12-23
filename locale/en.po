@@ -3131,3 +3131,127 @@ msgstr "Claim the Crown of Valheim"
 #. Loot Odin's final proof from The Frost Sovereign!
 msgid "TASK_T_CROWN_OF_VALHEIM_HINT"
 msgstr "Loot Odin's final proof from The Frost Sovereign!"
+
+#. Raw Deer Meat
+msgid "ITEM_RAW_DEER_MEAT"
+msgstr "Raw Deer Meat"
+
+#. Raw Wolf Meat
+msgid "ITEM_RAW_WOLF_MEAT"
+msgstr "Raw Wolf Meat"
+
+#. Raw Lox Meat
+msgid "ITEM_RAW_LOX_MEAT"
+msgstr "Raw Lox Meat"
+
+#. Grilled Neck Tail
+msgid "ITEM_GRILLED_NECK_TAIL"
+msgstr "Grilled Neck Tail"
+
+#. Cooked Wolf Meat
+msgid "ITEM_COOKED_WOLF_MEAT"
+msgstr "Cooked Wolf Meat"
+
+#. Cooked Lox Meat
+msgid "ITEM_COOKED_LOX_MEAT"
+msgstr "Cooked Lox Meat"
+
+#. Boar Jerky
+msgid "ITEM_BOAR_JERKY"
+msgstr "Boar Jerky"
+
+#. Deer Stew
+msgid "ITEM_DEER_STEW"
+msgstr "Deer Stew"
+
+#. Wolf Skewer
+msgid "ITEM_WOLF_SKEWER"
+msgstr "Wolf Skewer"
+
+#. Wood Beam 2m (Horiz)
+msgid "PIECE_WOOD_BEAM_H"
+msgstr "Wood Beam 2m (Horiz)"
+
+#. Wood Beam 26°
+msgid "PIECE_WOOD_BEAM_26"
+msgstr "Wood Beam 26°"
+
+#. Wood Beam 45°
+msgid "PIECE_WOOD_BEAM_45"
+msgstr "Wood Beam 45°"
+
+#. Wood Pole 1m
+msgid "PIECE_WOOD_POLE_1M"
+msgstr "Wood Pole 1m"
+
+#. Wood Pole 4m
+msgid "PIECE_WOOD_POLE_4M"
+msgstr "Wood Pole 4m"
+
+#. Log Beam 4m
+msgid "PIECE_CORE_WOOD_BEAM_H"
+msgstr "Log Beam 4m"
+
+#. Log Beam 26°
+msgid "PIECE_CORE_WOOD_BEAM_26"
+msgstr "Log Beam 26°"
+
+#. Iron-Wood Beam (Horiz)
+msgid "PIECE_WOOD_IRON_BEAM_H"
+msgstr "Iron-Wood Beam (Horiz)"
+
+#. Iron-Wood Beam 45°
+msgid "PIECE_WOOD_IRON_BEAM_45"
+msgstr "Iron-Wood Beam 45°"
+
+#. Cooking Station
+msgid "PIECE_COOKING_STATION"
+msgstr "Cooking Station"
+
+#. Upgrade -> Lv.%d
+msgid "INV_UPGRADE_STATION_FMT"
+msgstr "Upgrade -> Lv.%d"
+
+#. MAX LV.
+msgid "INV_STATION_MAX"
+msgstr "MAX LV."
+
+#. Upgraded %s to Lv. %d!
+msgid "NOTIFY_STATION_UPGRADED_FMT"
+msgstr "Upgraded %s to Lv. %d!"
+
+#. Lv.%d  %s
+msgid "HUD_LEVEL_FMT"
+msgstr "Lv.%d  %s"
+
+#. Lv.%d (XP %d/%d) | SP: %d
+msgid "INV_LEVEL_STATS_FMT"
+msgstr "Lv.%d (XP %d/%d) | SP: %d"
+
+#. Skill Points: %d  (+3 per Character Level)
+msgid "INV_SKILL_POINTS_FMT"
+msgstr "Skill Points: %d  (+3 per Character Level)"
+
+#. Skills (+%d)
+msgid "INV_TAB_SKILLS_SP_FMT"
+msgstr "Skills (+%d)"
+
+#. LEVEL UP! Lv. %d (+8 HP, +10 Stamina, +20 Weight, +3 SP)
+msgid "NOTIFY_LEVEL_UP_FMT"
+msgstr "LEVEL UP! Lv. %d (+8 HP, +10 Stamina, +20 Weight, +3 SP)"
+
+#. [E] Take %s
+msgid "INTERACT_COOK_TAKE_FMT"
+msgstr "[E] Take %s"
+
+#. [E] Hang Raw Meat (%d/%d)
+msgid "INTERACT_COOK_HANG_FMT"
+msgstr "[E] Hang Raw Meat (%d/%d)"
+
+#. Cooking... (%ds left)
+msgid "INTERACT_COOK_WAIT_FMT"
+msgstr "Cooking... (%ds left)"
+
+#. Cooking Station — Needs a lit Campfire below!
+msgid "INTERACT_COOK_NEED_FIRE"
+msgstr "Cooking Station — Needs a lit Campfire below!"

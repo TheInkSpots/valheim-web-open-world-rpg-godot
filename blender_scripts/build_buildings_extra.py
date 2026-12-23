@@ -87,6 +87,37 @@ def build_all():
     _export("buildings/structures/wood_post.glb", "WoodPost", lambda bm: (
         add_bm_box(bm, (0.0, 0.0, 1.0), (0.28, 0.28, 2.0), bevel=0.03, mat_index=0),
     ), [core])
+    _export("buildings/structures/wood_beam_h.glb", "WoodBeamH", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.12), (2.0, 0.24, 0.24), bevel=0.025, mat_index=0),
+    ), [core])
+    _export("buildings/structures/wood_beam_26.glb", "WoodBeam26", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.50), (2.24, 0.24, 0.24), rot_euler=(0.0, -math.radians(26.565), 0.0), bevel=0.025, mat_index=0),
+    ), [core])
+    _export("buildings/structures/wood_beam_45.glb", "WoodBeam45", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 1.00), (2.83, 0.24, 0.24), rot_euler=(0.0, -math.radians(45.0), 0.0), bevel=0.025, mat_index=0),
+    ), [core])
+    _export("buildings/structures/wood_pole_1m.glb", "WoodPole1m", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.50), (0.26, 0.26, 1.0), bevel=0.025, mat_index=0),
+    ), [core])
+    _export("buildings/structures/wood_pole_4m.glb", "WoodPole4m", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 2.00), (0.28, 0.28, 4.0), bevel=0.03, mat_index=0),
+    ), [core])
+    _export("buildings/structures/core_wood_beam_h.glb", "CoreWoodBeamH", lambda bm: (
+        add_bm_cyl(bm, (0.0, 0.0, 0.15), 0.15, 0.15, 4.0, segs=8, rot_euler=(0.0, math.pi * 0.5, 0.0), mat_index=0),
+    ), [core])
+    _export("buildings/structures/core_wood_beam_26.glb", "CoreWoodBeam26", lambda bm: (
+        add_bm_cyl(bm, (0.0, 0.0, 0.90), 0.15, 0.15, 4.02, segs=8, rot_euler=(0.0, math.pi * 0.5 - math.radians(26.565), 0.0), mat_index=0),
+    ), [core])
+    _export("buildings/structures/wood_iron_beam_h.glb", "WoodIronBeamH", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.16), (2.0, 0.30, 0.30), bevel=0.025, mat_index=0),
+        add_bm_box(bm, (-0.65, 0.0, 0.16), (0.12, 0.34, 0.34), mat_index=1),
+        add_bm_box(bm, (0.65, 0.0, 0.16), (0.12, 0.34, 0.34), mat_index=1),
+    ), [core, iron])
+    _export("buildings/structures/wood_iron_beam_45.glb", "WoodIronBeam45", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 1.00), (2.83, 0.30, 0.30), rot_euler=(0.0, -math.radians(45.0), 0.0), bevel=0.025, mat_index=0),
+        add_bm_box(bm, (-0.60, 0.0, 0.40), (0.12, 0.34, 0.34), rot_euler=(0.0, -math.radians(45.0), 0.0), mat_index=1),
+        add_bm_box(bm, (0.60, 0.0, 1.60), (0.12, 0.34, 0.34), rot_euler=(0.0, -math.radians(45.0), 0.0), mat_index=1),
+    ), [core, iron])
     _export("buildings/structures/wood_roof.glb", "WoodRoof", lambda bm: (
         add_bm_box(bm, (0.0, 0.0, 0.18), (2.1, 2.1, 0.30), bevel=0.04, mat_index=0),
         add_bm_box(bm, (0.0, 0.0, 0.06), (2.04, 0.20, 0.12), mat_index=1),

@@ -93,6 +93,8 @@ const _ALLOWED_CLIENT_DELTAS: Array[StringName] = [
 	&"set_fire_lit",
 	&"update_processor",
 	&"update_beehive",
+	&"upgrade_station",
+	&"update_cooking_station",
 	&"remove_harvestable",
 	&"damage_harvestable",
 	&"spawn_loot",

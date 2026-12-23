@@ -45,5 +45,8 @@ enum PieceCategory {
 @export var upgrades_station: StringName = &""
 @export var is_processor: bool = false
 @export var processor_config_path: String = ""
+@export var is_cooking_station: bool = false
+@export var beam_pitch_deg: float = 0.0
+@export var beam_length: float = 0.0
 @export var color: Color = Color(0.55, 0.38, 0.22)
 @export var texture_key: StringName = &"wood"

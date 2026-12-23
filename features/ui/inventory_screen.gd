@@ -48,6 +48,7 @@ var _chest_grid: GridContainer
 
 # Right: Station Crafting, Upgrades, Skills & Free Repair
 var _station_lbl: Label
+var _station_upgrade_btn: Button
 var _right_tab: StringName = &"craft" # &"craft", &"upgrade", &"skills"
 var _tab_btns: Dictionary = {}
 var _list_vbox: VBoxContainer
@@ -57,6 +58,7 @@ var _repair_btn: Button
 var _action_btn: Button
 var _selected_recipe: RecipeData = null
 var _selected_upgrade_idx: int = -1
+var _selected_upgrade_equip_slot: StringName = &""
 
 # Floating Tooltip
 var _tooltip: PanelContainer
@@ -82,6 +84,7 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 	EventBus.language_changed.connect(_on_language_changed)
+	EventBus.player_level_changed.connect(_on_player_level_changed)
 	NetworkManager.chest_snapshot_received.connect(_on_chest_snapshot_received)
 	visibility_changed.connect(_on_visibility_changed)
 
@@ -90,8 +93,15 @@ func _exit_tree() -> void:
 	_detach_active_chest()
 	if EventBus.language_changed.is_connected(_on_language_changed):
 		EventBus.language_changed.disconnect(_on_language_changed)
+	if EventBus.player_level_changed.is_connected(_on_player_level_changed):
+		EventBus.player_level_changed.disconnect(_on_player_level_changed)
 	if NetworkManager.chest_snapshot_received.is_connected(_on_chest_snapshot_received):
 		NetworkManager.chest_snapshot_received.disconnect(_on_chest_snapshot_received)
+
+
+func _on_player_level_changed(_lv: int, _xp: int, _need: int) -> void:
+	if visible and _player != null and _panel != null:
+		_refresh_equip_panel()
 
 
 func _on_visibility_changed() -> void:
@@ -195,6 +205,7 @@ func open_for_station(station_id: StringName, station_name: String, station_node
 	_infinite_supply_items.clear()
 	_selected_recipe = null
 	_selected_upgrade_idx = -1
+	_selected_upgrade_equip_slot = &""
 	_right_tab = &"craft"
 	visible = true
 	refresh()
@@ -229,6 +240,7 @@ func clear_station_context(do_refresh: bool = true) -> void:
 	_active_station_level = 1
 	_selected_recipe = null
 	_selected_upgrade_idx = -1
+	_selected_upgrade_equip_slot = &""
 	if do_refresh and visible:
 		refresh()
 
@@ -347,7 +359,7 @@ func _build_character_equip_column() -> PanelContainer:
 	left_eq.add_theme_constant_override("separation", 5)
 	mid_hb.add_child(left_eq)
 	for st: StringName in LEFT_EQUIP_TYPES:
-		var slot: ItemSlot = _create_slot(&"equip", 0, st, 0)
+		var slot: ItemSlot = _create_slot(&"equip", InventoryComponent.EQUIP_SLOT_TYPES.find(st), st, 0)
 		_equip_slots[st] = slot
 		left_eq.add_child(slot)
 
@@ -375,7 +387,7 @@ func _build_character_equip_column() -> PanelContainer:
 	right_eq.add_theme_constant_override("separation", 5)
 	mid_hb.add_child(right_eq)
 	for st: StringName in RIGHT_EQUIP_TYPES:
-		var slot: ItemSlot = _create_slot(&"equip", 0, st, 0)
+		var slot: ItemSlot = _create_slot(&"equip", InventoryComponent.EQUIP_SLOT_TYPES.find(st), st, 0)
 		_equip_slots[st] = slot
 		right_eq.add_child(slot)
 
@@ -604,11 +616,23 @@ func _build_crafting_column() -> PanelContainer:
 	vb.add_theme_constant_override("separation", 6)
 	pc.add_child(vb)
 
+	var st_hdr: HBoxContainer = HBoxContainer.new()
+	st_hdr.add_theme_constant_override("separation", 6)
+	vb.add_child(st_hdr)
+
 	_station_lbl = Label.new()
 	_station_lbl.text = tr("INV_HAND_CRAFTING")
+	_station_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_station_lbl.add_theme_font_size_override("font_size", 13)
 	_station_lbl.modulate = Color(0.98, 0.84, 0.46)
-	vb.add_child(_station_lbl)
+	st_hdr.add_child(_station_lbl)
+
+	_station_upgrade_btn = Button.new()
+	_station_upgrade_btn.visible = false
+	_station_upgrade_btn.custom_minimum_size = Vector2(118, 24)
+	_station_upgrade_btn.add_theme_font_size_override("font_size", 10)
+	_station_upgrade_btn.pressed.connect(_on_station_upgrade_pressed)
+	st_hdr.add_child(_station_upgrade_btn)
 
 	var tabs_hb: HBoxContainer = HBoxContainer.new()
 	tabs_hb.add_theme_constant_override("separation", 4)
@@ -714,10 +738,10 @@ func _refresh_equip_panel() -> void:
 	for st_var: Variant in _equip_slots.keys():
 		var st: StringName = st_var as StringName
 		var slot_node: ItemSlot = _equip_slots[st]
-		var iid: StringName = inv.get_equipped_slot_item_id(st)
-		if iid != &"":
-			var bidx: int = inv.find_slot_index_for_item(iid)
-			var sd: Dictionary = inv.slots[bidx] if (bidx >= 0 and inv.slots[bidx] is Dictionary) else {"id": iid, "amount": 1, "quality": 1}
+		var eq_v: Variant = inv.get_equipped_slot_dict(st)
+		if eq_v is Dictionary:
+			var sd: Dictionary = eq_v as Dictionary
+			var iid: StringName = StringName(sd["id"])
 			slot_node.set_slot_content(ItemDatabase.get_item(iid), sd)
 		else:
 			slot_node.set_slot_content(null, {}, "·")
@@ -741,14 +765,20 @@ func _refresh_equip_panel() -> void:
 	if _player.survival_stats.active_effects.has(&"poison_resist"):
 		res_list.append(tr("INV_RES_POISON"))
 	var move_pct: int = 80 if inv.is_encumbered(_player.survival_stats.get_extra_carry_weight()) else 100
-	_stats_footer.text = tr("INV_STATS_FMT") % [
+	var stats_line: String = tr("INV_LEVEL_STATS_FMT") % [
+		_player.survival_stats.character_level,
+		_player.survival_stats.character_xp,
+		_player.survival_stats.get_xp_to_next_level(),
+		_player.skill_component.skill_points,
+	]
+	_stats_footer.text = "%s\n%s" % [stats_line, tr("INV_STATS_FMT") % [
 		inv.get_total_armor(),
 		move_pct,
 		inv.get_total_weight(),
 		max_w,
 		_player.survival_stats.comfort_level,
 		", ".join(res_list) if not res_list.is_empty() else tr("INV_RES_NONE"),
-	]
+	]]
 
 
 func _refresh_bag_panel() -> void:
@@ -855,15 +885,43 @@ func _refresh_chest_panel() -> void:
 
 func _refresh_right_panel() -> void:
 	if _station_filter != &"":
+		if _active_station_node != null and is_instance_valid(_active_station_node):
+			_active_station_level = _active_station_node.get_effective_station_level()
 		_station_lbl.text = tr("INV_STATION_LV_FMT") % [_station_label(_station_filter).to_upper(), _active_station_level]
 	else:
 		_station_lbl.text = tr("INV_HAND_CRAFTING")
 
+	if _station_upgrade_btn != null:
+		var show_upg: bool = _active_station_node != null and is_instance_valid(_active_station_node) and _station_filter != &""
+		_station_upgrade_btn.visible = show_upg
+		if show_upg:
+			var check: Dictionary = _active_station_node.can_upgrade_station(_player.inventory_component)
+			var cost: Dictionary = check["cost"] as Dictionary
+			if _active_station_level >= BuildPiece.MAX_STATION_LEVEL or _active_station_node.direct_station_level >= BuildPiece.MAX_STATION_LEVEL:
+				_station_upgrade_btn.text = tr("INV_STATION_MAX")
+				_station_upgrade_btn.disabled = true
+				_station_upgrade_btn.tooltip_text = tr("INV_STATION_MAX")
+			else:
+				_station_upgrade_btn.text = tr("INV_UPGRADE_STATION_FMT") % int(check["next_level"])
+				_station_upgrade_btn.disabled = not bool(check["ok"])
+				var cost_parts: PackedStringArray = PackedStringArray()
+				for mk_var: Variant in cost.keys():
+					var mid: StringName = StringName(mk_var)
+					var need: int = int(cost[mk_var])
+					var have: int = _player.inventory_component.get_item_count(mid)
+					cost_parts.append("%s %d/%d" % [_item_label(ItemDatabase.get_item(mid), mid), have, need])
+				_station_upgrade_btn.tooltip_text = ", ".join(cost_parts)
+
 	for k_var: Variant in _tab_btns.keys():
 		var k: StringName = k_var as StringName
-		(_tab_btns[k] as Button).modulate = Color(1.0, 0.88, 0.45) if k == _right_tab else Color.WHITE
+		var tb: Button = _tab_btns[k] as Button
+		tb.modulate = Color(1.0, 0.88, 0.45) if k == _right_tab else Color.WHITE
+		if k == &"skills":
+			var sp: int = _player.skill_component.skill_points
+			tb.text = (tr("INV_TAB_SKILLS_SP_FMT") % sp) if sp > 0 else tr("INV_TAB_SKILLS")
 
 	for ch: Node in _list_vbox.get_children():
+		_list_vbox.remove_child(ch)
 		ch.queue_free()
 
 	if _right_tab == &"craft":
@@ -950,32 +1008,48 @@ func _build_craft_tab() -> void:
 
 func _build_upgrade_tab() -> void:
 	var inv: InventoryComponent = _player.inventory_component
-	var upgradeables: Array[int] = []
+	var entries: Array[Dictionary] = []
+	for st: StringName in InventoryComponent.EQUIP_SLOT_TYPES:
+		var ev: Variant = inv.get_equipped_slot_dict(st)
+		if ev is Dictionary:
+			var esd: Dictionary = ev as Dictionary
+			var eit: ItemData = ItemDatabase.get_item(StringName(esd["id"]))
+			if eit != null and eit.max_durability > 0.0 and (_station_filter == &"" or eit.repair_station == _station_filter):
+				entries.append({"equip_slot": st, "bag_idx": -1, "dict": esd, "item": eit})
 	for i: int in range(InventoryComponent.TOTAL_SLOTS):
 		if inv.slots[i] == null:
 			continue
 		var sd: Dictionary = inv.slots[i] as Dictionary
 		var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
 		if it != null and it.max_durability > 0.0 and (_station_filter == &"" or it.repair_station == _station_filter):
-			upgradeables.append(i)
+			entries.append({"equip_slot": &"", "bag_idx": i, "dict": sd, "item": it})
 
-	if _selected_upgrade_idx < 0 and not upgradeables.is_empty():
-		_selected_upgrade_idx = upgradeables[0]
+	if _selected_upgrade_equip_slot == &"" and _selected_upgrade_idx < 0 and not entries.is_empty():
+		_selected_upgrade_equip_slot = entries[0]["equip_slot"] as StringName
+		_selected_upgrade_idx = int(entries[0]["bag_idx"])
 
-	for idx: int in upgradeables:
-		var sd: Dictionary = inv.slots[idx] as Dictionary
-		var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+	var sel_entry: Dictionary = {}
+	for ent: Dictionary in entries:
+		var eq_s: StringName = ent["equip_slot"] as StringName
+		var b_idx: int = int(ent["bag_idx"])
+		var sd: Dictionary = ent["dict"] as Dictionary
+		var it: ItemData = ent["item"] as ItemData
 		var q: int = int(sd.get("quality", 1))
+		var is_sel: bool = (eq_s != &"" and eq_s == _selected_upgrade_equip_slot) or (eq_s == &"" and _selected_upgrade_equip_slot == &"" and b_idx == _selected_upgrade_idx)
+		if is_sel:
+			sel_entry = ent
 		var btn: Button = Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.icon = ItemIconLibrary.get_icon(it)
 		btn.expand_icon = true
-		btn.text = "%s  *%d -> *%d" % [_item_label(it), q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
-		if _selected_upgrade_idx == idx:
+		var worn_tag: String = "[Worn] " if eq_s != &"" else ""
+		btn.text = "%s%s  *%d -> *%d" % [worn_tag, _item_label(it), q, mini(InventoryComponent.MAX_QUALITY, q + 1)]
+		if is_sel:
 			btn.text = "> " + btn.text
 		btn.pressed.connect(func() -> void:
-			_selected_upgrade_idx = idx
+			_selected_upgrade_equip_slot = eq_s
+			_selected_upgrade_idx = b_idx
 			refresh()
 		)
 		_list_vbox.add_child(btn)
@@ -983,12 +1057,12 @@ func _build_upgrade_tab() -> void:
 	_detail_panel.visible = true
 	_action_btn.visible = true
 	_action_btn.text = tr("INV_UPGRADE_BTN")
-	if _selected_upgrade_idx < 0 or _selected_upgrade_idx >= InventoryComponent.TOTAL_SLOTS or inv.slots[_selected_upgrade_idx] == null:
+	if sel_entry.is_empty():
 		_detail_lbl.text = tr("INV_UPGRADE_EMPTY")
 		_action_btn.disabled = true
 		return
-	var sel: Dictionary = inv.slots[_selected_upgrade_idx] as Dictionary
-	var sit: ItemData = ItemDatabase.get_item(StringName(sel["id"]))
+	var sel: Dictionary = sel_entry["dict"] as Dictionary
+	var sit: ItemData = sel_entry["item"] as ItemData
 	var cur_q: int = int(sel.get("quality", 1))
 	var req_lv: int = cur_q + 1
 	var mat_id: StringName = &"wood" if sit.tier <= 1 else (&"bronze" if sit.tier == 2 else (&"iron" if sit.tier == 3 else &"silver"))
@@ -1005,22 +1079,54 @@ func _build_upgrade_tab() -> void:
 func _build_skills_tab() -> void:
 	_detail_panel.visible = false
 	_action_btn.visible = false
+	var sc: SkillComponent = _player.skill_component
+	var sp_hdr: Label = Label.new()
+	sp_hdr.text = tr("INV_SKILL_POINTS_FMT") % sc.skill_points
+	sp_hdr.add_theme_font_size_override("font_size", 11)
+	sp_hdr.modulate = Color(0.98, 0.86, 0.36) if sc.skill_points > 0 else Color(0.76, 0.78, 0.82)
+	_list_vbox.add_child(sp_hdr)
 	for s: StringName in SkillComponent.ALL_SKILLS:
-		var lv: int = _player.skill_component.get_level(s)
+		var lv: int = sc.get_level(s)
 		var hb: HBoxContainer = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 4)
 		var lbl: Label = Label.new()
 		lbl.text = "%s: %d" % [LocaleManager.tr_key_or("SKILL_" + String(s).to_upper(), SkillComponent.format_skill_name(s)), lv]
-		lbl.custom_minimum_size = Vector2(145, 0)
-		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.custom_minimum_size = Vector2(118, 0)
+		lbl.add_theme_font_size_override("font_size", 10)
 		hb.add_child(lbl)
 		var pb: ProgressBar = ProgressBar.new()
 		pb.max_value = 100.0
 		pb.value = float(lv)
 		pb.show_percentage = false
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.custom_minimum_size = Vector2(0, 10)
+		pb.custom_minimum_size = Vector2(40, 10)
 		hb.add_child(pb)
+		var bonus_lbl: Label = Label.new()
+		bonus_lbl.text = sc.get_skill_strength_text(s)
+		bonus_lbl.custom_minimum_size = Vector2(64, 0)
+		bonus_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bonus_lbl.add_theme_font_size_override("font_size", 9)
+		bonus_lbl.modulate = Color(0.68, 0.94, 0.68)
+		hb.add_child(bonus_lbl)
+		var plus_btn: Button = Button.new()
+		plus_btn.text = "+"
+		plus_btn.custom_minimum_size = Vector2(24, 20)
+		plus_btn.add_theme_font_size_override("font_size", 10)
+		plus_btn.disabled = sc.skill_points <= 0 or lv >= SkillComponent.MAX_LEVEL
+		plus_btn.pressed.connect(func() -> void:
+			sc.spend_skill_point(s)
+			refresh()
+		)
+		hb.add_child(plus_btn)
 		_list_vbox.add_child(hb)
+
+
+func _on_station_upgrade_pressed() -> void:
+	if _player == null or _active_station_node == null or not is_instance_valid(_active_station_node):
+		return
+	if _active_station_node.upgrade_station(_player.inventory_component):
+		_active_station_level = _active_station_node.get_effective_station_level()
+		refresh()
 
 
 func _refresh_repair_button() -> void:
@@ -1031,37 +1137,56 @@ func _refresh_repair_button() -> void:
 	if not show_repair:
 		return
 	var inv: InventoryComponent = _player.inventory_component
+	var repairable_eq: Array[StringName] = inv.find_repairable_equip_slots(_station_filter, _active_station_level)
 	var repairable: Array[int] = inv.find_repairable_slot_indices(_station_filter, _active_station_level)
-	_repair_btn.text = tr("INV_REPAIR_FMT") % repairable.size()
-	_repair_btn.disabled = repairable.is_empty()
-	if repairable.is_empty():
+	var total_rep: int = repairable_eq.size() + repairable.size()
+	_repair_btn.text = tr("INV_REPAIR_FMT") % total_rep
+	_repair_btn.disabled = total_rep == 0
+	if total_rep == 0:
 		var wrong_station_hint: String = ""
-		for slot: Variant in inv.slots:
-			if slot is Dictionary:
-				var sd: Dictionary = slot as Dictionary
-				var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
-				if it != null and it.max_durability > 0.0 and float(sd.get("durability", it.max_durability)) < inv.get_slot_max_durability(sd) - 0.01:
-					if it.repair_station != _station_filter:
-						wrong_station_hint = tr("INV_REPAIR_NEEDS_FMT") % [_station_label(it.repair_station), _item_label(it)]
+		for st: StringName in InventoryComponent.EQUIP_SLOT_TYPES:
+			var ev: Variant = inv.get_equipped_slot_dict(st)
+			if ev is Dictionary:
+				var esd: Dictionary = ev as Dictionary
+				var eit: ItemData = ItemDatabase.get_item(StringName(esd["id"]))
+				if eit != null and eit.max_durability > 0.0 and float(esd.get("durability", eit.max_durability)) < inv.get_slot_max_durability(esd) - 0.01:
+					if eit.repair_station != _station_filter:
+						wrong_station_hint = tr("INV_REPAIR_NEEDS_FMT") % [_station_label(eit.repair_station), _item_label(eit)]
 						break
+		if wrong_station_hint.is_empty():
+			for slot: Variant in inv.slots:
+				if slot is Dictionary:
+					var sd: Dictionary = slot as Dictionary
+					var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
+					if it != null and it.max_durability > 0.0 and float(sd.get("durability", it.max_durability)) < inv.get_slot_max_durability(sd) - 0.01:
+						if it.repair_station != _station_filter:
+							wrong_station_hint = tr("INV_REPAIR_NEEDS_FMT") % [_station_label(it.repair_station), _item_label(it)]
+							break
 		_repair_btn.tooltip_text = wrong_station_hint if not wrong_station_hint.is_empty() else tr("INV_REPAIR_NONE")
 	else:
-		_repair_btn.tooltip_text = tr("INV_REPAIR_TIP_FMT") % repairable.size()
+		_repair_btn.tooltip_text = tr("INV_REPAIR_TIP_FMT") % total_rep
 
 
 func _on_repair_pressed() -> void:
 	if _player == null:
 		return
 	var inv: InventoryComponent = _player.inventory_component
+	var repairable_eq: Array[StringName] = inv.find_repairable_equip_slots(_station_filter, _active_station_level)
 	var repairable: Array[int] = inv.find_repairable_slot_indices(_station_filter, _active_station_level)
-	if repairable.is_empty():
+	if repairable_eq.is_empty() and repairable.is_empty():
 		return
 	var repair_all: bool = Input.is_key_pressed(KEY_SHIFT)
 	var count: int = 0
 	if repair_all:
+		for st: StringName in repairable_eq:
+			if inv.repair_equip_slot(st):
+				count += 1
 		for idx: int in repairable:
 			if inv.repair_slot_index(idx):
 				count += 1
+	elif not repairable_eq.is_empty():
+		if inv.repair_equip_slot(repairable_eq[0]):
+			count = 1
 	else:
 		if inv.repair_slot_index(repairable[0]):
 			count = 1
@@ -1081,8 +1206,11 @@ func _on_primary_action_pressed() -> void:
 			stations.append(_station_filter)
 		_player.inventory_component.craft_recipe(_selected_recipe, stations, _active_station_level)
 		refresh()
-	elif _right_tab == &"upgrade" and _selected_upgrade_idx >= 0:
-		_player.inventory_component.upgrade_gear_slot(_selected_upgrade_idx, _station_filter, _active_station_level)
+	elif _right_tab == &"upgrade":
+		if _selected_upgrade_equip_slot != &"":
+			_player.inventory_component.upgrade_equip_slot(_selected_upgrade_equip_slot, _station_filter, _active_station_level)
+		elif _selected_upgrade_idx >= 0:
+			_player.inventory_component.upgrade_gear_slot(_selected_upgrade_idx, _station_filter, _active_station_level)
 		refresh()
 
 
@@ -1095,6 +1223,10 @@ func _on_slot_dropped(src_c: StringName, src_idx: int, dst_c: StringName, dst_id
 	elif src_c == &"bag" and dst_c == &"equip":
 		if inv.equip_slot_from_bag(src_idx, dst_eq):
 			ProceduralAudio.play_sfx(&"ui_click", -8.0)
+	elif src_c == &"equip" and dst_c == &"bag":
+		if src_idx >= 0 and src_idx < InventoryComponent.EQUIP_SLOT_TYPES.size():
+			if inv.unequip_slot(InventoryComponent.EQUIP_SLOT_TYPES[src_idx], dst_idx):
+				ProceduralAudio.play_sfx(&"ui_click", -8.0)
 	elif src_c == &"bag" and dst_c == &"chest" and _active_chest != null and is_instance_valid(_active_chest):
 		if src_idx >= 0 and src_idx < InventoryComponent.TOTAL_SLOTS and inv.slots[src_idx] is Dictionary:
 			var sd: Dictionary = inv.slots[src_idx] as Dictionary

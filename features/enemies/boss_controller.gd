@@ -94,12 +94,20 @@ func _on_boss_health_changed(cur_hp: float, m_hp: float) -> void:
 		EventBus.boss_encounter_updated.emit("%s — %s" % [boss_data.display_name, boss_data.title], cur_hp, m_hp, cur_hp > 0.0)
 
 
+func get_xp_reward() -> int:
+	if boss_data == null:
+		return super.get_xp_reward()
+	return roundi(300.0 + boss_data.max_hp * 0.22 + boss_data.attack_damage * 5.0 + float(boss_data.order_index) * 150.0)
+
+
 func _on_died(killer: DamageData) -> void:
 	if boss_data != null:
 		SaveManager.mark_boss_defeated(boss_data.id)
 		EventBus.task_event_triggered.emit(&"boss_defeated", boss_data.id, 1)
-		if not is_network_puppet and NetworkManager.is_multiplayer_active:
-			NetworkManager.broadcast_world_delta(&"defeat_boss", {"boss_id": String(boss_data.id)})
+		if not is_network_puppet:
+			EventBus.player_xp_earned.emit(get_xp_reward(), boss_data.display_name)
+			if NetworkManager.is_multiplayer_active:
+				NetworkManager.broadcast_world_delta(&"defeat_boss", {"boss_id": String(boss_data.id)})
 		EventBus.boss_encounter_updated.emit(boss_data.display_name, 0.0, health.max_hp, false)
 		EventBus.notification_posted.emit(
 			"%s VANQUISHED! Bring the %s Trophy to the Sacrificial Stones!" % [boss_data.display_name.to_upper(), boss_data.display_name],

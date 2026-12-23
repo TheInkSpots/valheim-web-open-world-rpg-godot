@@ -42,6 +42,7 @@ func _run_all_tests() -> void:
 	await _test_v8_visuals_and_anim()
 	await _test_v9_p2p_design_patterns()
 	await _test_v12_features()
+	await _test_v13_features()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -1041,7 +1042,7 @@ func _test_v5_features() -> void:
 		var tex: Texture2D = ItemIconLibrary.get_build_icon(pid)
 		if tex == null or tex.get_size() != Vector2(64, 64):
 			bad_icon += 1
-	_assert(total_pieces == 41 and missing_emoji == 0 and bad_icon == 0, "All 41 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
+	_assert(total_pieces == 51 and missing_emoji == 0 and bad_icon == 0, "All 51 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
 
 	# 2. BuildMenu UI layout (1280x720), category filter, focus & selection signal
 	var bm: BuildMenu = BuildMenu.new()
@@ -1055,7 +1056,7 @@ func _test_v5_features() -> void:
 	bm.set_category(&"ship")
 	await get_tree().process_frame
 	var ship_count: int = bm._grid.get_child_count()
-	_assert(all_count == 41 and ship_count == 4, "BuildMenu category filter switches All(41) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
+	_assert(all_count == 51 and ship_count == 4, "BuildMenu category filter switches All(51) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
 	bm.set_category(&"all")
 	await get_tree().process_frame
 	bm.open_menu()
@@ -1484,7 +1485,7 @@ func _test_v7_features() -> void:
 	var loaded_cfg: Dictionary = ProfileStore.load_settings()
 	var ok_cfg: bool = is_equal_approx(float(loaded_cfg["audio"]["master"]), 0.55)
 	ProfileStore.save_settings(prev_cfg)
-	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 41, "ProfileStore round-trips character/settings & build_pieces is 41")
+	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 51, "ProfileStore round-trips character/settings & build_pieces is 51")
 
 	# 9. Shared animation libraries: directional clips, zero :Root drift, Attack_1 method events
 	var loco_lib: AnimationLibrary = load("res://assets/animations/humanoid_locomotion.res") as AnimationLibrary
@@ -2892,6 +2893,215 @@ func _test_v12_features() -> void:
 	blocker_bp.queue_free()
 	dummy_anchor.queue_free()
 	ws_reg.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v13_features() -> void:
+	# 1. Direct Workbench upgrade, stacking with Chopping Block, cap at Lv.5, serialize & recycle refund
+	var wb: BuildPiece = BuildPiece.new()
+	wb.setup("v13_wb", ItemDatabase.get_build_piece(&"workbench"))
+	add_child(wb)
+	wb.global_position = Vector3(80.0, 0.0, 80.0)
+	var upg_inv: InventoryComponent = InventoryComponent.new()
+	add_child(upg_inv)
+	upg_inv.add_item(&"wood", 50)
+	upg_inv.add_item(&"flint", 10)
+	var lv1_ok: bool = wb.get_effective_station_level() == 1
+	var upg_ok: bool = wb.upgrade_station(upg_inv) and wb.direct_station_level == 2 and wb.get_effective_station_level() == 2
+	var cb: BuildPiece = BuildPiece.new()
+	cb.setup("v13_cb", ItemDatabase.get_build_piece(&"chopping_block"))
+	add_child(cb)
+	cb.global_position = wb.global_position + Vector3(1.5, 0.0, 0.0)
+	var stack_ok: bool = wb.get_effective_station_level() == 3
+	var ser_wb: Dictionary = wb.serialize()
+	var refund: Dictionary = wb.get_extra_recycle_items()
+	wb.set_direct_station_level(9)
+	var cap_ok: bool = wb.direct_station_level == BuildPiece.MAX_STATION_LEVEL and wb.get_effective_station_level() == BuildPiece.MAX_STATION_LEVEL
+	_assert(
+		lv1_ok and upg_ok and stack_ok and int(ser_wb.get("station_level", 0)) == 2 and int(refund.get(&"flint", 0)) == 6 and cap_ok,
+		"V13 #1 Workbench upgrades directly Lv1->Lv2, stacks w/ Chopping Block to Lv3, persists, refunds mats & caps at Lv5"
+	)
+	cb.queue_free()
+	wb.queue_free()
+	upg_inv.queue_free()
+
+	# 2. Character leveling (XP -> HP/Stamina/Weight + Skill Points + XP light VFX + respawn/save)
+	var p13: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(p13)
+	await get_tree().process_frame
+	var start_hp: float = p13.health_component.max_hp
+	var start_st: float = p13.survival_stats.max_stamina
+	EventBus.player_xp_earned.emit(120, "test_kill")
+	var leveled_ok: bool = (
+		p13.survival_stats.character_level == 2
+		and is_equal_approx(p13.health_component.max_hp, start_hp + SurvivalStatsComponent.HP_PER_LEVEL)
+		and is_equal_approx(p13.survival_stats.max_stamina, start_st + SurvivalStatsComponent.STAMINA_PER_LEVEL)
+		and is_equal_approx(p13.survival_stats.get_extra_carry_weight(), SurvivalStatsComponent.CARRY_WEIGHT_PER_LEVEL)
+		and p13.skill_component.skill_points == SkillComponent.SKILL_POINTS_PER_LEVEL
+	)
+	var fx_ok: bool = p13._xp_fx_root != null and p13._xp_fx_root.visible and p13._xp_fx_light != null and p13._xp_fx_light.light_energy > 0.0
+	var saved_p13: Dictionary = p13.serialize_player()
+	p13.survival_stats.on_player_respawned()
+	var respawn_keeps_lv: bool = p13.survival_stats.character_level == 2 and is_equal_approx(p13.health_component.max_hp, start_hp + SurvivalStatsComponent.HP_PER_LEVEL)
+	p13.survival_stats.character_level = 1
+	p13.survival_stats.character_xp = 0
+	p13.skill_component.skill_points = 0
+	p13.deserialize_player(saved_p13)
+	var persist_ok: bool = p13.survival_stats.character_level == 2 and p13.skill_component.skill_points == SkillComponent.SKILL_POINTS_PER_LEVEL
+	_assert(leveled_ok and fx_ok and respawn_keeps_lv and persist_ok, "V13 #2 Character XP levels up HP/Stamina/Weight/SP, lights XpLightFx, survives respawn & persists")
+
+	# 2b. Difficulty-scaled XP: stronger/starred bots, later bosses & harder tasks grant strictly more XP
+	var e_weak: EnemyBase = EnemyBase.new()
+	e_weak.configure_archetype(&"greyling", 0)
+	var e_glass: EnemyBase = EnemyBase.new()
+	e_glass.configure_archetype(&"deathsquito", 0)
+	var e_troll0: EnemyBase = EnemyBase.new()
+	e_troll0.configure_archetype(&"troll", 0)
+	var e_troll2: EnemyBase = EnemyBase.new()
+	e_troll2.configure_archetype(&"troll", 2)
+	var e_giant2: EnemyBase = EnemyBase.new()
+	e_giant2.configure_archetype(&"frost_giant", 2)
+	var b_eik: BossController = BossController.new()
+	b_eik.configure_boss(&"eikthyr")
+	var b_sov: BossController = BossController.new()
+	b_sov.configure_boss(&"frost_sovereign")
+	var bot_xp_ok: bool = (
+		e_weak.get_xp_reward() < e_glass.get_xp_reward()
+		and e_weak.get_xp_reward() < e_troll0.get_xp_reward()
+		and e_troll0.get_xp_reward() < e_troll2.get_xp_reward()
+		and e_troll2.get_xp_reward() < e_giant2.get_xp_reward()
+	)
+	var boss_xp_ok: bool = (
+		e_troll0.get_xp_reward() < b_eik.get_xp_reward()
+		and b_eik.get_xp_reward() < b_sov.get_xp_reward()
+		and e_giant2.get_xp_reward() < b_sov.get_xp_reward()
+	)
+	var t_easy_xp: int = TaskTracker.get_task_xp_reward({"phase": 0, "priority": "hint", "condition": "piece_placed"})
+	var t_mid_xp: int = TaskTracker.get_task_xp_reward({"phase": 2, "priority": "primary", "condition": "own_items"})
+	var t_boss_xp: int = TaskTracker.get_task_xp_reward({"phase": 8, "priority": "primary", "condition": "boss_defeated"})
+	var task_xp_ok: bool = t_easy_xp < t_mid_xp and t_mid_xp < t_boss_xp
+	_assert(
+		bot_xp_ok and boss_xp_ok and task_xp_ok,
+		"V13 #2b XP scales w/ difficulty (greyling=%d dsq=%d troll=%d troll2*=%d giant2*=%d | eik=%d sov=%d | task=%d/%d/%d)" % [
+			e_weak.get_xp_reward(), e_glass.get_xp_reward(), e_troll0.get_xp_reward(),
+			e_troll2.get_xp_reward(), e_giant2.get_xp_reward(),
+			b_eik.get_xp_reward(), b_sov.get_xp_reward(),
+			t_easy_xp, t_mid_xp, t_boss_xp,
+		]
+	)
+	for tmp_n: Node in [e_weak, e_glass, e_troll0, e_troll2, e_giant2, b_eik, b_sov]:
+		tmp_n.queue_free()
+
+	# 3. Skill strength scaling & spending Skill Points
+	var sp_before: int = p13.skill_component.skill_points
+	var spent_ok: bool = p13.skill_component.spend_skill_point(&"swords") and p13.skill_component.get_level(&"swords") == 1 and p13.skill_component.skill_points == sp_before - 1
+	p13.skill_component.levels[&"swords"] = 100
+	p13.skill_component.levels[&"blocking"] = 100
+	p13.skill_component.levels[&"swimming"] = 100
+	p13.skill_component.levels[&"sneaking"] = 100
+	p13.skill_component.levels[&"crossbows"] = 100
+	_assert(
+		spent_ok
+		and is_equal_approx(p13.skill_component.get_damage_multiplier(&"swords"), 2.0)
+		and is_equal_approx(p13.skill_component.get_block_armor_multiplier(), 1.75)
+		and is_equal_approx(p13.skill_component.get_swim_speed_multiplier(), 1.40)
+		and is_equal_approx(p13.skill_component.get_sneak_backstab_multiplier(), 3.5)
+		and is_equal_approx(p13.skill_component.get_crossbow_reload_multiplier(), 1.50),
+		"V13 #3 Skill Points upgrade skills and strength multipliers scale to 2.0x dmg / 1.75x block / 1.4x swim / 3.5x sneak / 1.5x xbow"
+	)
+
+	# 4. Angled beams & poles + tilted colliders
+	var beam_ids: Array[StringName] = [
+		&"wood_beam_h", &"wood_beam_26", &"wood_beam_45", &"wood_pole_1m", &"wood_pole_4m",
+		&"core_wood_beam_h", &"core_wood_beam_26", &"wood_iron_beam_h", &"wood_iron_beam_45",
+	]
+	var beams_ok: bool = true
+	for bid: StringName in beam_ids:
+		var bdata: BuildPieceData = ItemDatabase.get_build_piece(bid)
+		if bdata == null or BuildPiece.preload_piece_scene(bid) == null:
+			beams_ok = false
+	var b45: BuildPiece = BuildPiece.new()
+	b45.setup("v13_b45", ItemDatabase.get_build_piece(&"wood_beam_45"))
+	add_child(b45)
+	var b45_col: CollisionShape3D = null
+	for ch: Node in b45.get_children():
+		if ch is CollisionShape3D:
+			b45_col = ch as CollisionShape3D
+			break
+	var tilt_ok: bool = b45_col != null and is_equal_approx(b45_col.rotation.z, deg_to_rad(45.0))
+	b45.queue_free()
+	_assert(beams_ok and tilt_ok, "V13 #4 All 9 new beams/poles load GLBs and wood_beam_45 builds a 45-degree tilted collider")
+
+	# 5. Raw meats, species drops, Cauldron recipes & CookingStation (cook -> burn to Coal)
+	var meat_ids: Array[StringName] = [
+		&"raw_deer_meat", &"raw_wolf_meat", &"raw_lox_meat",
+		&"grilled_neck_tail", &"cooked_wolf_meat", &"cooked_lox_meat",
+		&"boar_jerky", &"deer_stew", &"wolf_skewer",
+	]
+	var meats_ok: bool = true
+	for mid: StringName in meat_ids:
+		if ItemDatabase.get_item(mid) == null:
+			meats_ok = false
+	var cs: CookingStation = CookingStation.new()
+	cs.setup("v13_cs", ItemDatabase.get_build_piece(&"cooking_station"))
+	add_child(cs)
+	var hung_ok: bool = cs.try_hang_meat(&"raw_meat") and cs.try_hang_meat(&"neck_tail")
+	cs.last_world_time = 0.0
+	cs.simulate_to_time(13.0, 1)
+	var cooked_ok: bool = cs.cook_slots[0]["state"] == &"cooked" and cs.cook_slots[1]["state"] == &"cooked"
+	cs.simulate_to_time(30.0, 1)
+	var burned_ok: bool = cs.cook_slots[0]["state"] == &"burned" and cs._get_output_item_id(cs.cook_slots[0]) == &"coal"
+	cs.queue_free()
+	_assert(meats_ok and hung_ok and cooked_ok and burned_ok, "V13 #5 New raw meats/foods exist and CookingStation grills (12s) and burns to Coal (28s)")
+
+	# 6. Dedicated worn-gear equipment slots do not occupy bag space + legacy save migration + full-bag unequip guard
+	var inv13: InventoryComponent = InventoryComponent.new()
+	add_child(inv13)
+	inv13.add_item(&"leather_helm", 1)
+	inv13.add_item(&"wolf_fur_cape", 1)
+	var used_before: int = inv13.get_used_bag_slot_count()
+	var h_idx: int = inv13.find_slot_index_for_item(&"leather_helm")
+	var c_idx: int = inv13.find_slot_index_for_item(&"wolf_fur_cape")
+	inv13.equip_slot_from_bag(h_idx, &"HEAD")
+	inv13.equip_slot_from_bag(c_idx, &"CAPE")
+	var free_ok: bool = inv13.get_used_bag_slot_count() == used_before - 2 and inv13.get_total_armor() >= 10.0 and inv13.has_frost_resist_gear() and inv13.has_item(&"leather_helm", 1)
+	for i: int in range(InventoryComponent.TOTAL_SLOTS):
+		if inv13.slots[i] == null:
+			inv13.slots[i] = {"id": &"wood", "amount": 1, "durability": 0.0, "quality": 1}
+	var blocked_unequip: bool = (not inv13.unequip_slot(&"HEAD")) and inv13.equipped_helm == &"leather_helm"
+	var legacy_inv: InventoryComponent = InventoryComponent.new()
+	add_child(legacy_inv)
+	legacy_inv.deserialize({"slots": [{"id": "leather_helm", "amount": 1, "durability": 100.0, "quality": 1}], "helm": "leather_helm", "active_hotbar": 0})
+	var migrated_ok: bool = legacy_inv.equipped_helm == &"leather_helm" and legacy_inv.get_used_bag_slot_count() == 0
+	var grav_drop: Array[Dictionary] = legacy_inv.extract_all_items_for_gravestone()
+	var grav_ok: bool = grav_drop.size() == 1 and grav_drop[0]["id"] == &"leather_helm" and legacy_inv.equipped_helm == &""
+	legacy_inv.queue_free()
+	inv13.queue_free()
+	p13.queue_free()
+	await get_tree().process_frame
+	_assert(free_ok and blocked_unequip and migrated_ok and grav_ok, "V13 #6 Worn gear frees bag slots, keeps stats/resist/item counts, blocks full-bag unequip, migrates legacy saves & drops on gravestone")
+
+	# Regression: Workbench recipe buttons stay stable across SurvivalStatsComponent 0.1s HUD ticks
+	var inv_ui: InventoryScreen = InventoryScreen.new()
+	add_child(inv_ui)
+	var stab_p: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(stab_p)
+	await get_tree().process_frame
+	inv_ui.bind_player(stab_p)
+	inv_ui.open_for_station(&"workbench", "Workbench", null, 1)
+	await get_tree().process_frame
+	var first_rec_btn: Node = inv_ui._list_vbox.get_child(0) if inv_ui._list_vbox.get_child_count() > 0 else null
+	var lvl_emits: Array[int] = [0]
+	var lvl_cb: Callable = func(_l: int, _x: int, _n: int) -> void: lvl_emits[0] += 1
+	stab_p.survival_stats._emit_hud_update() # prime last emitted state
+	EventBus.player_level_changed.connect(lvl_cb)
+	for _t: int in range(6):
+		stab_p.survival_stats._physics_process(0.1)
+	EventBus.player_level_changed.disconnect(lvl_cb)
+	var still_same_btn: bool = first_rec_btn != null and is_instance_valid(first_rec_btn) and inv_ui._list_vbox.get_child_count() > 0 and inv_ui._list_vbox.get_child(0) == first_rec_btn
+	_assert(still_same_btn and lvl_emits[0] == 0, "Workbench recipe list stays stable without 10Hz rebuilds (emits=%d)" % lvl_emits[0])
+	inv_ui.queue_free()
+	stab_p.queue_free()
 	await get_tree().process_frame
 
 

@@ -12,8 +12,16 @@ const MAX_FOOD_SLOTS: int = 3
 const FORSAKEN_DURATION: float = 300.0 # 5 minutes
 const FORSAKEN_COOLDOWN: float = 1200.0 # 20 minutes
 const NO_SKILL_DRAIN_DURATION: float = 600.0 # 10 minutes
+const MAX_CHARACTER_LEVEL: int = 50
+const HP_PER_LEVEL: float = 8.0
+const STAMINA_PER_LEVEL: float = 10.0
+const CARRY_WEIGHT_PER_LEVEL: float = 20.0
 
 signal died(death_pos: Vector3)
+signal character_leveled_up(new_level: int, levels_gained: int)
+
+var character_level: int = 1
+var character_xp: int = 0
 
 var health_component: HealthComponent
 var stamina: float = BASE_STAMINA
@@ -44,6 +52,8 @@ var _env_ctx: Dictionary = {}
 var _chill_managed_stage: int = 0
 var _last_emitted_chill: float = -1.0
 var _last_emitted_stage: int = -1
+var _last_emitted_level: int = -1
+var _last_emitted_xp: int = -1
 var stat_stack: StatModifierStack = StatModifierStack.new()
 
 
@@ -337,6 +347,51 @@ func _tick_temperature(delta: float) -> void:
 		EventBus.player_chill_changed.emit(chill_val, stage)
 
 
+static func xp_for_level(lv: int) -> int:
+	return roundi(100.0 * pow(float(maxi(1, lv)), 1.35))
+
+
+func get_xp_to_next_level() -> int:
+	return xp_for_level(character_level)
+
+
+func _emit_level_if_changed() -> void:
+	if character_level == _last_emitted_level and character_xp == _last_emitted_xp:
+		return
+	_last_emitted_level = character_level
+	_last_emitted_xp = character_xp
+	EventBus.player_level_changed.emit(character_level, character_xp, get_xp_to_next_level())
+
+
+func add_character_xp(amount: int, _reason: String = "") -> int:
+	if amount <= 0:
+		return 0
+	if character_level >= MAX_CHARACTER_LEVEL:
+		character_xp = 0
+		_emit_level_if_changed()
+		return 0
+	character_xp += amount
+	var levels_gained: int = 0
+	while character_level < MAX_CHARACTER_LEVEL and character_xp >= xp_for_level(character_level):
+		character_xp -= xp_for_level(character_level)
+		character_level += 1
+		levels_gained += 1
+	if character_level >= MAX_CHARACTER_LEVEL:
+		character_xp = 0
+	if levels_gained > 0:
+		_recompute_max_pools()
+		if health_component != null:
+			health_component.heal(health_component.max_hp)
+		stamina = max_stamina
+		character_leveled_up.emit(character_level, levels_gained)
+		ProceduralAudio.play_sfx(&"skill_up", -4.0, 0.0)
+		EventBus.notification_posted.emit(tr("NOTIFY_LEVEL_UP_FMT") % character_level, Color(1.0, 0.90, 0.34))
+		_emit_hud_update()
+	else:
+		_emit_level_if_changed()
+	return levels_gained
+
+
 func on_player_respawned() -> void:
 	food_slots.clear()
 	active_effects.clear()
@@ -345,8 +400,8 @@ func on_player_respawned() -> void:
 		temperature_system.reset()
 	add_status_effect(&"no_skill_drain", NO_SKILL_DRAIN_DURATION)
 	_recompute_max_pools()
-	health_component.revive(_get_base_health())
-	stamina = _get_base_stamina()
+	health_component.revive(health_component.max_hp)
+	stamina = max_stamina
 	eitr = 0.0
 	_emit_hud_update()
 
@@ -449,6 +504,13 @@ func _rebuild_stat_stack() -> void:
 	stat_stack.remove_by_source(&"food")
 	stat_stack.remove_by_source(&"status")
 	stat_stack.remove_by_source(&"forsaken")
+	stat_stack.remove_by_source(&"char_level")
+
+	if character_level > 1:
+		var lv_bonus: float = float(character_level - 1)
+		stat_stack.add_modifier(StatModifier.create(&"max_hp", &"char_level", lv_bonus * HP_PER_LEVEL))
+		stat_stack.add_modifier(StatModifier.create(&"max_stamina", &"char_level", lv_bonus * STAMINA_PER_LEVEL))
+		stat_stack.add_modifier(StatModifier.create(&"extra_carry_weight", &"char_level", lv_bonus * CARRY_WEIGHT_PER_LEVEL))
 
 	for slot: FoodSlotState in food_slots:
 		var f_hp: float = slot.get_effective_health()
@@ -513,6 +575,7 @@ func _emit_hud_update() -> void:
 	EventBus.player_foods_changed.emit(food_payload)
 	EventBus.player_status_effects_changed.emit(active_effects.duplicate())
 	EventBus.forsaken_power_updated.emit(equipped_forsaken_power, forsaken_active_remaining, forsaken_cooldown_remaining)
+	_emit_level_if_changed()
 	if temperature_system != null:
 		EventBus.player_chill_changed.emit(temperature_system.chill_meter, temperature_system.current_stage)
 
@@ -528,10 +591,14 @@ func serialize() -> Dictionary:
 		"foods": foods_arr,
 		"equipped_forsaken": String(equipped_forsaken_power),
 		"pvp": pvp_enabled,
+		"char_level": character_level,
+		"char_xp": character_xp,
 	}
 
 
 func deserialize(data: Dictionary) -> void:
+	character_level = clampi(int(data.get("char_level", 1)), 1, MAX_CHARACTER_LEVEL)
+	character_xp = maxi(0, int(data.get("char_xp", 0)))
 	food_slots.clear()
 	for f: Variant in data.get("foods", []):
 		if f is Dictionary:
@@ -542,8 +609,8 @@ func deserialize(data: Dictionary) -> void:
 				food_slots.append(slot)
 	_recompute_max_pools()
 	if health_component != null:
-		health_component.hp = clampf(float(data.get("hp", _get_base_health())), 1.0, health_component.max_hp)
-	stamina = clampf(float(data.get("stamina", _get_base_stamina())), 0.0, max_stamina)
+		health_component.hp = clampf(float(data.get("hp", health_component.max_hp)), 1.0, health_component.max_hp)
+	stamina = clampf(float(data.get("stamina", max_stamina)), 0.0, max_stamina)
 	eitr = clampf(float(data.get("eitr", 0.0)), 0.0, max_eitr)
 	equipped_forsaken_power = StringName(data.get("equipped_forsaken", ""))
 	pvp_enabled = bool(data.get("pvp", false))

@@ -120,6 +120,22 @@ def build_stations():
     finalize_bmesh(obj, bm, [m_wood, m_map, m_tear])
     export_glb("buildings/stations/artisan_table.glb", [obj])
 
+    # 7. Cooking Station (1.1 x 0.9 x 0.7)
+    reset_scene()
+    m_wood = make_material("cs_wood", (134, 88, 48), roughness=0.88, pattern="wood", seed=117)
+    m_iron = make_material("cs_iron", (76, 80, 88), roughness=0.45, metallic=0.80, seed=118)
+    obj = new_mesh_obj("CookingStation")
+    bm = bmesh.new()
+    for sx in (-0.46, 0.46):
+        add_bm_cyl(bm, (sx, -0.14, 0.40), 0.045, 0.035, 0.86, segs=6, rot_euler=(0.34, 0.0, 0.0), mat_index=0)
+        add_bm_cyl(bm, (sx, 0.14, 0.40), 0.045, 0.035, 0.86, segs=6, rot_euler=(-0.34, 0.0, 0.0), mat_index=0)
+    add_bm_cyl(bm, (0.0, 0.0, 0.72), 0.035, 0.035, 1.06, segs=6, rot_euler=(0.0, math.pi * 0.5, 0.0), mat_index=0)
+    for hx in (-0.22, 0.22):
+        add_bm_cyl(bm, (hx, 0.0, 0.65), 0.018, 0.018, 0.16, segs=6, mat_index=1)
+        add_bm_box(bm, (hx, 0.0, 0.56), (0.08, 0.03, 0.03), mat_index=1)
+    finalize_bmesh(obj, bm, [m_wood, m_iron])
+    export_glb("buildings/stations/cooking_station.glb", [obj])
+
 
 def build_processors():
     # 1. Charcoal Kiln (1.8 x 2.2 x 1.8)

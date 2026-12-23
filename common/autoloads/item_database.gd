@@ -30,8 +30,11 @@ func _assign_item_metadata() -> void:
 		&"ashwood": "🪵", &"faders_bell": "🔔", &"frost_alloy": "❄️", &"jotunn_heart": "💙",
 		&"coal": "🔥", &"surtling_core": "☄️", &"flax": "🌾", &"linen_thread": "🧵",
 		&"barley": "🌾", &"barley_flour": "🥖", &"wood_arrow": "🏹", &"bone_bolt": "➹",
-		&"raw_meat": "🥩", &"raspberry": "🍓", &"honey": "🍯", &"cooked_boar_meat": "🍖",
-		&"cooked_deer_meat": "🥩", &"queens_jam": "🫙", &"sausages": "🌭", &"lox_meat_pie": "🥧",
+		&"raw_meat": "🥩", &"raw_deer_meat": "🥩", &"raw_wolf_meat": "🥩", &"raw_lox_meat": "🥩",
+		&"raspberry": "🍓", &"honey": "🍯", &"cooked_boar_meat": "🍖",
+		&"cooked_deer_meat": "🥩", &"grilled_neck_tail": "🍖", &"cooked_wolf_meat": "🍖", &"cooked_lox_meat": "🥩",
+		&"boar_jerky": "🍖", &"deer_stew": "🍲", &"wolf_skewer": "🍢",
+		&"queens_jam": "🫙", &"sausages": "🌭", &"lox_meat_pie": "🥧",
 		&"cloudberry": "🫐", &"seeker_aspic": "🍮", &"stuffed_mushroom": "🍄", &"poison_resist_mead": "🧪",
 		&"hammer": "🔨", &"stone_axe": "🪓", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
 		&"antler_pickaxe": "⛏️", &"bronze_sword": "⚔️", &"bronze_axe": "🪓", &"bronze_atgeir": "🔱",
@@ -273,7 +276,10 @@ func _populate_items() -> void:
 	_mat(&"turnip_seeds", "Turnip Seeds", "Hard swamp root seeds ready to cultivate.", Color(0.72, 0.68, 0.42), 0.1, 3)
 	_mat(&"onion_seeds", "Onion Seeds", "Crisp alpine bulb seeds found in Mountain Keeps.", Color(0.88, 0.82, 0.62), 0.1, 4)
 	_food(&"yellow_mushroom", "Yellow Mushroom", "Glowing subterranean fungus (+Stamina).", 10.0, 25.0, 0.0, 1.0, 600.0, Color(0.96, 0.86, 0.28), 2)
-	_mat(&"raw_meat", "Raw Meat", "Fresh hunted meat. Cook over a Campfire or Cauldron.", Color(0.82, 0.24, 0.22), 1.0, 1)
+	_mat(&"raw_meat", "Raw Boar Meat", "Fresh hunted meat. Cook on a Cooking Station or Cauldron.", Color(0.82, 0.24, 0.22), 1.0, 1)
+	_mat(&"raw_deer_meat", "Raw Deer Meat", "Fresh venison. Grill on a Cooking Station or cook in a Cauldron.", Color(0.76, 0.22, 0.24), 1.0, 1)
+	_mat(&"raw_wolf_meat", "Raw Wolf Meat", "Lean mountain meat. Grill on a Cooking Station or cook in a Cauldron.", Color(0.66, 0.24, 0.28), 1.0, 4)
+	_mat(&"raw_lox_meat", "Raw Lox Meat", "Prime Plains cut. Grill on a Cooking Station or bake into Lox Meat Pie.", Color(0.74, 0.28, 0.18), 2.0, 5)
 	_key(&"wisplight", "Wisplight", "Dispels Mistlands fog around you.", Color(0.70, 0.92, 1.0), 5)
 	_mat(&"coal", "Coal", "Fuel for Smelters and Blast Furnaces.", Color(0.22, 0.22, 0.24), 1.0, 2)
 	_mat(&"surtling_core", "Surtling Core", "Fiery core used to build Kilns and Smelters.", Color(0.98, 0.36, 0.12), 1.0, 2)
@@ -295,13 +301,19 @@ func _populate_items() -> void:
 	_food(&"carrot", "Carrot", "Crisp garden root (+Stamina; Boar food).", 10.0, 32.0, 0.0, 1.0, 900.0, Color(0.95, 0.52, 0.16), 2)
 	_food(&"turnip", "Turnip", "Swamp root crop (+HP/Stam; Boar food).", 18.0, 18.0, 0.0, 1.0, 900.0, Color(0.86, 0.76, 0.58), 3)
 	_food(&"onion", "Onion", "Mountain bulb (+Stamina; Boar food).", 13.0, 40.0, 0.0, 1.0, 900.0, Color(0.92, 0.84, 0.66), 4)
-	_food(&"neck_tail", "Neck Tail", "Raw amphibian tail (Wolf food).", 20.0, 10.0, 0.0, 1.0, 600.0, Color(0.32, 0.62, 0.34), 1)
+	_mat(&"neck_tail", "Raw Neck Tail", "Raw amphibian tail. Grill on a Cooking Station (also Wolf food).", Color(0.32, 0.62, 0.34), 0.5, 1)
 
 	# --- 3-SLOT FOODS (Health, Stamina, Eitr Archetypes) ---
 	_food(&"raspberry", "Raspberries", "Sweet Meadows berries (+Stamina).", 7.0, 20.0, 0.0, 1.0, 600.0, Color(0.88, 0.18, 0.28), 1)
 	_food(&"honey", "Honey", "Golden Meadows nectar (+Stamina, high regen).", 8.0, 35.0, 0.0, 3.0, 900.0, Color(0.95, 0.76, 0.15), 1)
 	_food(&"cooked_boar_meat", "Cooked Boar Meat", "Savory grilled meat (+Health).", 30.0, 10.0, 0.0, 2.0, 1200.0, Color(0.75, 0.34, 0.22), 1)
 	_food(&"cooked_deer_meat", "Cooked Deer Meat", "Hearty venison (+Health).", 45.0, 15.0, 0.0, 2.5, 1200.0, Color(0.68, 0.25, 0.18), 1)
+	_food(&"grilled_neck_tail", "Grilled Neck Tail", "Crisp roasted tail (+Health).", 25.0, 8.0, 0.0, 2.0, 1200.0, Color(0.78, 0.48, 0.22), 1)
+	_food(&"cooked_wolf_meat", "Cooked Wolf Meat", "Savory alpine roast (+Health).", 50.0, 18.0, 0.0, 3.0, 1500.0, Color(0.62, 0.28, 0.20), 4)
+	_food(&"cooked_lox_meat", "Cooked Lox Meat", "Thick seared Plains steak (+Health).", 65.0, 22.0, 0.0, 4.0, 1800.0, Color(0.72, 0.36, 0.18), 5)
+	_food(&"boar_jerky", "Boar Jerky", "Honey-cured travel rations (+Balanced).", 25.0, 25.0, 0.0, 2.0, 1800.0, Color(0.72, 0.30, 0.22), 1)
+	_food(&"deer_stew", "Deer Stew", "Hearty forest venison stew (+Health).", 45.0, 15.0, 0.0, 3.0, 1500.0, Color(0.78, 0.42, 0.22), 2)
+	_food(&"wolf_skewer", "Wolf Skewer", "Spiced mountain skewer (+Health).", 65.0, 21.0, 0.0, 3.5, 1500.0, Color(0.84, 0.50, 0.24), 4)
 	_food(&"queens_jam", "Queen's Jam", "Berry preserve (+Stamina).", 14.0, 40.0, 0.0, 2.0, 1200.0, Color(0.62, 0.20, 0.58), 2)
 	_food(&"sausages", "Sausages", "Swamp-tier hearty rations (+Health).", 55.0, 18.0, 0.0, 3.0, 1500.0, Color(0.78, 0.42, 0.32), 3)
 	_food(&"lox_meat_pie", "Lox Meat Pie", "Plains feast (+Health).", 75.0, 24.0, 0.0, 4.0, 1800.0, Color(0.85, 0.62, 0.28), 5)
@@ -388,8 +400,11 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_leather_tunic", &"leather_tunic", 1, &"workbench", {&"deer_hide": 6}, &"deer_hide")
 	_add_recipe(&"rec_leather_helm", &"leather_helm", 1, &"workbench", {&"deer_hide": 4}, &"deer_hide")
 	_add_recipe(&"rec_antler_pickaxe", &"antler_pickaxe", 1, &"workbench", {&"wood": 10, &"hard_antler": 1}, &"hard_antler")
-	_add_recipe(&"rec_cooked_boar", &"cooked_boar_meat", 2, &"", {&"leather_scraps": 1, &"wood": 1}, &"leather_scraps")
-	_add_recipe(&"rec_cooked_deer", &"cooked_deer_meat", 2, &"", {&"deer_hide": 1, &"wood": 1}, &"deer_hide")
+	_add_recipe(&"rec_cooked_boar", &"cooked_boar_meat", 2, &"cauldron", {&"raw_meat": 2}, &"raw_meat")
+	_add_recipe(&"rec_cooked_deer", &"cooked_deer_meat", 2, &"cauldron", {&"raw_deer_meat": 2}, &"raw_deer_meat")
+	_add_recipe(&"rec_boar_jerky", &"boar_jerky", 2, &"cauldron", {&"raw_meat": 2, &"honey": 1}, &"raw_meat")
+	_add_recipe(&"rec_deer_stew", &"deer_stew", 1, &"cauldron", {&"cooked_deer_meat": 1, &"blueberry": 1, &"carrot": 1}, &"cooked_deer_meat")
+	_add_recipe(&"rec_wolf_skewer", &"wolf_skewer", 1, &"cauldron", {&"raw_wolf_meat": 1, &"red_mushroom": 2, &"onion": 1}, &"raw_wolf_meat", 2)
 	_add_recipe(&"rec_queens_jam", &"queens_jam", 4, &"workbench", {&"raspberry": 6, &"honey": 2}, &"raspberry")
 	_add_recipe(&"rec_bronze", &"bronze", 1, &"forge", {&"copper": 2, &"tin": 1}, &"copper")
 	_add_recipe(&"rec_bronze_sword", &"bronze_sword", 1, &"forge", {&"wood": 2, &"bronze": 6, &"leather_scraps": 2}, &"bronze")
@@ -406,9 +421,8 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_staff_frost", &"staff_of_frost", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
 	_add_recipe(&"rec_staff_protection", &"staff_of_protection", 1, &"black_forge", {&"yggdrasil_wood": 12, &"refined_eitr": 10}, &"refined_eitr")
 	_add_recipe(&"rec_seeker_aspic", &"seeker_aspic", 2, &"cauldron", {&"refined_eitr": 2, &"honey": 2}, &"refined_eitr")
-	_add_recipe(&"rec_cook_boar_raw", &"cooked_boar_meat", 2, &"", {&"raw_meat": 2}, &"raw_meat")
 	_add_recipe(&"rec_sausages", &"sausages", 4, &"cauldron", {&"raw_meat": 2, &"withered_bone": 1}, &"withered_bone")
-	_add_recipe(&"rec_lox_pie", &"lox_meat_pie", 2, &"cauldron", {&"raw_meat": 4, &"barley_flour": 2}, &"barley_flour")
+	_add_recipe(&"rec_lox_pie", &"lox_meat_pie", 2, &"cauldron", {&"raw_lox_meat": 2, &"barley_flour": 2}, &"barley_flour", 2)
 	_add_recipe(&"rec_stuffed_mushroom", &"stuffed_mushroom", 2, &"cauldron", {&"refined_eitr": 2, &"raspberry": 4}, &"refined_eitr")
 	_add_recipe(&"rec_poison_mead", &"poison_resist_mead", 2, &"cauldron", {&"honey": 2, &"coal": 2, &"raspberry": 4}, &"withered_bone")
 	_add_recipe(&"rec_wisplight", &"wisplight", 1, &"artisan_table", {&"torn_spirit": 1, &"silver": 1}, &"torn_spirit")
@@ -422,11 +436,21 @@ const BUILD_PIECE_EMOJIS: Dictionary = {
 	&"wood_floor": "🪵",
 	&"wood_wall": "🪵",
 	&"wood_post": "🪵",
+	&"wood_beam_h": "🪵",
+	&"wood_beam_26": "🪵",
+	&"wood_beam_45": "🪵",
+	&"wood_pole_1m": "🪵",
+	&"wood_pole_4m": "🪵",
 	&"wood_roof": "🏠",
 	&"core_wood_pole": "🪵",
+	&"core_wood_beam_h": "🪵",
+	&"core_wood_beam_26": "🪵",
 	&"stone_wall": "🧱",
 	&"wood_iron_beam": "🔩",
+	&"wood_iron_beam_h": "🔩",
+	&"wood_iron_beam_45": "🔩",
 	&"black_marble_block": "🧱",
+	&"cooking_station": "🍖",
 	&"wood_door": "🚪",
 	&"iron_gate": "🚪",
 	&"darkwood_gate": "🚪",
@@ -516,6 +540,32 @@ func _populate_build_pieces() -> void:
 	p.required_station = &"workbench"
 	p.color = Color(0.46, 0.30, 0.16)
 	_add_piece(p)
+
+	# Angled beams & poles
+	for beam_def: Dictionary in [
+		{"id": &"wood_beam_h", "name": "Wood Beam 2m (Horiz)", "tier": BuildPieceData.MaterialTier.WOOD, "hp": 200.0, "size": Vector3(2.0, 0.24, 0.24), "cost": {&"wood": 2}, "pitch": 0.0, "len": 0.0, "col": Color(0.48, 0.32, 0.17)},
+		{"id": &"wood_beam_26", "name": "Wood Beam 26°", "tier": BuildPieceData.MaterialTier.WOOD, "hp": 200.0, "size": Vector3(2.0, 1.0, 0.24), "cost": {&"wood": 2}, "pitch": 26.565, "len": 2.24, "col": Color(0.50, 0.33, 0.18)},
+		{"id": &"wood_beam_45", "name": "Wood Beam 45°", "tier": BuildPieceData.MaterialTier.WOOD, "hp": 200.0, "size": Vector3(2.0, 2.0, 0.24), "cost": {&"wood": 2}, "pitch": 45.0, "len": 2.83, "col": Color(0.50, 0.33, 0.18)},
+		{"id": &"wood_pole_1m", "name": "Wood Pole 1m", "tier": BuildPieceData.MaterialTier.WOOD, "hp": 200.0, "size": Vector3(0.26, 1.0, 0.26), "cost": {&"wood": 1}, "pitch": 0.0, "len": 0.0, "col": Color(0.46, 0.30, 0.16)},
+		{"id": &"wood_pole_4m", "name": "Wood Pole 4m", "tier": BuildPieceData.MaterialTier.WOOD, "hp": 200.0, "size": Vector3(0.28, 4.0, 0.28), "cost": {&"wood": 2}, "pitch": 0.0, "len": 0.0, "col": Color(0.46, 0.30, 0.16)},
+		{"id": &"core_wood_beam_h", "name": "Log Beam 4m", "tier": BuildPieceData.MaterialTier.CORE_WOOD, "hp": 350.0, "size": Vector3(4.0, 0.30, 0.30), "cost": {&"core_wood": 2}, "pitch": 0.0, "len": 0.0, "col": Color(0.42, 0.25, 0.14)},
+		{"id": &"core_wood_beam_26", "name": "Log Beam 26°", "tier": BuildPieceData.MaterialTier.CORE_WOOD, "hp": 350.0, "size": Vector3(3.6, 1.8, 0.30), "cost": {&"core_wood": 2}, "pitch": 26.565, "len": 4.02, "col": Color(0.42, 0.25, 0.14)},
+		{"id": &"wood_iron_beam_h", "name": "Iron-Wood Beam (Horiz)", "tier": BuildPieceData.MaterialTier.WOOD_IRON, "hp": 1200.0, "size": Vector3(2.0, 0.32, 0.32), "cost": {&"wood": 2, &"iron": 1}, "pitch": 0.0, "len": 0.0, "col": Color(0.38, 0.35, 0.36)},
+		{"id": &"wood_iron_beam_45", "name": "Iron-Wood Beam 45°", "tier": BuildPieceData.MaterialTier.WOOD_IRON, "hp": 1200.0, "size": Vector3(2.0, 2.0, 0.32), "cost": {&"wood": 2, &"iron": 1}, "pitch": 45.0, "len": 2.83, "col": Color(0.38, 0.35, 0.36)},
+	]:
+		p = BuildPieceData.new()
+		p.id = beam_def["id"]
+		p.display_name = String(beam_def["name"])
+		p.category = BuildPieceData.PieceCategory.STRUCTURE
+		p.material_tier = int(beam_def["tier"]) as BuildPieceData.MaterialTier
+		p.max_hp = float(beam_def["hp"])
+		p.size = beam_def["size"] as Vector3
+		p.cost = beam_def["cost"] as Dictionary
+		p.required_station = &"workbench"
+		p.beam_pitch_deg = float(beam_def["pitch"])
+		p.beam_length = float(beam_def["len"])
+		p.color = beam_def["col"] as Color
+		_add_piece(p)
 
 	p = BuildPieceData.new()
 	p.id = &"wood_roof"
@@ -757,6 +807,18 @@ func _populate_build_pieces() -> void:
 	p.provides_station = &"cauldron"
 	p.requires_fire_below = true
 	p.color = Color(0.28, 0.28, 0.32)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"cooking_station"
+	p.display_name = "Cooking Station"
+	p.category = BuildPieceData.PieceCategory.CRAFTING
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.1, 0.9, 0.7)
+	p.cost = {&"wood": 2}
+	p.requires_fire_below = true
+	p.is_cooking_station = true
+	p.color = Color(0.58, 0.40, 0.22)
 	_add_piece(p)
 
 	p = BuildPieceData.new()

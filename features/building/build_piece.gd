@@ -35,6 +35,9 @@ var chest_items: Array[Dictionary] = [] # up to 10 stacks {"id": StringName, "am
 var chest_revision: int = 0
 
 const MAX_CHEST_SLOTS: int = 10
+const MAX_STATION_LEVEL: int = 5
+
+var direct_station_level: int = 1
 
 var _mesh_inst: MeshInstance3D
 var _flame_mesh: MeshInstance3D
@@ -83,8 +86,10 @@ func setup(p_uid: String, p_data: BuildPieceData) -> void:
 
 
 func get_effective_station_level() -> int:
-	if station_type == StationType.NONE or not is_inside_tree():
+	if station_type == StationType.NONE:
 		return 1
+	if not is_inside_tree():
+		return mini(MAX_STATION_LEVEL, direct_station_level)
 	var unique_upgrades: Dictionary = {}
 	for node: Node in get_tree().get_nodes_in_group(&"build_pieces"):
 		if node is BuildPiece:
@@ -92,7 +97,104 @@ func get_effective_station_level() -> int:
 			if bp.is_station_upgrade and bp.upgrades_station == station_type:
 				if global_position.distance_to(bp.global_position) <= upgrade_scan_radius:
 					unique_upgrades[bp.piece_id] = true
-	return 1 + unique_upgrades.size()
+	return mini(MAX_STATION_LEVEL, direct_station_level + unique_upgrades.size())
+
+
+static func get_station_upgrade_cost(stype: StationType, next_direct_level: int) -> Dictionary:
+	if next_direct_level < 2 or next_direct_level > MAX_STATION_LEVEL:
+		return {}
+	match stype:
+		StationType.WORKBENCH:
+			match next_direct_level:
+				2: return {&"wood": 10, &"flint": 6}
+				3: return {&"wood": 15, &"deer_hide": 6, &"bronze": 4}
+				4: return {&"core_wood": 15, &"iron": 6}
+				5: return {&"fine_wood": 15, &"silver": 6}
+		StationType.FORGE:
+			match next_direct_level:
+				2: return {&"wood": 10, &"copper": 4}
+				3: return {&"wood": 8, &"iron": 8}
+				4: return {&"iron": 10, &"silver": 6}
+				5: return {&"iron": 10, &"black_metal": 8}
+		StationType.CAULDRON:
+			match next_direct_level:
+				2: return {&"wood": 6, &"honey": 4}
+				3: return {&"tin": 6, &"iron": 4}
+				4: return {&"silver": 6, &"obsidian": 6}
+				5: return {&"black_marble": 6, &"refined_eitr": 4}
+		StationType.STONECUTTER:
+			match next_direct_level:
+				2: return {&"stone": 10, &"iron": 4}
+				3: return {&"stone": 12, &"silver": 4}
+				4: return {&"black_marble": 8, &"iron": 6}
+				5: return {&"black_marble": 12, &"black_metal": 6}
+		StationType.BLACK_FORGE:
+			match next_direct_level:
+				2: return {&"iron": 6, &"black_marble": 6}
+				3: return {&"black_marble": 10, &"refined_eitr": 6}
+				4: return {&"flametal": 6, &"ashwood": 10}
+				5: return {&"frost_alloy": 8, &"black_marble": 12}
+		StationType.ARTISAN_TABLE:
+			match next_direct_level:
+				2: return {&"wood": 10, &"iron": 4}
+				3: return {&"fine_wood": 12, &"silver": 4}
+				4: return {&"black_marble": 8, &"refined_eitr": 4}
+				5: return {&"ashwood": 12, &"flametal": 6}
+	return {}
+
+
+func can_upgrade_station(inv: InventoryComponent = null) -> Dictionary:
+	if station_type == StationType.NONE:
+		return {"ok": false, "next_level": direct_station_level, "cost": {}, "reason": "Not a crafting station."}
+	if direct_station_level >= MAX_STATION_LEVEL or get_effective_station_level() >= MAX_STATION_LEVEL:
+		return {"ok": false, "next_level": MAX_STATION_LEVEL, "cost": {}, "reason": tr("INV_STATION_MAX")}
+	var next_direct: int = direct_station_level + 1
+	var eff_next: int = mini(MAX_STATION_LEVEL, get_effective_station_level() + 1)
+	var cost: Dictionary = get_station_upgrade_cost(station_type, next_direct)
+	if cost.is_empty():
+		return {"ok": false, "next_level": eff_next, "cost": {}, "reason": tr("INV_STATION_MAX")}
+	if inv != null and not GameConfig.nocost:
+		for mat_var: Variant in cost.keys():
+			var mid: StringName = StringName(mat_var)
+			var need: int = int(cost[mat_var])
+			if not inv.has_item(mid, need):
+				var mi: ItemData = ItemDatabase.get_item(mid)
+				var mname: String = mi.display_name if mi != null else String(mid)
+				return {"ok": false, "next_level": eff_next, "cost": cost, "reason": "Need %s x%d" % [mname, need]}
+	return {"ok": true, "next_level": eff_next, "cost": cost, "reason": ""}
+
+
+func upgrade_station(inv: InventoryComponent) -> bool:
+	var check: Dictionary = can_upgrade_station(inv)
+	if not bool(check["ok"]):
+		return false
+	var cost: Dictionary = check["cost"] as Dictionary
+	if inv != null and not GameConfig.nocost:
+		for mat_var: Variant in cost.keys():
+			inv.remove_item(StringName(mat_var), int(cost[mat_var]))
+	direct_station_level = mini(MAX_STATION_LEVEL, direct_station_level + 1)
+	var eff_lv: int = get_effective_station_level()
+	_persist_station_level()
+	NetworkManager.broadcast_world_delta(&"upgrade_station", {"uid": uid, "station_level": direct_station_level})
+	ProceduralAudio.play_sfx(&"build_place", -5.0)
+	EventBus.task_event_triggered.emit(&"station_upgraded", provides_station, eff_lv)
+	var dname: String = piece_data.display_name if piece_data != null else String(provides_station)
+	EventBus.notification_posted.emit(tr("NOTIFY_STATION_UPGRADED_FMT") % [dname, eff_lv], Color(0.98, 0.85, 0.36))
+	return true
+
+
+func set_direct_station_level(lv: int) -> void:
+	direct_station_level = clampi(lv, 1, MAX_STATION_LEVEL)
+	_persist_station_level()
+
+
+func _persist_station_level() -> void:
+	var saved: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	for i: int in range(saved.size()):
+		if saved[i] is Dictionary and String((saved[i] as Dictionary).get("uid", "")) == uid:
+			(saved[i] as Dictionary)["station_level"] = direct_station_level
+			SaveManager.has_unsaved_changes = true
+			return
 
 
 func _has_roof_cover() -> bool:
@@ -172,6 +274,11 @@ func get_extra_recycle_items() -> Dictionary:
 		var amt: int = int(entry.get("amount", 0))
 		if iid != &"" and amt > 0:
 			extra[iid] = int(extra.get(iid, 0)) + amt
+	for lv: int in range(2, direct_station_level + 1):
+		var upg_cost: Dictionary = get_station_upgrade_cost(station_type, lv)
+		for mat_var: Variant in upg_cost.keys():
+			var mid: StringName = StringName(mat_var)
+			extra[mid] = int(extra.get(mid, 0)) + int(upg_cost[mat_var])
 	return extra
 
 
@@ -508,6 +615,14 @@ func _build_geometry() -> void:
 		_door_leaf_col.shape = dbs
 		_door_leaf_col.position = Vector3(0.0, sz.y * 0.5, 0.0)
 		add_child(_door_leaf_col)
+	elif piece_data != null and not is_zero_approx(piece_data.beam_pitch_deg) and piece_data.beam_length > 0.0:
+		var bcol: CollisionShape3D = CollisionShape3D.new()
+		var bbs: BoxShape3D = BoxShape3D.new()
+		bbs.size = Vector3(piece_data.beam_length, sz.z, sz.z)
+		bcol.shape = bbs
+		bcol.position.y = sz.y * 0.5
+		bcol.rotation.z = deg_to_rad(piece_data.beam_pitch_deg)
+		add_child(bcol)
 	else:
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var bs: BoxShape3D = BoxShape3D.new()
@@ -580,4 +695,6 @@ func serialize() -> Dictionary:
 		out["chest_items"] = serialize_chest_items()
 	if piece_data != null and piece_data.is_door:
 		out["door_open"] = is_door_open
+	if direct_station_level > 1:
+		out["station_level"] = direct_station_level
 	return out

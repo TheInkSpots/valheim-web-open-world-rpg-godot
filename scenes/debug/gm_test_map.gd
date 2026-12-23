@@ -284,8 +284,8 @@ func _build_zone_a_supply_hub() -> void:
 		{"title": "Wood / Stone / Cores", "col": Color(0.58, 0.42, 0.24), "items": [&"wood", &"core_wood", &"fine_wood", &"stone", &"flint", &"coal", &"surtling_core", &"resin"]},
 		{"title": "Bronze & Iron", "col": Color(0.76, 0.56, 0.26), "items": [&"copper_ore", &"tin_ore", &"copper", &"tin", &"bronze", &"iron_scrap", &"iron", &"iron_mace", &"bronze_atgeir"]},
 		{"title": "Silver / Black Metal", "col": Color(0.58, 0.66, 0.72), "items": [&"silver_ore", &"silver", &"black_metal_scrap", &"black_metal", &"flametal_ore", &"flax", &"linen_thread", &"barley", &"barley_flour"]},
-		{"title": "Mistlands / Eitr", "col": Color(0.46, 0.34, 0.72), "items": [&"sap", &"refined_eitr", &"black_marble", &"wisplight", &"staff_embers", &"seeker_aspic", &"lox_pie"]},
-		{"title": "Foods & Meads", "col": Color(0.72, 0.30, 0.26), "items": [&"raspberry", &"cooked_boar_meat", &"honey", &"poison_resist_mead", &"seeker_aspic", &"lox_pie"]},
+		{"title": "Mistlands / Eitr", "col": Color(0.46, 0.34, 0.72), "items": [&"sap", &"refined_eitr", &"black_marble", &"wisplight", &"staff_of_embers", &"seeker_aspic", &"lox_meat_pie"]},
+		{"title": "Foods & Meads", "col": Color(0.72, 0.30, 0.26), "items": [&"raw_meat", &"raw_deer_meat", &"neck_tail", &"raw_wolf_meat", &"raw_lox_meat", &"raspberry", &"blueberry", &"carrot", &"onion", &"cooked_boar_meat", &"honey", &"poison_resist_mead", &"seeker_aspic", &"lox_meat_pie"]},
 		{"title": "Boss Trophies & Keys", "col": Color(0.88, 0.74, 0.24), "items": [&"deer_trophy", &"hard_antler", &"ancient_seed", &"swamp_key", &"withered_bone", &"wishbone", &"dragon_tear", &"torn_spirit"]},
 	]
 	for i: int in range(chests.size()):
@@ -333,6 +333,9 @@ func _build_zone_b_stations() -> void:
 			build_system.spawn_piece("gm_st_%s" % String(sid), data, spos + Vector3(0.0, 0.9, 0.0), 0.0)
 		else:
 			build_system.spawn_piece("gm_st_%s" % String(sid), data, spos, 0.0)
+	var cook_pos: Vector3 = base + Vector3(10.2, 0.0, 0.0)
+	build_system.spawn_piece("gm_cook_fire", ItemDatabase.get_build_piece(&"campfire"), cook_pos, 0.0)
+	build_system.spawn_piece("gm_cooking_station", ItemDatabase.get_build_piece(&"cooking_station"), cook_pos + Vector3(0.0, 0.0, 0.0), 0.0)
 
 	# Roof toggle group
 	_zone_b_roof = Node3D.new()

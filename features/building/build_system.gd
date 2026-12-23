@@ -17,8 +17,9 @@ var is_active: bool = false
 
 var _player: PlayerController
 var _world_streamer: WorldStreamer
-var _preview_mesh: MeshInstance3D
+var _preview_mesh: Node3D
 var _preview_material: StandardMaterial3D
+var _preview_cache: Dictionary = {} # StringName -> Node3D
 var _last_preview_color: Color = Color(-1.0, -1.0, -1.0, -1.0)
 var _last_emitted_piece: StringName = &""
 var _last_emitted_valid: bool = false
@@ -90,6 +91,20 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 			for existing: BuildPiece in _placed_pieces:
 				if is_instance_valid(existing) and existing.uid == uid and existing is Beehive:
 					(existing as Beehive).apply_beehive_state(st)
+					break
+		&"upgrade_station":
+			var uid: String = String(payload.get("uid", ""))
+			var slv: int = int(payload.get("station_level", 1))
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					existing.set_direct_station_level(slv)
+					break
+		&"update_cooking_station":
+			var uid: String = String(payload.get("uid", ""))
+			var st: Dictionary = payload.get("state", {})
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid and existing is CookingStation:
+					(existing as CookingStation).apply_cooking_state(st)
 					break
 		&"remove_building":
 			var uid: String = String(payload.get("uid", ""))
@@ -184,7 +199,7 @@ func _update_preview_placement() -> void:
 
 	_preview_pos = target_pos
 	_preview_mesh.visible = true
-	_preview_mesh.global_position = _preview_pos + Vector3(0.0, data.size.y * 0.5, 0.0)
+	_preview_mesh.global_position = _preview_pos
 	_preview_mesh.rotation = Vector3(0.0, rot_y, 0.0)
 
 	# Validate station requirement, materials, and ship water depth (free architecture: no support check)
@@ -264,6 +279,8 @@ func spawn_piece(uid: String, data: BuildPieceData, world_pos: Vector3, rot_y: f
 		piece = ProcessingStation.new()
 	elif data.is_beehive:
 		piece = Beehive.new()
+	elif data.is_cooking_station:
+		piece = CookingStation.new()
 	else:
 		piece = BuildPiece.new()
 	piece.setup(uid, data)
@@ -353,16 +370,14 @@ func _on_hotbar_changed(_slot: int, item_data: ItemData) -> void:
 
 
 func _build_preview_node() -> void:
-	_preview_mesh = MeshInstance3D.new()
+	_preview_mesh = Node3D.new()
 	_preview_mesh.name = "BuildPreview"
 	_preview_mesh.visible = false
-	_preview_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_preview_material = StandardMaterial3D.new()
 	_preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_preview_material.emission_enabled = true
 	_preview_material.emission_energy_multiplier = 0.8
 	_preview_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_preview_mesh.material_override = _preview_material
 	add_child(_preview_mesh)
 	_update_preview_mesh_shape()
 
@@ -370,10 +385,35 @@ func _build_preview_node() -> void:
 func _update_preview_mesh_shape() -> void:
 	if _preview_mesh == null:
 		return
-	var data: BuildPieceData = ItemDatabase.get_build_piece(selected_piece_id)
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = data.size if data != null else Vector3(2.0, 2.0, 0.25)
-	_preview_mesh.mesh = bm
+	for ch: Node in _preview_mesh.get_children():
+		if ch is Node3D:
+			(ch as Node3D).visible = false
+	var cached: Node3D = _preview_cache.get(selected_piece_id, null) as Node3D
+	if cached == null or not is_instance_valid(cached):
+		var ps: PackedScene = BuildPiece.preload_piece_scene(selected_piece_id)
+		if ps != null:
+			var inst: Node = ps.instantiate()
+			if inst is Node3D:
+				cached = inst as Node3D
+		if cached == null:
+			var data: BuildPieceData = ItemDatabase.get_build_piece(selected_piece_id)
+			var sz: Vector3 = data.size if data != null else Vector3(2.0, 2.0, 0.25)
+			var box_node: MeshInstance3D = MeshInstance3D.new()
+			var bm: BoxMesh = BoxMesh.new()
+			bm.size = sz
+			box_node.mesh = bm
+			box_node.position.y = sz.y * 0.5
+			cached = box_node
+		for m: Node in cached.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = m as MeshInstance3D
+			mi.material_override = _preview_material
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if cached is MeshInstance3D:
+			(cached as MeshInstance3D).material_override = _preview_material
+			(cached as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_preview_mesh.add_child(cached)
+		_preview_cache[selected_piece_id] = cached
+	cached.visible = true
 
 
 func _restore_saved_buildings() -> void:
@@ -391,5 +431,9 @@ func _restore_saved_buildings() -> void:
 				(sp as ProcessingStation).apply_processor_state(entry["processor_state"])
 			if entry.has("beehive_state") and sp is Beehive:
 				(sp as Beehive).apply_beehive_state(entry["beehive_state"])
+			if entry.has("cooking_state") and sp is CookingStation:
+				(sp as CookingStation).apply_cooking_state(entry["cooking_state"])
+			if entry.has("station_level"):
+				sp.set_direct_station_level(int(entry["station_level"]))
 			if entry.has("door_open"):
 				sp.set_door_open(bool(entry["door_open"]), false)

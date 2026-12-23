@@ -121,6 +121,8 @@ func _register_default_commands() -> void:
 	register_command("repair_all", _cmd_repair_all, "repair_all", "Repair all equipped and bag items")
 	register_command("spawn", _cmd_spawn, "spawn <enemy> [stars]", "Spawn enemy or boss ahead of player")
 	register_command("set_skill", _cmd_set_skill, "set_skill <name> <0-100>", "Set skill level")
+	register_command("add_xp", _cmd_add_xp, "add_xp <amount>", "Grant character XP")
+	register_command("add_sp", _cmd_add_sp, "add_sp <amount>", "Grant skill points")
 	register_command("godmode", _cmd_godmode, "godmode [on|off]", "Toggle godmode")
 	register_command("nocost", _cmd_nocost, "nocost [on|off]", "Toggle nocost building/crafting")
 	register_command("bots", _cmd_bots, "bots [on|off]", "Toggle enemy bot spawning")
@@ -209,6 +211,22 @@ func _cmd_set_skill(parts: PackedStringArray) -> String:
 	_player.skill_component.levels[sname] = lv
 	_player.skill_component.skills_changed.emit()
 	return "Skill '%s' set to %d" % [String(sname), lv]
+
+
+func _cmd_add_xp(parts: PackedStringArray) -> String:
+	if parts.size() < 2 or _player == null:
+		return "Usage: add_xp <amount>"
+	var amt: int = maxi(1, int(parts[1]))
+	EventBus.player_xp_earned.emit(amt, "GM")
+	return "Granted %d XP (now Lv.%d %d/%d)" % [amt, _player.survival_stats.character_level, _player.survival_stats.character_xp, _player.survival_stats.get_xp_to_next_level()]
+
+
+func _cmd_add_sp(parts: PackedStringArray) -> String:
+	if parts.size() < 2 or _player == null:
+		return "Usage: add_sp <amount>"
+	var amt: int = maxi(1, int(parts[1]))
+	_player.skill_component.add_skill_points(amt)
+	return "Granted %d Skill Points (now %d)" % [amt, _player.skill_component.skill_points]
 
 
 func _cmd_godmode(parts: PackedStringArray) -> String:
