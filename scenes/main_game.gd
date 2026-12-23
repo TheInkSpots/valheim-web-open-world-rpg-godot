@@ -76,6 +76,7 @@ func _ready() -> void:
 	WebPlatformBridge.pointer_lock_changed.connect(_on_pointer_lock_changed)
 
 	_on_peer_list_changed(NetworkManager.connected_peers)
+	NetworkManager.replay_cached_remote_peers()
 	if NetworkManager.has_pending_terrain_ready() and not NetworkManager.is_world_authority() and player != null:
 		NetworkManager.notify_terrain_ready(player.global_position)
 
@@ -533,9 +534,13 @@ func _on_world_synced(world_seed: int, _world_name: String) -> void:
 		build_system.reload_saved_buildings()
 	reload_saved_ships()
 	player.respawn_position = _compute_spawn_position(origin_y)
-	var py: float = world_streamer.get_height_at(player.global_position.x, player.global_position.z)
-	if absf(player.global_position.y - (py + 1.2)) > 2.5 or player.global_position.y < py + 0.5:
-		player.snap_to_ground(py + 1.2)
+	if not NetworkManager.is_world_authority() and NetworkManager.has_pending_terrain_ready():
+		player.global_position = player.respawn_position
+		player.snap_to_ground(player.respawn_position.y)
+	else:
+		var py: float = world_streamer.get_height_at(player.global_position.x, player.global_position.z)
+		if absf(player.global_position.y - (py + 1.2)) > 2.5 or player.global_position.y < py + 0.5:
+			player.snap_to_ground(py + 1.2)
 	world_streamer.update_around_position(player.global_position)
 	if not NetworkManager.is_world_authority():
 		NetworkManager.notify_terrain_ready(player.global_position)
@@ -896,6 +901,11 @@ func _on_remote_player_action(peer_id: int, action_id: int) -> void:
 
 
 func _on_remote_player_public_status(peer_id: int, status: Dictionary) -> void:
+	var local_id: int = 1
+	if NetworkManager.is_multiplayer_active and multiplayer.multiplayer_peer != null:
+		local_id = multiplayer.get_unique_id()
+	if peer_id == local_id:
+		return
 	var avatar: RemoteVikingAvatar = _remote_avatars.get(peer_id, null)
 	if avatar == null or not is_instance_valid(avatar):
 		var peer_info: Dictionary = NetworkManager.connected_peers.get(peer_id, {})

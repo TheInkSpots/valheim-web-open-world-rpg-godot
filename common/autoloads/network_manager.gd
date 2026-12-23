@@ -160,6 +160,7 @@ var _local_zone: Vector2i = Vector2i.ZERO
 var _last_peer_states: Dictionary = {} # peer_id (int) -> Dictionary
 var _peer_public_status: Dictionary = {} # peer_id (int) -> Dictionary
 var _hydrated_peers: Dictionary = {} # peer_id (int) -> bool
+var _hydration_wait_timers: Dictionary = {} # peer_id (int) -> float
 var _zone_revisions: Dictionary = {} # "cx,cz" -> int
 var _peer_zone_revisions: Dictionary = {} # peer_id (int) -> Dictionary["cx,cz" -> int]
 var _peer_visible_peers: Dictionary = {} # peer_id (int) -> Dictionary[other_peer_id -> true]
@@ -176,6 +177,7 @@ var _sig_keepalive_timer: float = 0.0
 var _sig_connect_timer: float = 0.0
 var _rtc_mp: WebRTCMultiplayerPeer = null
 var _rtc_peers: Dictionary = {} # peer_id (int) -> WebRTCPeerConnection
+var _rtc_last_states: Dictionary = {} # peer_id (int) -> int
 var _remote_desc_set: Dictionary = {} # peer_id (int) -> bool
 var _pending_ice: Dictionary = {} # peer_id (int) -> Array[Dictionary]
 var _ice_flush_timers: Dictionary = {} # peer_id (int) -> float
@@ -209,6 +211,19 @@ func _process(delta: float) -> void:
 	_tick_ice_flush_timers(delta)
 
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
+		if not _hydration_wait_timers.is_empty():
+			var due_peers: Array[int] = []
+			for pid_var: Variant in _hydration_wait_timers.keys():
+				var pid: int = int(pid_var)
+				var rem: float = float(_hydration_wait_timers[pid]) - delta
+				if rem <= 0.0:
+					due_peers.append(pid)
+				else:
+					_hydration_wait_timers[pid] = rem
+			for pid: int in due_peers:
+				_hydration_wait_timers.erase(pid)
+				if connected_peers.has(pid) and not is_peer_hydrated(pid):
+					_complete_peer_hydration(pid, get_peer_zone(pid))
 		_roster_sync_timer += delta
 		if _roster_sync_timer >= ROSTER_SYNC_INTERVAL:
 			_roster_sync_timer = 0.0
@@ -225,6 +240,14 @@ func is_world_authority() -> bool:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return true
 	return multiplayer.is_server()
+
+
+func _is_peer_connected() -> bool:
+	return (
+		is_multiplayer_active
+		and multiplayer.multiplayer_peer != null
+		and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	)
 
 
 static func normalize_signaling_url(raw_url: String) -> String:
@@ -487,6 +510,7 @@ func disconnect_session() -> void:
 	for pid_var: Variant in peer_ids:
 		_cleanup_rtc_peer(int(pid_var))
 	_rtc_peers.clear()
+	_rtc_last_states.clear()
 	_remote_desc_set.clear()
 	_pending_ice.clear()
 	_ice_flush_timers.clear()
@@ -505,6 +529,7 @@ func disconnect_session() -> void:
 	_last_peer_states.clear()
 	_peer_public_status.clear()
 	_hydrated_peers.clear()
+	_hydration_wait_timers.clear()
 	_zone_revisions.clear()
 	_peer_zone_revisions.clear()
 	_peer_visible_peers.clear()
@@ -671,6 +696,8 @@ func broadcast_local_player_state(
 ) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
+	if not multiplayer.is_server() and not _is_peer_connected():
+		return
 	if state_flags != _last_sent_state_flags:
 		_force_immediate_sync = true
 		_last_sent_state_flags = state_flags
@@ -722,6 +749,8 @@ func broadcast_public_player_status(
 ) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
+	if not multiplayer.is_server() and not _is_peer_connected():
+		return
 	var eq_arr: Array = [
 		equip_ids[0] if equip_ids.size() > 0 else "",
 		equip_ids[1] if equip_ids.size() > 1 else "",
@@ -750,7 +779,7 @@ func broadcast_player_action(action_id: int) -> void:
 		return
 	if multiplayer.is_server():
 		_relay_player_action(1, action_id)
-	else:
+	elif _is_peer_connected():
 		_rpc_submit_player_action.rpc_id(1, action_id)
 
 
@@ -761,6 +790,8 @@ func allocate_local_projectile_id() -> int:
 
 func broadcast_projectile_spawn(proj_id: int, origin: Vector3, vel: Vector3, gravity_scale: float, col: Color, aoe_radius: float) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		return
+	if not multiplayer.is_server() and not _is_peer_connected():
 		return
 	var payload: Dictionary = {
 		"id": proj_id,
@@ -779,6 +810,8 @@ func broadcast_projectile_spawn(proj_id: int, origin: Vector3, vel: Vector3, gra
 func broadcast_projectile_hit(proj_id: int, hit_pos: Vector3) -> void:
 	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
 		return
+	if not multiplayer.is_server() and not _is_peer_connected():
+		return
 	var pos_arr: Array = [snappedf(hit_pos.x, 0.05), snappedf(hit_pos.y, 0.05), snappedf(hit_pos.z, 0.05)]
 	if multiplayer.is_server():
 		_relay_projectile_hit(1, proj_id, pos_arr)
@@ -787,17 +820,17 @@ func broadcast_projectile_hit(proj_id: int, hit_pos: Vector3) -> void:
 
 
 func request_open_chest(chest_uid: String) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+	if _is_peer_connected() and not multiplayer.is_server() and not chest_uid.is_empty():
 		_rpc_request_open_chest.rpc_id(1, chest_uid)
 
 
 func request_close_chest(chest_uid: String) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+	if _is_peer_connected() and not multiplayer.is_server() and not chest_uid.is_empty():
 		_rpc_request_close_chest.rpc_id(1, chest_uid)
 
 
 func request_chest_transfer(chest_uid: String, expected_rev: int, action: String, payload: Dictionary) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server() and not chest_uid.is_empty():
+	if _is_peer_connected() and not multiplayer.is_server() and not chest_uid.is_empty():
 		_rpc_request_chest_transfer.rpc_id(1, chest_uid, expected_rev, action, payload)
 
 
@@ -833,10 +866,11 @@ func notify_chest_watchers(chest_uid: String, revision: int, items: Array, exclu
 func notify_terrain_ready(player_pos: Vector3) -> void:
 	if not _pending_terrain_ready:
 		return
+	if multiplayer.is_server() or not _is_peer_connected():
+		return
 	_pending_terrain_ready = false
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
-		var z: Vector2i = world_pos_to_zone(player_pos)
-		_rpc_client_terrain_ready.rpc_id(1, z.x, z.y)
+	var z: Vector2i = world_pos_to_zone(player_pos)
+	_rpc_client_terrain_ready.rpc_id(1, z.x, z.y)
 
 
 func broadcast_world_delta(delta_type: StringName, payload: Dictionary) -> void:
@@ -844,7 +878,7 @@ func broadcast_world_delta(delta_type: StringName, payload: Dictionary) -> void:
 		return
 	if multiplayer.is_server():
 		_relay_world_delta(1, delta_type, payload)
-	else:
+	elif _is_peer_connected():
 		_rpc_request_world_delta.rpc_id(1, String(delta_type), payload)
 
 
@@ -933,12 +967,12 @@ func broadcast_enemy_event(event_type: StringName, payload: Dictionary, world_po
 
 
 func request_enemy_damage(net_id: int, dmg: DamageData) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+	if _is_peer_connected() and not multiplayer.is_server():
 		_rpc_request_enemy_damage.rpc_id(1, net_id, pack_damage_data(dmg))
 
 
 func request_enemy_parry(net_id: int, stagger_duration: float) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+	if _is_peer_connected() and not multiplayer.is_server():
 		_rpc_request_enemy_parry.rpc_id(1, net_id, stagger_duration)
 
 
@@ -954,17 +988,17 @@ func request_pvp_damage(target_peer_id: int, dmg: DamageData) -> void:
 	if multiplayer.is_server():
 		if bool(connected_peers.get(1, {}).get("pvp", false)) and bool(connected_peers.get(target_peer_id, {}).get("pvp", false)):
 			_rpc_receive_pvp_damage.rpc_id(target_peer_id, 1, packed)
-	else:
+	elif _is_peer_connected():
 		_rpc_request_pvp_damage.rpc_id(1, target_peer_id, packed)
 
 
 func request_summon_boss(boss_id: StringName, spawn_pos: Vector3) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+	if _is_peer_connected() and not multiplayer.is_server():
 		_rpc_request_summon_boss.rpc_id(1, String(boss_id), [spawn_pos.x, spawn_pos.y, spawn_pos.z])
 
 
 func request_pickup_loot(loot_uid: String) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+	if _is_peer_connected() and not multiplayer.is_server():
 		_rpc_request_pickup_loot.rpc_id(1, loot_uid)
 
 
@@ -988,7 +1022,7 @@ func send_ship_snapshot_to_peer(peer_id: int, ships: Array) -> void:
 
 
 func request_ship_control(ship_uid: String, control: Dictionary, reliable: bool = false) -> void:
-	if is_multiplayer_active and multiplayer.multiplayer_peer != null and not multiplayer.is_server():
+	if _is_peer_connected() and not multiplayer.is_server():
 		if reliable:
 			_rpc_request_ship_control_reliable.rpc_id(1, ship_uid, control)
 		else:
@@ -1009,8 +1043,10 @@ func send_chat_message(raw_text: String) -> void:
 		})
 	elif multiplayer.is_server():
 		_broadcast_chat(1, local_player_name, clean, false)
-	else:
+	elif _is_peer_connected():
 		_rpc_submit_chat_message.rpc_id(1, clean)
+	else:
+		_append_system_chat("Still connecting to Host P2P — message not sent yet.")
 
 
 @rpc("any_peer", "unreliable_ordered")
@@ -1020,6 +1056,8 @@ func _rpc_submit_player_state(state: Dictionary) -> void:
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	if not _check_state_rate_limit(sender_id):
 		return
+	if sender_id > 1 and not is_peer_hydrated(sender_id) and connected_peers.has(sender_id) and _hydration_wait_timers.has(sender_id) and float(_hydration_wait_timers[sender_id]) <= 2.5:
+		_complete_peer_hydration(sender_id, Vector2i(int(state.get("zx", 0)), int(state.get("zy", 0))))
 	_relay_player_state(sender_id, state)
 
 
@@ -1054,7 +1092,6 @@ func _relay_player_state(sender_id: int, state: Dictionary) -> void:
 			var newly_visible_to_target: bool = not target_vis.has(sender_id)
 			var newly_visible_to_sender: bool = not sender_vis.has(peer_id)
 			target_vis[sender_id] = true
-			sender_vis[peer_id] = true
 			if peer_id == 1:
 				remote_player_state_received.emit(sender_id, state)
 				if newly_visible_to_target and _peer_public_status.has(sender_id):
@@ -1063,7 +1100,10 @@ func _relay_player_state(sender_id: int, state: Dictionary) -> void:
 				_rpc_receive_player_state.rpc_id(peer_id, sender_id, state)
 				if newly_visible_to_target and _peer_public_status.has(sender_id):
 					_rpc_receive_public_status.rpc_id(peer_id, sender_id, _peer_public_status[sender_id] as Dictionary)
-			if sender_id > 1 and is_peer_hydrated(sender_id) and newly_visible_to_sender:
+			if sender_id == 1:
+				sender_vis[peer_id] = true
+			elif is_peer_hydrated(sender_id) and newly_visible_to_sender:
+				sender_vis[peer_id] = true
 				if _last_peer_states.has(peer_id):
 					_rpc_receive_player_state.rpc_id(sender_id, peer_id, _last_peer_states[peer_id] as Dictionary)
 				if _peer_public_status.has(peer_id):
@@ -1075,6 +1115,7 @@ func _relay_player_state(sender_id: int, state: Dictionary) -> void:
 
 @rpc("authority", "unreliable_ordered")
 func _rpc_receive_player_state(peer_id: int, state: Dictionary) -> void:
+	_last_peer_states[peer_id] = state
 	remote_player_state_received.emit(peer_id, state)
 
 
@@ -1121,6 +1162,7 @@ func _apply_and_relay_public_status(sender_id: int, status: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_receive_public_status(peer_id: int, status: Dictionary) -> void:
+	_peer_public_status[peer_id] = status
 	remote_player_public_status_received.emit(peer_id, status)
 
 
@@ -1510,6 +1552,7 @@ func _rpc_register_profile(player_name: String) -> void:
 		safe_name = "Viking_%d" % sender_id
 	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false)
 	_hydrated_peers[sender_id] = false
+	_hydration_wait_timers[sender_id] = 3.0
 	_peer_zone_revisions[sender_id] = {}
 	peer_list_changed.emit(connected_peers)
 
@@ -1539,6 +1582,9 @@ func _rpc_sync_world_meta(world_seed: int, world_name: String, world_meta: Dicti
 		"poi_chests": {},
 		"last_death_pos": [],
 	}
+	# Drop stale solo-world coordinates so joining clients spawn near the Host's Sacrificial Stones.
+	SaveManager.player_state.erase("pos")
+	SaveManager.player_state.erase("active_dungeon")
 	if not clock_data.is_empty():
 		WorldClock.deserialize(clock_data)
 		world_clock_synced.emit(clock_data)
@@ -1551,37 +1597,62 @@ func _rpc_client_terrain_ready(zx: int, zy: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not connected_peers.has(sender_id):
-		return
-	var spawn_zone: Vector2i = Vector2i(zx, zy)
-	connected_peers[sender_id]["zone"] = spawn_zone
-	# Step 3: stream compressed ZoneDelta bundle for spawn interest grid.
-	_stream_missing_zone_deltas_to_peer(sender_id, spawn_zone)
-	# Step 4: mark hydrated, sync roster, replay visible peers/status, entities, and chat history.
-	_hydrated_peers[sender_id] = true
-	_rpc_sync_peer_roster.rpc(connected_peers)
+	_complete_peer_hydration(sender_id, Vector2i(zx, zy))
 
-	if not _peer_visible_peers.has(sender_id):
-		_peer_visible_peers[sender_id] = {}
-	var sender_vis: Dictionary = _peer_visible_peers[sender_id] as Dictionary
-	for pid_var: Variant in _last_peer_states.keys():
-		var pid: int = int(pid_var)
-		if pid != sender_id and is_in_interest_grid(spawn_zone, get_peer_zone(pid)):
-			sender_vis[pid] = true
-			_rpc_receive_player_state.rpc_id(sender_id, pid, _last_peer_states[pid] as Dictionary)
-			if _peer_public_status.has(pid):
-				_rpc_receive_public_status.rpc_id(sender_id, pid, _peer_public_status[pid] as Dictionary)
+
+func _complete_peer_hydration(peer_id: int, spawn_zone: Vector2i) -> void:
+	if not multiplayer.is_server() or peer_id <= 1 or is_peer_hydrated(peer_id):
+		return
+	if not connected_peers.has(peer_id):
+		connected_peers[peer_id] = _make_peer_entry(peer_id, "Viking_%d" % peer_id, spawn_zone, false)
+	connected_peers[peer_id]["zone"] = spawn_zone
+	_hydration_wait_timers.erase(peer_id)
+	var can_send_to_peer: bool = multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer_id)
+	# Step 3: stream compressed ZoneDelta bundle for spawn interest grid.
+	if can_send_to_peer:
+		_stream_missing_zone_deltas_to_peer(peer_id, spawn_zone)
+	# Step 4: mark hydrated, sync roster, replay visible peers/status, entities, and chat history.
+	_hydrated_peers[peer_id] = true
+	if multiplayer.multiplayer_peer != null and not multiplayer.get_peers().is_empty():
+		_rpc_sync_peer_roster.rpc(connected_peers)
+
+	if not _peer_visible_peers.has(peer_id):
+		_peer_visible_peers[peer_id] = {}
+	var sender_vis: Dictionary = _peer_visible_peers[peer_id] as Dictionary
+	if can_send_to_peer:
+		for pid_var: Variant in _last_peer_states.keys():
+			var pid: int = int(pid_var)
+			if pid != peer_id and is_in_interest_grid(spawn_zone, get_peer_zone(pid)):
+				sender_vis[pid] = true
+				_rpc_receive_player_state.rpc_id(peer_id, pid, _last_peer_states[pid] as Dictionary)
+				if _peer_public_status.has(pid):
+					_rpc_receive_public_status.rpc_id(peer_id, pid, _peer_public_status[pid] as Dictionary)
 	_force_immediate_sync = true
 
-	full_world_state_requested.emit(sender_id)
-	if not chat_history.is_empty():
-		var start_idx: int = maxi(0, chat_history.size() - 30)
-		var recent: Array = []
-		for ci: int in range(start_idx, chat_history.size()):
-			recent.append(chat_history[ci])
-		_rpc_sync_chat_history.rpc_id(sender_id, recent)
-	var safe_name: String = String(connected_peers[sender_id].get("name", "Viking_%d" % sender_id))
+	if can_send_to_peer:
+		full_world_state_requested.emit(peer_id)
+		if not chat_history.is_empty():
+			var start_idx: int = maxi(0, chat_history.size() - 30)
+			var recent: Array = []
+			for ci: int in range(start_idx, chat_history.size()):
+				recent.append(chat_history[ci])
+			_rpc_sync_chat_history.rpc_id(peer_id, recent)
+	var safe_name: String = String(connected_peers[peer_id].get("name", "Viking_%d" % peer_id))
 	_broadcast_chat(0, "Valheim", "%s arrived in Midgard!" % safe_name, true)
+
+
+func replay_cached_remote_peers() -> void:
+	var local_id: int = local_peer_id
+	if is_multiplayer_active and multiplayer.multiplayer_peer != null:
+		local_id = multiplayer.get_unique_id()
+	for pid_var: Variant in connected_peers.keys():
+		var pid: int = int(pid_var)
+		if pid == local_id:
+			continue
+		if _last_peer_states.has(pid):
+			remote_player_state_received.emit(pid, _last_peer_states[pid] as Dictionary)
+		if _peer_public_status.has(pid):
+			remote_player_public_status_received.emit(pid, _peer_public_status[pid] as Dictionary)
 
 
 func _stream_missing_zone_deltas_to_peer(peer_id: int, center_zone: Vector2i) -> void:
@@ -1671,7 +1742,7 @@ func set_local_sleeping(is_sleeping: bool) -> void:
 		return
 	if is_world_authority():
 		_update_peer_sleep_vote(1, is_sleeping)
-	else:
+	elif _is_peer_connected():
 		_rpc_set_sleep_vote.rpc_id(1, is_sleeping)
 
 
@@ -1751,6 +1822,19 @@ func _append_chat_entry(entry: Dictionary) -> void:
 
 
 func _poll_signaling(delta: float) -> void:
+	if transport_mode == TransportMode.WEBRTC_P2P and not _rtc_peers.is_empty():
+		for pid_var: Variant in _rtc_peers.keys():
+			var pid: int = int(pid_var)
+			var conn: WebRTCPeerConnection = _rtc_peers[pid] as WebRTCPeerConnection
+			if conn == null:
+				continue
+			var st: int = int(conn.get_connection_state())
+			if st != int(_rtc_last_states.get(pid, -1)):
+				_rtc_last_states[pid] = st
+				if st == WebRTCPeerConnection.STATE_FAILED or st == WebRTCPeerConnection.STATE_DISCONNECTED:
+					_log_debug("ERROR", "WebRTC P2P Peer #%d state=%d (NAT/firewall may require TURN)" % [pid, st])
+					if st == WebRTCPeerConnection.STATE_FAILED:
+						_append_system_chat("WebRTC P2P connection to Peer #%d failed (NAT/firewall blocked direct UDP)." % pid)
 	if _sig_ws == null:
 		return
 	_sig_ws.poll()
@@ -1805,14 +1889,20 @@ func _tick_ice_flush_timers(delta: float) -> void:
 	var ready_ids: Array[int] = []
 	for pid_var: Variant in _ice_flush_timers.keys():
 		var pid: int = int(pid_var)
+		var conn: WebRTCPeerConnection = _rtc_peers.get(pid, null) as WebRTCPeerConnection
+		if conn == null:
+			ready_ids.append(pid)
+			continue
 		var remaining: float = float(_ice_flush_timers[pid]) - delta
-		if remaining <= 0.0:
+		if remaining <= 0.0 or (remaining <= 0.05 and conn.get_signaling_state() == WebRTCPeerConnection.SIGNALING_STATE_STABLE):
 			ready_ids.append(pid)
 		else:
 			_ice_flush_timers[pid] = remaining
 	for pid: int in ready_ids:
 		_ice_flush_timers.erase(pid)
-		_flush_pending_ice(pid)
+		if _rtc_peers.has(pid):
+			_remote_desc_set[pid] = true
+			_flush_pending_ice(pid)
 
 
 func _flush_pending_ice(peer_id: int) -> void:
@@ -1902,10 +1992,10 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 				_create_rtc_peer(from_id, false)
 			var conn: WebRTCPeerConnection = _rtc_peers.get(from_id, null)
 			if conn != null:
+				# Keep _remote_desc_set false until async browser setRemoteDescription() resolves.
+				_remote_desc_set[from_id] = false
 				conn.set_remote_description(msg_type, sdp)
-				_remote_desc_set[from_id] = true
-				# Delay ICE flush slightly so browser async setRemoteDescription() Promise resolves first.
-				_ice_flush_timers[from_id] = 0.15
+				_ice_flush_timers[from_id] = 0.25 if msg_type == "offer" else 0.08
 
 		"candidate":
 			var from_id: int = int(msg.get("from", 1))
@@ -1977,6 +2067,7 @@ func _cleanup_rtc_peer(peer_id: int) -> void:
 		if conn != null:
 			conn.close()
 		_rtc_peers.erase(peer_id)
+	_rtc_last_states.erase(peer_id)
 	_remote_desc_set.erase(peer_id)
 	_pending_ice.erase(peer_id)
 	_ice_flush_timers.erase(peer_id)
@@ -1989,6 +2080,8 @@ func _on_rtc_sdp_created(sdp_type: String, sdp: String, peer_id: int) -> void:
 	conn.set_local_description(sdp_type, sdp)
 	_send_signaling({"type": sdp_type, "to": peer_id, "sdp": sdp})
 	if sdp_type == "answer":
+		_remote_desc_set[peer_id] = true
+		_ice_flush_timers.erase(peer_id)
 		_flush_pending_ice(peer_id)
 
 
@@ -2042,6 +2135,8 @@ func _on_peer_connected(peer_id: int) -> void:
 			multiplayer.multiplayer_peer.disconnect_peer(peer_id)
 			return
 		connected_peers[peer_id] = _make_peer_entry(peer_id, "Viking_%d" % peer_id, Vector2i.ZERO, false)
+		if not is_peer_hydrated(peer_id):
+			_hydration_wait_timers[peer_id] = 5.0
 		_log_debug("P2P JOINED", "Peer #%d DataChannel connected to room '%s' (roomId=%s)" % [peer_id, room_code, room_id])
 		if _sig_ws != null:
 			_send_signaling({"type": "p2p_connected", "remotePeerId": peer_id})
@@ -2055,6 +2150,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_last_peer_states.erase(peer_id)
 	_peer_public_status.erase(peer_id)
 	_hydrated_peers.erase(peer_id)
+	_hydration_wait_timers.erase(peer_id)
 	_peer_zone_revisions.erase(peer_id)
 	_peer_visible_peers.erase(peer_id)
 	for other_var: Variant in _peer_visible_peers.keys():
@@ -2081,6 +2177,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	local_peer_id = multiplayer.get_unique_id()
+	_last_sent_public_status.clear()
+	_last_sent_state_flags = -1
 	_force_immediate_sync = true
 	_log_debug("P2P JOINED", "Connected to Host Peer #1 in room '%s' (roomId=%s)" % [room_code, room_id])
 	if _sig_ws != null:

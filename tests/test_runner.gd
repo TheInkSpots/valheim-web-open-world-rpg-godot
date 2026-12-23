@@ -2439,6 +2439,71 @@ func _test_v9_p2p_design_patterns() -> void:
 		"ZoneDelta bundle filters zones and strips chest_items; WorldMeta omits private Host fields; zone revisions increment"
 	)
 
+	# 8. WebRTC P2P regression: pre-connect guards, ICE queueing, hydration fallback, cached peer replay & spawn reset
+	var prev_saved_ps: Dictionary = SaveManager.player_state.duplicate(true)
+	NetworkManager.disconnect_session()
+	var connecting_client: WebRTCMultiplayerPeer = WebRTCMultiplayerPeer.new()
+	connecting_client.create_client(2)
+	multiplayer.multiplayer_peer = connecting_client
+	NetworkManager.is_multiplayer_active = true
+	NetworkManager._pending_terrain_ready = true
+	NetworkManager._last_sent_public_status.clear()
+	NetworkManager.chat_history.clear()
+	NetworkManager.broadcast_public_player_status(25, 25, PackedStringArray(["", "", ""]), 0, false, 0, 0)
+	NetworkManager.notify_terrain_ready(Vector3.ZERO)
+	NetworkManager.send_chat_message("Hello before connect")
+	var pre_connect_ok: bool = (
+		not NetworkManager._is_peer_connected()
+		and NetworkManager._last_sent_public_status.is_empty()
+		and NetworkManager._pending_terrain_ready
+		and NetworkManager.chat_history.size() == 1
+		and bool(NetworkManager.chat_history[0].get("is_system", false))
+	)
+	_assert(pre_connect_ok, "Pre-connect client guards prevent stale status cache, preserve terrain_ready, and report chat wait")
+
+	NetworkManager.disconnect_session()
+	NetworkManager._remote_desc_set[9] = false
+	NetworkManager._handle_signaling_message({"type": "candidate", "from": 9, "media": "0", "index": 0, "name": "candidate:test"})
+	var ice_queued_ok: bool = NetworkManager._pending_ice.has(9) and (NetworkManager._pending_ice[9] as Array).size() == 1
+	NetworkManager._ice_flush_timers[9] = 0.05
+	NetworkManager._tick_ice_flush_timers(0.1)
+	var ice_timer_cleaned: bool = not NetworkManager._ice_flush_timers.has(9)
+	_assert(ice_queued_ok and ice_timer_cleaned, "ICE candidates queue while remote description is pending and stale flush timers clean up")
+
+	NetworkManager.disconnect_session()
+	var host_rtc: WebRTCMultiplayerPeer = WebRTCMultiplayerPeer.new()
+	host_rtc.create_server()
+	multiplayer.multiplayer_peer = host_rtc
+	NetworkManager.is_multiplayer_active = true
+	NetworkManager.local_peer_id = 1
+	NetworkManager.connected_peers = {
+		1: {"id": 1, "name": "Host", "zone": Vector2i.ZERO, "pvp": false, "is_host": true},
+		2: {"id": 2, "name": "Guest", "zone": Vector2i.ZERO, "pvp": false, "is_host": false},
+	}
+	NetworkManager._hydrated_peers[2] = false
+	NetworkManager._hydration_wait_timers[2] = 0.05
+	NetworkManager._last_peer_states[1] = {"x": 0.0, "y": 5.0, "z": 0.0, "zx": 0, "zy": 0}
+	NetworkManager._relay_player_state(2, {"x": 2.0, "y": 5.0, "z": 2.0, "zx": 0, "zy": 0})
+	var vis_not_premature: bool = not (NetworkManager._peer_visible_peers.get(2, {}) as Dictionary).has(1)
+	NetworkManager._process(0.1)
+	var auto_hydrated: bool = NetworkManager.is_peer_hydrated(2) and not NetworkManager._hydration_wait_timers.has(2)
+	var replayed_states: Array[int] = []
+	var replayed_status: Array[int] = []
+	var on_rstate: Callable = func(pid: int, _st: Dictionary) -> void: replayed_states.append(pid)
+	var on_rstat: Callable = func(pid: int, _st: Dictionary) -> void: replayed_status.append(pid)
+	NetworkManager.remote_player_state_received.connect(on_rstate)
+	NetworkManager.remote_player_public_status_received.connect(on_rstat)
+	NetworkManager._peer_public_status[2] = {"hp": 25, "mhp": 25, "eq": ["", "", ""], "st": 0, "pvp": false, "bf": 0, "pfl": 0}
+	NetworkManager.replay_cached_remote_peers()
+	NetworkManager.remote_player_state_received.disconnect(on_rstate)
+	NetworkManager.remote_player_public_status_received.disconnect(on_rstat)
+	var replay_ok: bool = replayed_states == [2] and replayed_status == [2]
+	SaveManager.player_state = {"pos": [500.0, 10.0, 500.0], "active_dungeon": {"id": "old"}, "stats": {}}
+	NetworkManager._rpc_sync_world_meta(133742, "Midgard", {}, {})
+	var spawn_reset_ok: bool = not SaveManager.player_state.has("pos") and not SaveManager.player_state.has("active_dungeon") and SaveManager.player_state.has("stats")
+	SaveManager.player_state = prev_saved_ps
+	_assert(vis_not_premature and auto_hydrated and replay_ok and spawn_reset_ok, "Hydration guard avoids premature visibility, timer auto-hydrates, cached peers replay, and world meta resets solo spawn pos")
+
 	dummy_game.queue_free()
 	host_scene.queue_free()
 	NetworkManager.disconnect_session()
