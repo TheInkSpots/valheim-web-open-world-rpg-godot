@@ -28,6 +28,9 @@ var _player_name_input: LineEdit = null
 var _custom_url_check: CheckBox = null
 var _tunnel_url_input: LineEdit = null
 var _room_code_input: LineEdit = null
+var _host_world_opt: OptionButton = null
+var _import_vweb_btn: Button = null
+var _import_dialog: FileDialog = null
 var _status_label: Label = null
 var _quick_p2p_btn: Button = null
 var _host_p2p_btn: Button = null
@@ -38,6 +41,7 @@ var _test_tunnel_btn: Button = null
 var _active_drawer: Control = null
 var _active_world_name: String = "Midgard"
 var _active_seed_text: String = "ODIN-742"
+var _host_load_saved: bool = false
 var _audio_unlocked: bool = false
 var _is_muted: bool = false
 var _is_transitioning: bool = false
@@ -248,7 +252,7 @@ func _build_ui_overlay() -> void:
 	var coop_card: PanelContainer = PanelContainer.new()
 	coop_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	coop_card.offset_left = -456
-	coop_card.offset_top = -236
+	coop_card.offset_top = -274
 	coop_card.offset_right = -24
 	coop_card.offset_bottom = -20
 	coop_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.08, 0.11, 0.86), Color(0.73, 0.55, 0.31, 0.90), 8, 12, 2))
@@ -313,6 +317,20 @@ func _build_ui_overlay() -> void:
 	)
 	room_row.add_child(rnd_btn)
 
+	var world_row: HBoxContainer = HBoxContainer.new()
+	world_row.add_theme_constant_override("separation", 6)
+	cvb.add_child(world_row)
+	_host_world_opt = OptionButton.new()
+	_host_world_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_host_world_opt.add_theme_font_size_override("font_size", 11)
+	world_row.add_child(_host_world_opt)
+	_import_vweb_btn = Button.new()
+	_import_vweb_btn.text = "MENU_IMPORT_VWEB"
+	_import_vweb_btn.add_theme_font_size_override("font_size", 11)
+	_import_vweb_btn.pressed.connect(_on_import_vweb_pressed)
+	world_row.add_child(_import_vweb_btn)
+	_refresh_host_world_options()
+
 	var act_row: HBoxContainer = HBoxContainer.new()
 	act_row.add_theme_constant_override("separation", 6)
 	cvb.add_child(act_row)
@@ -371,6 +389,10 @@ func _build_ui_overlay() -> void:
 	_world_panel.join_p2p_requested.connect(_on_join_p2p_panel)
 	_world_panel.host_ws_requested.connect(_on_host_ws_panel)
 	_world_panel.join_ws_requested.connect(_on_join_ws_panel)
+	_world_panel.world_imported.connect(func(wname: String) -> void:
+		_refresh_continue_state()
+		_refresh_host_world_options(wname)
+	)
 	overlay.add_child(_world_panel)
 
 	_settings_panel = SettingsPanel.new()
@@ -427,6 +449,8 @@ func _show_drawer(target: Control) -> void:
 	if _backdrop != null:
 		_backdrop.set_focus_character(target == _char_panel)
 	if target == null:
+		_refresh_continue_state()
+		_refresh_host_world_options()
 		if _continue_btn != null and not _continue_btn.disabled:
 			_continue_btn.grab_focus()
 		elif _play_btn != null:
@@ -467,6 +491,7 @@ func _on_language_changed(_locale: String) -> void:
 	if _mute_btn != null:
 		_mute_btn.text = tr("MENU_AUDIO_OFF") if _is_muted else tr("MENU_AUDIO_ON")
 	_refresh_continue_state()
+	_refresh_host_world_options()
 	if _status_is_default and _status_label != null:
 		_status_label.text = tr("MENU_STATUS_READY")
 
@@ -592,20 +617,119 @@ func _on_quick_coop_webrtc() -> void:
 		_set_connecting_state(true, tr("MENU_STATUS_CONNECTING_FMT") % NetworkManager.signaling_url)
 
 
+func _refresh_host_world_options(prefer_world: String = "") -> void:
+	if _host_world_opt == null:
+		return
+	var target: String = prefer_world
+	if target.is_empty():
+		var sel: int = _host_world_opt.selected
+		if sel > 0:
+			var meta: Variant = _host_world_opt.get_item_metadata(sel)
+			if meta is Dictionary:
+				target = String((meta as Dictionary).get("name", ""))
+	if target.is_empty():
+		target = String(ProfileStore.load_last_session().get("world_name", ""))
+	var cards: Array[Dictionary] = ProfileStore.list_world_cards(SaveManager.list_saved_worlds())
+	_host_world_opt.clear()
+	_host_world_opt.add_item(tr("MENU_HOST_WORLD_NEW"))
+	_host_world_opt.set_item_metadata(0, {"name": "", "is_load": false})
+	var pick_idx: int = 0
+	for i: int in range(cards.size()):
+		var c: Dictionary = cards[i]
+		var wn: String = String(c.get("name", "Midgard"))
+		_host_world_opt.add_item("%s (Day %d)" % [wn, int(c.get("day", 1))])
+		var idx: int = i + 1
+		_host_world_opt.set_item_metadata(idx, {
+			"name": wn,
+			"seed_text": String(c.get("seed_text", "ODIN-742")),
+			"modifiers": c.get("modifiers", ProfileStore.default_world_modifiers()),
+			"is_load": true,
+		})
+		if wn == target:
+			pick_idx = idx
+	if pick_idx == 0 and not cards.is_empty():
+		pick_idx = 1
+	_host_world_opt.select(pick_idx)
+
+
+func _on_import_vweb_pressed() -> void:
+	if OS.has_feature("web"):
+		WebPlatformBridge.pick_vweb_file(func(_fname: String, bytes: PackedByteArray) -> void:
+			_finish_landing_import(SaveManager.import_vweb_bytes(bytes))
+		)
+		return
+	if _import_dialog == null:
+		_import_dialog = FileDialog.new()
+		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_import_dialog.filters = PackedStringArray(["*.vweb ; Valheim Web Save", "*.json ; JSON Save"])
+		_import_dialog.size = Vector2i(760, 480)
+		_import_dialog.file_selected.connect(func(path: String) -> void:
+			_finish_landing_import(SaveManager.import_vweb_file(path))
+		)
+		add_child(_import_dialog)
+	_import_dialog.title = tr("SAVE_PICK_VWEB_TITLE")
+	_import_dialog.current_dir = SaveManager.get_save_directory_display()
+	_import_dialog.popup_centered()
+
+
+func _finish_landing_import(ok: bool) -> void:
+	_status_is_default = false
+	if not ok:
+		if _status_label != null:
+			_status_label.modulate = Color(1.0, 0.45, 0.38)
+			_status_label.text = tr("SAVE_IMPORT_FAILED")
+		return
+	var wname: String = SaveManager.active_world_name
+	var day: int = WorldClock.day_count if WorldClock.day_count > 0 else 1
+	var hung: int = (SaveManager.world_deltas.get("hung_trophies", []) as Array).size()
+	ProfileStore.save_world_meta(wname, str(SaveManager.active_world_seed), ProfileStore.default_world_modifiers(), day, hung)
+	ProfileStore.save_last_session(ProfileStore.active_character_id, wname)
+	_active_world_name = wname
+	_refresh_continue_state()
+	_refresh_host_world_options(wname)
+	if _world_panel != null:
+		_world_panel.refresh_worlds()
+		_world_panel.select_world_by_name(wname)
+	if _status_label != null:
+		_status_label.modulate = Color(0.76, 0.90, 0.78)
+		_status_label.text = tr("SAVE_IMPORT_OK_FMT") % wname
+
+
 func _on_host_quick() -> void:
-	_on_host_p2p_panel(_active_world_name, _active_seed_text, _tunnel_url_input.text, _room_code_input.text, ProfileStore.default_world_modifiers())
+	if _host_world_opt != null and _host_world_opt.selected > 0:
+		var meta: Variant = _host_world_opt.get_item_metadata(_host_world_opt.selected)
+		if meta is Dictionary and bool((meta as Dictionary).get("is_load", false)):
+			var md: Dictionary = meta as Dictionary
+			_on_host_p2p_panel(
+				String(md.get("name", _active_world_name)),
+				String(md.get("seed_text", _active_seed_text)),
+				_tunnel_url_input.text,
+				_room_code_input.text,
+				md.get("modifiers", ProfileStore.default_world_modifiers()),
+				true
+			)
+			return
+	_on_host_p2p_panel(_active_world_name, _active_seed_text, _tunnel_url_input.text, _room_code_input.text, ProfileStore.default_world_modifiers(), false)
 
 
 func _on_join_quick() -> void:
 	_on_join_p2p_panel(_tunnel_url_input.text, _room_code_input.text)
 
 
-func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, room_code: String, modifiers: Dictionary) -> void:
+func _on_host_p2p_panel(wname: String, seed_txt: String, tunnel_url: String, room_code: String, modifiers: Dictionary, is_load: bool = false) -> void:
 	ProceduralAudio.unlock_audio()
+	if is_load and not SaveManager.has_saved_world(wname):
+		_status_is_default = false
+		if _status_label != null:
+			_status_label.modulate = Color(1.0, 0.45, 0.38)
+			_status_label.text = tr("SAVE_IMPORT_FAILED")
+		return
 	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
 		WebPlatformBridge.request_pointer_lock()
 	_active_world_name = wname
 	_active_seed_text = seed_txt
+	_host_load_saved = is_load
 	_tunnel_url_input.text = tunnel_url
 	_room_code_input.text = room_code
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
@@ -627,10 +751,14 @@ func _on_join_p2p_panel(tunnel_url: String, room_code: String) -> void:
 
 func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> void:
 	if is_host:
-		var w_seed: int = SaveManager.start_new_world(_active_world_name, _active_seed_text)
-		WorldClock.reset_clock(w_seed)
-		ProfileStore.save_world_meta(SaveManager.active_world_name, _active_seed_text, ProfileStore.active_world_modifiers, 1, 0)
-		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+		if _host_load_saved and SaveManager.load_world(_active_world_name):
+			ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+		else:
+			var w_seed: int = SaveManager.start_new_world(_active_world_name, _active_seed_text)
+			WorldClock.reset_clock(w_seed)
+			ProfileStore.save_world_meta(SaveManager.active_world_name, _active_seed_text, ProfileStore.active_world_modifiers, 1, 0)
+			ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+		_host_load_saved = false
 	_begin_world_transition("res://scenes/main_game.tscn")
 
 
@@ -641,15 +769,27 @@ func _on_signaling_failed(reason: String) -> void:
 	_status_label.text = reason
 
 
-func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modifiers: Dictionary) -> void:
+func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modifiers: Dictionary, is_load: bool = false) -> void:
 	ProceduralAudio.unlock_audio()
+	if is_load and not SaveManager.has_saved_world(wname):
+		_status_is_default = false
+		if _status_label != null:
+			_status_label.modulate = Color(1.0, 0.45, 0.38)
+			_status_label.text = tr("SAVE_IMPORT_FAILED")
+		return
 	if DisplayServer.get_name() != "headless" and OS.has_feature("web"):
 		WebPlatformBridge.request_pointer_lock()
 	ProfileStore.active_world_modifiers = modifiers.duplicate(true)
 	_resolve_player_name()
-	var w_seed: int = SaveManager.start_new_world(wname, seed_txt)
-	WorldClock.reset_clock(w_seed)
-	ProfileStore.save_world_meta(SaveManager.active_world_name, seed_txt, modifiers, 1, 0)
+	var w_seed: int = 0
+	if is_load and SaveManager.load_world(wname):
+		w_seed = SaveManager.active_world_seed
+		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
+	else:
+		w_seed = SaveManager.start_new_world(wname, seed_txt)
+		WorldClock.reset_clock(w_seed)
+		ProfileStore.save_world_meta(SaveManager.active_world_name, seed_txt, modifiers, 1, 0)
+		ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
 	if NetworkManager.host_websocket_server(NetworkManager.DEFAULT_WS_PORT, room_code) == OK:
 		EventBus.game_started.emit(w_seed, SaveManager.active_world_name)
 		_begin_world_transition("res://scenes/main_game.tscn")

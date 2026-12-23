@@ -152,6 +152,38 @@ msgstr "Joining room '%s'..."
 msgid "MENU_STATUS_CANCELLED"
 msgstr "Cancelled."
 
+#. Import .vweb
+msgid "MENU_IMPORT_VWEB"
+msgstr "Import .vweb"
+
+#. <New World>
+msgid "MENU_HOST_WORLD_NEW"
+msgstr "<New World>"
+
+#. Import .vweb
+msgid "WORLD_IMPORT_VWEB"
+msgstr "Import .vweb"
+
+#. World to Host
+msgid "WORLD_HOST_SELECT_WORLD"
+msgstr "World to Host"
+
+#. <New World (from Solo tab)>
+msgid "WORLD_NEW_WORLD_OPTION"
+msgstr "<New World (from Solo tab)>"
+
+#. Imported '%s'. Ready to Play or Host P2P.
+msgid "SAVE_IMPORT_OK_FMT"
+msgstr "Imported '%s'. Ready to Play or Host P2P."
+
+#. Failed to import .vweb file (invalid or unreadable).
+msgid "SAVE_IMPORT_FAILED"
+msgstr "Failed to import .vweb file (invalid or unreadable)."
+
+#. Import .vweb World Save
+msgid "SAVE_PICK_VWEB_TITLE"
+msgstr "Import .vweb World Save"
+
 #. REALMS & MULTIPLAYER
 msgid "WORLD_TITLE"
 msgstr "REALMS & MULTIPLAYER"
@@ -1344,9 +1376,29 @@ msgstr "Workbench"
 msgid "PIECE_WOOD_FLOOR"
 msgstr "Wood Floor 2x2"
 
+#. Wood Floor 1x1
+msgid "PIECE_WOOD_FLOOR_1X1"
+msgstr "Wood Floor 1x1"
+
 #. Wood Wall
 msgid "PIECE_WOOD_WALL"
 msgstr "Wood Wall"
+
+#. Wood Half Wall
+msgid "PIECE_WOOD_HALF_WALL"
+msgstr "Wood Half Wall"
+
+#. Wood Stairs
+msgid "PIECE_WOOD_STAIR"
+msgstr "Wood Stairs"
+
+#. Wood Ladder
+msgid "PIECE_WOOD_LADDER"
+msgstr "Wood Ladder"
+
+#. Stone Stairs
+msgid "PIECE_STONE_STAIR"
+msgstr "Stone Stairs"
 
 #. Wood Beam 2m
 msgid "PIECE_WOOD_POST"
@@ -1355,6 +1407,14 @@ msgstr "Wood Beam 2m"
 #. Thatch Roof 2x2
 msgid "PIECE_WOOD_ROOF"
 msgstr "Thatch Roof 2x2"
+
+#. Thatch Roof 26°
+msgid "PIECE_WOOD_ROOF_26"
+msgstr "Thatch Roof 26°"
+
+#. Thatch Roof 45°
+msgid "PIECE_WOOD_ROOF_45"
+msgstr "Thatch Roof 45°"
 
 #. Core Wood Pole 4m
 msgid "PIECE_CORE_WOOD_POLE"
@@ -1408,6 +1468,14 @@ msgstr "Viking Bed"
 msgid "PIECE_DEER_RUG"
 msgstr "Deer Hide Rug"
 
+#. Wood Table
+msgid "PIECE_WOOD_TABLE"
+msgstr "Wood Table"
+
+#. Wood Bench
+msgid "PIECE_WOOD_BENCH"
+msgstr "Wood Bench"
+
 #. Forge
 msgid "PIECE_FORGE"
 msgstr "Forge"
@@ -1423,6 +1491,14 @@ msgstr "Black Forge"
 #. Wooden Chest
 msgid "PIECE_WOOD_CHEST"
 msgstr "Wooden Chest"
+
+#. Iron-Reinforced Chest
+msgid "PIECE_REINFORCED_CHEST"
+msgstr "Iron-Reinforced Chest"
+
+#. Blackmetal Chest
+msgid "PIECE_BLACKMETAL_CHEST"
+msgstr "Blackmetal Chest"
 
 #. Cauldron
 msgid "PIECE_CAULDRON"

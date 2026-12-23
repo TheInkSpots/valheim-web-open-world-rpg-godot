@@ -452,5 +452,43 @@ func import_vweb_json(json_text: String) -> bool:
 	return apply_save_payload(parsed as Dictionary)
 
 
+## Imports a `.vweb` save from raw bytes (accepts both JSON text and Godot binary `store_var` `.vweb`),
+## applies it, and persists it into the active storage backend so it appears in saved worlds lists.
+func import_vweb_bytes(bytes: PackedByteArray) -> bool:
+	if bytes.is_empty():
+		return false
+	var payload: Dictionary = {}
+	var first_idx: int = 0
+	while first_idx < bytes.size() and bytes[first_idx] in [32, 9, 10, 13]:
+		first_idx += 1
+	if first_idx < bytes.size() and bytes[first_idx] == 123: # '{' JSON object
+		var text: String = bytes.get_string_from_utf8()
+		var parsed: Variant = JSON.parse_string(text)
+		if parsed is Dictionary:
+			payload = parsed as Dictionary
+	if payload.is_empty() and bytes.size() > 4:
+		var spb: StreamPeerBuffer = StreamPeerBuffer.new()
+		spb.data_array = bytes.slice(0, 4)
+		var decl_len: int = spb.get_u32()
+		if decl_len == bytes.size() - 4:
+			var raw_val: Variant = bytes_to_var(bytes.slice(4))
+			if raw_val is Dictionary:
+				payload = raw_val as Dictionary
+	if payload.is_empty() or not payload.has("world_seed"):
+		return false
+	if not apply_save_payload(payload):
+		return false
+	return save_world(player_state)
+
+
+## Imports a `.vweb` / `.json` save file from disk (supports both JSON text and binary `store_var`),
+## applies it, and persists it into the active storage backend.
+func import_vweb_file(path: String) -> bool:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return false
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	return import_vweb_bytes(bytes)
+
+
 func _sanitize_world_name(raw: String) -> String:
 	return SaveNamePolicy.sanitize(raw, "Midgard")

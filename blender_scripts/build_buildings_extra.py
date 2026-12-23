@@ -78,12 +78,101 @@ def build_all():
         add_bm_box(bm, (0.0, -0.82, 0.04), (2.0, 0.14, 0.08), mat_index=1),
         add_bm_box(bm, (0.0, 0.82, 0.04), (2.0, 0.14, 0.08), mat_index=1),
     ), [wood, core])
+    _export("buildings/structures/wood_floor_1x1.glb", "WoodFloor1x1", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.10), (1.0, 1.0, 0.18), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.0, -0.38, 0.04), (1.0, 0.12, 0.08), mat_index=1),
+        add_bm_box(bm, (0.0, 0.38, 0.04), (1.0, 0.12, 0.08), mat_index=1),
+    ), [wood, core])
     _export("buildings/structures/wood_wall.glb", "WoodWall", lambda bm: (
         add_bm_box(bm, (0.0, 0.0, 1.0), (2.0, 0.20, 2.0), bevel=0.02, mat_index=0),
         add_bm_box(bm, (-0.90, 0.0, 1.0), (0.18, 0.24, 2.0), bevel=0.02, mat_index=1),
         add_bm_box(bm, (0.90, 0.0, 1.0), (0.18, 0.24, 2.0), bevel=0.02, mat_index=1),
         add_bm_box(bm, (0.0, 0.0, 1.92), (2.0, 0.24, 0.16), bevel=0.02, mat_index=1),
     ), [wood, core])
+    _export("buildings/structures/wood_half_wall.glb", "WoodHalfWall", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.50), (2.0, 0.20, 1.0), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (-0.90, 0.0, 0.50), (0.18, 0.24, 1.0), bevel=0.02, mat_index=1),
+        add_bm_box(bm, (0.90, 0.0, 0.50), (0.18, 0.24, 1.0), bevel=0.02, mat_index=1),
+        add_bm_box(bm, (0.0, 0.0, 0.94), (2.0, 0.24, 0.12), bevel=0.02, mat_index=1),
+    ), [wood, core])
+
+    def _build_wood_stair(bm):
+        steps = 8
+        for i in range(steps):
+            t = (i + 0.5) / steps
+            sy = -1.0 + t * 2.0
+            sz = (i + 0.5) * (2.0 / steps)
+            add_bm_box(bm, (0.0, sy, sz), (1.88, 0.28, 0.12), bevel=0.015, mat_index=0)
+        for sx in (-0.92, 0.92):
+            add_bm_box(bm, (sx, 0.0, 0.96), (0.14, 2.78, 0.26), rot_euler=(math.radians(45.0), 0.0, 0.0), bevel=0.02, mat_index=1)
+
+    _export("buildings/structures/wood_stair.glb", "WoodStair", _build_wood_stair, [wood, core])
+
+    def _build_wood_ladder(bm):
+        for sx in (-0.42, 0.42):
+            add_bm_box(bm, (sx, 0.0, 1.0), (0.12, 2.82, 0.14), rot_euler=(math.radians(45.0), 0.0, 0.0), bevel=0.015, mat_index=1)
+        rungs = 8
+        for i in range(rungs):
+            t = (i + 0.5) / rungs
+            sy = -1.0 + t * 2.0
+            sz = (i + 0.5) * (2.0 / rungs)
+            add_bm_box(bm, (0.0, sy, sz), (0.86, 0.18, 0.07), bevel=0.01, mat_index=0)
+
+    _export("buildings/structures/wood_ladder.glb", "WoodLadder", _build_wood_ladder, [wood, core])
+
+    def _build_stone_stair(bm):
+        steps = 6
+        step_h = 2.0 / steps
+        step_d = 2.0 / steps
+        for i in range(steps):
+            h = (i + 1) * step_h
+            sy = -1.0 + (i + 0.5) * step_d
+            add_bm_box(bm, (0.0, sy, h * 0.5), (2.0, step_d + 0.02, h), bevel=0.025, mat_index=0)
+
+    _export("buildings/structures/stone_stair.glb", "StoneStair", _build_stone_stair, [stone])
+
+    _export("buildings/structures/wood_roof_26.glb", "WoodRoof26", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.52), (2.10, 2.34, 0.24), rot_euler=(math.radians(26.565), 0.0, 0.0), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (-0.96, 0.0, 0.40), (0.14, 2.34, 0.14), rot_euler=(math.radians(26.565), 0.0, 0.0), mat_index=1),
+        add_bm_box(bm, (0.96, 0.0, 0.40), (0.14, 2.34, 0.14), rot_euler=(math.radians(26.565), 0.0, 0.0), mat_index=1),
+    ), [thatch, core])
+    _export("buildings/structures/wood_roof_45.glb", "WoodRoof45", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 1.02), (2.10, 2.94, 0.24), rot_euler=(math.radians(45.0), 0.0, 0.0), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (-0.96, 0.0, 0.90), (0.14, 2.94, 0.14), rot_euler=(math.radians(45.0), 0.0, 0.0), mat_index=1),
+        add_bm_box(bm, (0.96, 0.0, 0.90), (0.14, 2.94, 0.14), rot_euler=(math.radians(45.0), 0.0, 0.0), mat_index=1),
+    ), [thatch, core])
+
+    # Furniture: Table, Bench, Larger Chests
+    bm_green = ((42, 76, 62), 0.36, 0.78, None, 1.0, "noise", 128, 412)
+    _export("buildings/furniture/wood_table.glb", "WoodTable", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.76), (1.96, 1.06, 0.10), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 0.26), (1.68, 0.22, 0.08), mat_index=1),
+        add_bm_box(bm, (-0.78, 0.0, 0.36), (0.14, 0.86, 0.72), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.78, 0.0, 0.36), (0.14, 0.86, 0.72), bevel=0.015, mat_index=1),
+    ), [wood, core])
+    _export("buildings/furniture/wood_bench.glb", "WoodBench", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.44), (1.76, 0.46, 0.09), bevel=0.02, mat_index=0),
+        add_bm_box(bm, (-0.66, 0.0, 0.20), (0.14, 0.40, 0.40), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.66, 0.0, 0.20), (0.14, 0.40, 0.40), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.0, 0.0, 0.18), (1.28, 0.12, 0.07), mat_index=1),
+    ), [wood, core])
+    _export("buildings/furniture/reinforced_chest.glb", "ReinforcedChest", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.30), (1.34, 0.80, 0.60), bevel=0.025, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 0.69), (1.38, 0.84, 0.22), bevel=0.05, mat_index=0, taper_top=0.84),
+        add_bm_box(bm, (-0.52, 0.0, 0.44), (0.10, 0.88, 0.80), bevel=0.01, mat_index=1),
+        add_bm_box(bm, (0.0, 0.0, 0.44), (0.09, 0.88, 0.80), bevel=0.01, mat_index=1),
+        add_bm_box(bm, (0.52, 0.0, 0.44), (0.10, 0.88, 0.80), bevel=0.01, mat_index=1),
+        add_bm_box(bm, (0.0, 0.44, 0.56), (0.18, 0.07, 0.20), bevel=0.01, mat_index=2),
+    ), [core, iron, brass])
+    _export("buildings/furniture/blackmetal_chest.glb", "BlackmetalChest", lambda bm: (
+        add_bm_box(bm, (0.0, 0.0, 0.32), (1.44, 0.84, 0.64), bevel=0.03, mat_index=0),
+        add_bm_box(bm, (0.0, 0.0, 0.73), (1.48, 0.88, 0.24), bevel=0.05, mat_index=0, taper_top=0.82),
+        add_bm_box(bm, (-0.60, 0.0, 0.46), (0.12, 0.92, 0.84), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (-0.20, 0.0, 0.46), (0.09, 0.92, 0.84), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.20, 0.0, 0.46), (0.09, 0.92, 0.84), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.60, 0.0, 0.46), (0.12, 0.92, 0.84), bevel=0.015, mat_index=1),
+        add_bm_box(bm, (0.0, 0.46, 0.58), (0.22, 0.08, 0.24), bevel=0.015, mat_index=2),
+    ), [marble, bm_green, brass])
     _export("buildings/structures/wood_post.glb", "WoodPost", lambda bm: (
         add_bm_box(bm, (0.0, 0.0, 1.0), (0.28, 0.28, 2.0), bevel=0.03, mat_index=0),
     ), [core])

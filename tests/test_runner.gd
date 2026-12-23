@@ -1042,7 +1042,7 @@ func _test_v5_features() -> void:
 		var tex: Texture2D = ItemIconLibrary.get_build_icon(pid)
 		if tex == null or tex.get_size() != Vector2(64, 64):
 			bad_icon += 1
-	_assert(total_pieces == 51 and missing_emoji == 0 and bad_icon == 0, "All 51 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
+	_assert(total_pieces == 62 and missing_emoji == 0 and bad_icon == 0, "All 62 build pieces have emoji metadata and 64x64 Blender icons (%d/%d, bad=%d)" % [total_pieces - bad_icon, total_pieces, bad_icon])
 
 	# 2. BuildMenu UI layout (1280x720), category filter, focus & selection signal
 	var bm: BuildMenu = BuildMenu.new()
@@ -1056,7 +1056,7 @@ func _test_v5_features() -> void:
 	bm.set_category(&"ship")
 	await get_tree().process_frame
 	var ship_count: int = bm._grid.get_child_count()
-	_assert(all_count == 51 and ship_count == 4, "BuildMenu category filter switches All(51) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
+	_assert(all_count == 62 and ship_count == 4, "BuildMenu category filter switches All(62) -> Vessels(4) (%d -> %d)" % [all_count, ship_count])
 	bm.set_category(&"all")
 	await get_tree().process_frame
 	bm.open_menu()
@@ -1485,7 +1485,7 @@ func _test_v7_features() -> void:
 	var loaded_cfg: Dictionary = ProfileStore.load_settings()
 	var ok_cfg: bool = is_equal_approx(float(loaded_cfg["audio"]["master"]), 0.55)
 	ProfileStore.save_settings(prev_cfg)
-	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 51, "ProfileStore round-trips character/settings & build_pieces is 51")
+	_assert(ok_char and ok_cfg and ItemDatabase.build_pieces.size() == 62, "ProfileStore round-trips character/settings & build_pieces is 62")
 
 	# 9. Shared animation libraries: directional clips, zero :Root drift, Attack_1 method events
 	var loco_lib: AnimationLibrary = load("res://assets/animations/humanoid_locomotion.res") as AnimationLibrary
@@ -3103,6 +3103,94 @@ func _test_v13_features() -> void:
 	inv_ui.queue_free()
 	stab_p.queue_free()
 	await get_tree().process_frame
+
+	# Item 9: Stairs, ladders & larger chests (24 / 32 slots)
+	var bm_chest: BuildPiece = BuildPiece.new()
+	bm_chest.setup("test_bm_chest", ItemDatabase.get_build_piece(&"blackmetal_chest"))
+	add_child(bm_chest)
+	var rf_chest: BuildPiece = BuildPiece.new()
+	rf_chest.setup("test_rf_chest", ItemDatabase.get_build_piece(&"reinforced_chest"))
+	add_child(rf_chest)
+	var stair_bp: BuildPiece = BuildPiece.new()
+	stair_bp.setup("test_stair", ItemDatabase.get_build_piece(&"wood_stair"))
+	add_child(stair_bp)
+	await get_tree().process_frame
+	var all_ids: Array[StringName] = [&"wood", &"stone", &"flint", &"leather_scraps", &"deer_hide", &"resin", &"core_wood", &"copper", &"tin", &"bronze", &"iron", &"silver", &"black_metal", &"coal", &"surtling_core", &"flax", &"barley", &"honey", &"raspberry", &"blueberry", &"carrot", &"turnip", &"onion", &"raw_meat", &"fine_wood", &"obsidian"]
+	for ii: int in range(all_ids.size()):
+		bm_chest.deposit_to_chest(all_ids[ii], 1)
+	var chest_cap_ok: bool = rf_chest.get_chest_capacity() == 24 and bm_chest.get_chest_capacity() == 32 and bm_chest.chest_items.size() == 26
+	var inv_c: InventoryScreen = InventoryScreen.new()
+	add_child(inv_c)
+	var cp_p: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(cp_p)
+	await get_tree().process_frame
+	inv_c.bind_player(cp_p)
+	inv_c._active_chest = bm_chest
+	inv_c._refresh_chest_panel()
+	var grid_ok: bool = inv_c._chest_grid.columns == 6 and inv_c._chest_grid.get_child_count() == 32
+	var stair_col_ok: bool = false
+	for ch: Node in stair_bp.get_children():
+		if ch is CollisionShape3D and (ch as CollisionShape3D).rotation.x > 0.5:
+			stair_col_ok = true
+	_assert(chest_cap_ok and grid_ok and stair_col_ok, "Item 9: Larger chests (24/32 slots, 6-col UI) and sloped stair collider work (cap=%s grid=%s stair=%s)" % [str(chest_cap_ok), str(grid_ok), str(stair_col_ok)])
+	inv_c.queue_free()
+	cp_p.queue_free()
+	bm_chest.queue_free()
+	rf_chest.queue_free()
+	stair_bp.queue_free()
+	await get_tree().process_frame
+
+	# Item 10: Import .vweb (JSON + binary) & Host P2P from saved world preserves seed/deltas
+	var prev_world_name: String = SaveManager.active_world_name
+	var prev_world_seed: int = SaveManager.active_world_seed
+	var prev_deltas: Dictionary = SaveManager.world_deltas.duplicate(true)
+	var prev_clock_day: int = WorldClock.day_number
+	var tmp_dir: String = "user://test_item10_saves/"
+	_cleanup_test_dir(tmp_dir)
+	var prev_backend: SaveStorageBackend = SaveManager.storage
+	var tmp_backend: DiskSaveBackend = DiskSaveBackend.new(tmp_dir)
+	SaveManager.storage = tmp_backend
+	var test_wname: String = "ImportCoopTest"
+	var test_seed: int = SaveManager.start_new_world(test_wname, "VALHALLA-99")
+	SaveManager.world_deltas["placed_buildings"] = [{"uid": "bld_keep_1", "piece_id": "wood_wall", "pos": [1.0, 0.0, 1.0], "rot_y": 0.0}]
+	WorldClock.day_number = 7
+	SaveManager.save_world({})
+	var json_txt: String = SaveManager.export_vweb_json({})
+	var json_path: String = tmp_dir + "exported.vweb"
+	var jf: FileAccess = FileAccess.open(json_path, FileAccess.WRITE)
+	jf.store_string(json_txt)
+	jf.close()
+	var bin_path: String = tmp_backend.path_for(test_wname)
+	var bin_bytes: PackedByteArray = FileAccess.get_file_as_bytes(bin_path)
+	var bad_bytes_rejected: bool = not SaveManager.import_vweb_bytes("not a save".to_utf8_buffer())
+	SaveManager.delete_saved_world(test_wname)
+	var imp_bin_ok: bool = SaveManager.import_vweb_bytes(bin_bytes) and SaveManager.has_saved_world(test_wname) and SaveManager.active_world_seed == test_seed and (SaveManager.world_deltas["placed_buildings"] as Array).size() == 1
+	SaveManager.delete_saved_world(test_wname)
+	var imp_json_file_ok: bool = SaveManager.import_vweb_file(json_path) and SaveManager.has_saved_world(test_wname) and SaveManager.active_world_seed == test_seed
+	ProfileStore.save_world_meta(test_wname, "VALHALLA-99", ProfileStore.default_world_modifiers(), 7, 0)
+	var mm10: Control = (load("res://features/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	add_child(mm10)
+	await get_tree().process_frame
+	mm10.set(&"_active_world_name", test_wname)
+	mm10.set(&"_active_seed_text", "WRONG-SEED")
+	mm10.set(&"_host_load_saved", true)
+	# Corrupt active in-memory state first to prove _on_signaling_room_ready loads saved file instead of resetting.
+	SaveManager.start_new_world("OtherTemp", "OTHER-01")
+	mm10.call(&"_on_signaling_room_ready", true, "TEST-01", "room1")
+	var host_kept_save: bool = SaveManager.active_world_name == test_wname and SaveManager.active_world_seed == test_seed and (SaveManager.world_deltas["placed_buildings"] as Array).size() == 1
+	var host_opt: OptionButton = mm10.get(&"_host_world_opt") as OptionButton
+	var has_host_ui: bool = host_opt != null and mm10.get(&"_import_vweb_btn") != null and host_opt.item_count >= 2
+	var wp10: WorldSelectPanel = mm10.get(&"_world_panel") as WorldSelectPanel
+	var wp_ok: bool = wp10 != null and wp10.get(&"_host_world_opt") != null and (wp10.get(&"_host_world_opt") as OptionButton).item_count >= 2
+	mm10.queue_free()
+	SaveManager.storage = prev_backend
+	SaveManager.active_world_name = prev_world_name
+	SaveManager.active_world_seed = prev_world_seed
+	SaveManager.world_deltas = prev_deltas
+	WorldClock.day_number = prev_clock_day
+	_cleanup_test_dir(tmp_dir)
+	await get_tree().process_frame
+	_assert(bad_bytes_rejected and imp_bin_ok and imp_json_file_ok and host_kept_save and has_host_ui and wp_ok, "Item 10: .vweb import (JSON/binary/invalid guard) & Host P2P loads saved world without reset (bin=%s json=%s host=%s ui=%s wp=%s)" % [str(imp_bin_ok), str(imp_json_file_ok), str(host_kept_save), str(has_host_ui), str(wp_ok)])
 
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:

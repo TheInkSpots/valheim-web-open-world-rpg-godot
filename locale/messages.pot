@@ -152,6 +152,38 @@ msgstr ""
 msgid "MENU_STATUS_CANCELLED"
 msgstr ""
 
+#. Import .vweb
+msgid "MENU_IMPORT_VWEB"
+msgstr ""
+
+#. <New World>
+msgid "MENU_HOST_WORLD_NEW"
+msgstr ""
+
+#. Import .vweb
+msgid "WORLD_IMPORT_VWEB"
+msgstr ""
+
+#. World to Host
+msgid "WORLD_HOST_SELECT_WORLD"
+msgstr ""
+
+#. <New World (from Solo tab)>
+msgid "WORLD_NEW_WORLD_OPTION"
+msgstr ""
+
+#. Imported '%s'. Ready to Play or Host P2P.
+msgid "SAVE_IMPORT_OK_FMT"
+msgstr ""
+
+#. Failed to import .vweb file (invalid or unreadable).
+msgid "SAVE_IMPORT_FAILED"
+msgstr ""
+
+#. Import .vweb World Save
+msgid "SAVE_PICK_VWEB_TITLE"
+msgstr ""
+
 #. REALMS & MULTIPLAYER
 msgid "WORLD_TITLE"
 msgstr ""
@@ -1344,8 +1376,28 @@ msgstr ""
 msgid "PIECE_WOOD_FLOOR"
 msgstr ""
 
+#. Wood Floor 1x1
+msgid "PIECE_WOOD_FLOOR_1X1"
+msgstr ""
+
 #. Wood Wall
 msgid "PIECE_WOOD_WALL"
+msgstr ""
+
+#. Wood Half Wall
+msgid "PIECE_WOOD_HALF_WALL"
+msgstr ""
+
+#. Wood Stairs
+msgid "PIECE_WOOD_STAIR"
+msgstr ""
+
+#. Wood Ladder
+msgid "PIECE_WOOD_LADDER"
+msgstr ""
+
+#. Stone Stairs
+msgid "PIECE_STONE_STAIR"
 msgstr ""
 
 #. Wood Beam 2m
@@ -1354,6 +1406,14 @@ msgstr ""
 
 #. Thatch Roof 2x2
 msgid "PIECE_WOOD_ROOF"
+msgstr ""
+
+#. Thatch Roof 26°
+msgid "PIECE_WOOD_ROOF_26"
+msgstr ""
+
+#. Thatch Roof 45°
+msgid "PIECE_WOOD_ROOF_45"
 msgstr ""
 
 #. Core Wood Pole 4m
@@ -1408,6 +1468,14 @@ msgstr ""
 msgid "PIECE_DEER_RUG"
 msgstr ""
 
+#. Wood Table
+msgid "PIECE_WOOD_TABLE"
+msgstr ""
+
+#. Wood Bench
+msgid "PIECE_WOOD_BENCH"
+msgstr ""
+
 #. Forge
 msgid "PIECE_FORGE"
 msgstr ""
@@ -1422,6 +1490,14 @@ msgstr ""
 
 #. Wooden Chest
 msgid "PIECE_WOOD_CHEST"
+msgstr ""
+
+#. Iron-Reinforced Chest
+msgid "PIECE_REINFORCED_CHEST"
+msgstr ""
+
+#. Blackmetal Chest
+msgid "PIECE_BLACKMETAL_CHEST"
 msgstr ""
 
 #. Cauldron

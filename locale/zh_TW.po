@@ -152,6 +152,38 @@ msgstr "正在加入房間「%s」..."
 msgid "MENU_STATUS_CANCELLED"
 msgstr "已取消。"
 
+#. Import .vweb
+msgid "MENU_IMPORT_VWEB"
+msgstr "匯入 .vweb"
+
+#. <New World>
+msgid "MENU_HOST_WORLD_NEW"
+msgstr "<新世界>"
+
+#. Import .vweb
+msgid "WORLD_IMPORT_VWEB"
+msgstr "匯入 .vweb"
+
+#. World to Host
+msgid "WORLD_HOST_SELECT_WORLD"
+msgstr "要開房的世界"
+
+#. <New World (from Solo tab)>
+msgid "WORLD_NEW_WORLD_OPTION"
+msgstr "<新世界 (使用單人分頁設定)>"
+
+#. Imported '%s'. Ready to Play or Host P2P.
+msgid "SAVE_IMPORT_OK_FMT"
+msgstr "已匯入「%s」，可開始單人遊戲或 P2P 開房。"
+
+#. Failed to import .vweb file (invalid or unreadable).
+msgid "SAVE_IMPORT_FAILED"
+msgstr "匯入 .vweb 檔案失敗 (格式無效或無法讀取)。"
+
+#. Import .vweb World Save
+msgid "SAVE_PICK_VWEB_TITLE"
+msgstr "匯入 .vweb 世界存檔"
+
 #. REALMS & MULTIPLAYER
 msgid "WORLD_TITLE"
 msgstr "世界與多人連線"
@@ -1344,9 +1376,29 @@ msgstr "工作台"
 msgid "PIECE_WOOD_FLOOR"
 msgstr "木地板 2x2"
 
+#. Wood Floor 1x1
+msgid "PIECE_WOOD_FLOOR_1X1"
+msgstr "木地板 1x1"
+
 #. Wood Wall
 msgid "PIECE_WOOD_WALL"
 msgstr "木牆"
+
+#. Wood Half Wall
+msgid "PIECE_WOOD_HALF_WALL"
+msgstr "半高木牆"
+
+#. Wood Stairs
+msgid "PIECE_WOOD_STAIR"
+msgstr "木階梯"
+
+#. Wood Ladder
+msgid "PIECE_WOOD_LADDER"
+msgstr "木梯"
+
+#. Stone Stairs
+msgid "PIECE_STONE_STAIR"
+msgstr "石階梯"
 
 #. Wood Beam 2m
 msgid "PIECE_WOOD_POST"
@@ -1355,6 +1407,14 @@ msgstr "木樑 2m"
 #. Thatch Roof 2x2
 msgid "PIECE_WOOD_ROOF"
 msgstr "茅草屋頂 2x2"
+
+#. Thatch Roof 26°
+msgid "PIECE_WOOD_ROOF_26"
+msgstr "茅草屋頂 26°"
+
+#. Thatch Roof 45°
+msgid "PIECE_WOOD_ROOF_45"
+msgstr "茅草屋頂 45°"
 
 #. Core Wood Pole 4m
 msgid "PIECE_CORE_WOOD_POLE"
@@ -1408,6 +1468,14 @@ msgstr "維京床"
 msgid "PIECE_DEER_RUG"
 msgstr "鹿皮地毯"
 
+#. Wood Table
+msgid "PIECE_WOOD_TABLE"
+msgstr "木桌"
+
+#. Wood Bench
+msgid "PIECE_WOOD_BENCH"
+msgstr "木長凳"
+
 #. Forge
 msgid "PIECE_FORGE"
 msgstr "鍛爐"
@@ -1423,6 +1491,14 @@ msgstr "黑鐵鍛爐"
 #. Wooden Chest
 msgid "PIECE_WOOD_CHEST"
 msgstr "木箱"
+
+#. Iron-Reinforced Chest
+msgid "PIECE_REINFORCED_CHEST"
+msgstr "鐵加固箱"
+
+#. Blackmetal Chest
+msgid "PIECE_BLACKMETAL_CHEST"
+msgstr "黑金屬箱"
 
 #. Cauldron
 msgid "PIECE_CAULDRON"

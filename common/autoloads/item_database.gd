@@ -434,7 +434,12 @@ func _populate_recipes() -> void:
 const BUILD_PIECE_EMOJIS: Dictionary = {
 	&"workbench": "🔨",
 	&"wood_floor": "🪵",
+	&"wood_floor_1x1": "🪵",
 	&"wood_wall": "🪵",
+	&"wood_half_wall": "🪵",
+	&"wood_stair": "🪜",
+	&"wood_ladder": "🪜",
+	&"stone_stair": "🧱",
 	&"wood_post": "🪵",
 	&"wood_beam_h": "🪵",
 	&"wood_beam_26": "🪵",
@@ -442,6 +447,8 @@ const BUILD_PIECE_EMOJIS: Dictionary = {
 	&"wood_pole_1m": "🪵",
 	&"wood_pole_4m": "🪵",
 	&"wood_roof": "🏠",
+	&"wood_roof_26": "🏠",
+	&"wood_roof_45": "🏠",
 	&"core_wood_pole": "🪵",
 	&"core_wood_beam_h": "🪵",
 	&"core_wood_beam_26": "🪵",
@@ -460,10 +467,14 @@ const BUILD_PIECE_EMOJIS: Dictionary = {
 	&"campfire": "🔥",
 	&"bed": "🛏️",
 	&"deer_rug": "🦌",
+	&"wood_table": "🪵",
+	&"wood_bench": "🪑",
 	&"forge": "⚒️",
 	&"stonecutter": "🪨",
 	&"black_forge": "⚒️",
 	&"wood_chest": "📦",
+	&"reinforced_chest": "🧰",
+	&"blackmetal_chest": "🗄️",
 	&"cauldron": "🍲",
 	&"artisan_table": "📐",
 	&"chopping_block": "🪓",
@@ -520,6 +531,17 @@ func _populate_build_pieces() -> void:
 	_add_piece(p)
 
 	p = BuildPieceData.new()
+	p.id = &"wood_floor_1x1"
+	p.display_name = "Wood Floor 1x1"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.0, 0.2, 1.0)
+	p.cost = {&"wood": 1}
+	p.required_station = &"workbench"
+	p.color = Color(0.56, 0.38, 0.22)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
 	p.id = &"wood_wall"
 	p.display_name = "Wood Wall"
 	p.category = BuildPieceData.PieceCategory.STRUCTURE
@@ -528,6 +550,55 @@ func _populate_build_pieces() -> void:
 	p.cost = {&"wood": 2}
 	p.required_station = &"workbench"
 	p.color = Color(0.52, 0.35, 0.20)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_half_wall"
+	p.display_name = "Wood Half Wall"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 1.0, 0.24)
+	p.cost = {&"wood": 1}
+	p.required_station = &"workbench"
+	p.color = Color(0.52, 0.35, 0.20)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_stair"
+	p.display_name = "Wood Stairs"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 2.0, 2.0)
+	p.cost = {&"wood": 4}
+	p.required_station = &"workbench"
+	p.is_stair = true
+	p.color = Color(0.54, 0.36, 0.20)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_ladder"
+	p.display_name = "Wood Ladder"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.0, 2.0, 2.0)
+	p.cost = {&"wood": 2}
+	p.required_station = &"workbench"
+	p.is_stair = true
+	p.color = Color(0.50, 0.34, 0.18)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"stone_stair"
+	p.display_name = "Stone Stairs"
+	p.category = BuildPieceData.PieceCategory.STRUCTURE
+	p.material_tier = BuildPieceData.MaterialTier.STONE
+	p.size = Vector3(2.0, 2.0, 2.0)
+	p.max_hp = 900.0
+	p.cost = {&"stone": 8}
+	p.required_station = &"stonecutter"
+	p.is_stair = true
+	p.color = Color(0.52, 0.54, 0.58)
+	p.texture_key = &"stone"
 	_add_piece(p)
 
 	p = BuildPieceData.new()
@@ -577,6 +648,30 @@ func _populate_build_pieces() -> void:
 	p.required_station = &"workbench"
 	p.is_roof = true
 	p.color = Color(0.68, 0.56, 0.30)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_roof_26"
+	p.display_name = "Thatch Roof 26°"
+	p.category = BuildPieceData.PieceCategory.ROOF
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.1, 1.0, 2.1)
+	p.cost = {&"wood": 2}
+	p.required_station = &"workbench"
+	p.is_roof = true
+	p.color = Color(0.68, 0.56, 0.30)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_roof_45"
+	p.display_name = "Thatch Roof 45°"
+	p.category = BuildPieceData.PieceCategory.ROOF
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.1, 2.0, 2.1)
+	p.cost = {&"wood": 2}
+	p.required_station = &"workbench"
+	p.is_roof = true
+	p.color = Color(0.66, 0.54, 0.28)
 	_add_piece(p)
 
 	p = BuildPieceData.new()
@@ -747,6 +842,32 @@ func _populate_build_pieces() -> void:
 	_add_piece(p)
 
 	p = BuildPieceData.new()
+	p.id = &"wood_table"
+	p.display_name = "Wood Table"
+	p.category = BuildPieceData.PieceCategory.FURNITURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(2.0, 0.82, 1.1)
+	p.cost = {&"wood": 6}
+	p.required_station = &"workbench"
+	p.comfort_bonus = 1
+	p.comfort_group = &"table"
+	p.color = Color(0.56, 0.38, 0.22)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"wood_bench"
+	p.display_name = "Wood Bench"
+	p.category = BuildPieceData.PieceCategory.FURNITURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD
+	p.size = Vector3(1.8, 0.50, 0.55)
+	p.cost = {&"wood": 4}
+	p.required_station = &"workbench"
+	p.comfort_bonus = 1
+	p.comfort_group = &"bench"
+	p.color = Color(0.52, 0.35, 0.20)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
 	p.id = &"forge"
 	p.display_name = "Forge"
 	p.category = BuildPieceData.PieceCategory.CRAFTING
@@ -793,7 +914,36 @@ func _populate_build_pieces() -> void:
 	p.cost = {&"wood": 10}
 	p.required_station = &"workbench"
 	p.is_chest = true
+	p.chest_slots = 10
 	p.color = Color(0.52, 0.34, 0.18)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"reinforced_chest"
+	p.display_name = "Iron-Reinforced Chest"
+	p.category = BuildPieceData.PieceCategory.FURNITURE
+	p.material_tier = BuildPieceData.MaterialTier.WOOD_IRON
+	p.size = Vector3(1.4, 0.85, 0.85)
+	p.max_hp = 500.0
+	p.cost = {&"wood": 10, &"iron": 2}
+	p.required_station = &"forge"
+	p.is_chest = true
+	p.chest_slots = 24
+	p.color = Color(0.42, 0.34, 0.28)
+	_add_piece(p)
+
+	p = BuildPieceData.new()
+	p.id = &"blackmetal_chest"
+	p.display_name = "Blackmetal Chest"
+	p.category = BuildPieceData.PieceCategory.FURNITURE
+	p.material_tier = BuildPieceData.MaterialTier.BLACK_MARBLE
+	p.size = Vector3(1.5, 0.90, 0.90)
+	p.max_hp = 900.0
+	p.cost = {&"wood": 10, &"black_metal": 6}
+	p.required_station = &"artisan_table"
+	p.is_chest = true
+	p.chest_slots = 32
+	p.color = Color(0.24, 0.34, 0.28)
 	_add_piece(p)
 
 	p = BuildPieceData.new()

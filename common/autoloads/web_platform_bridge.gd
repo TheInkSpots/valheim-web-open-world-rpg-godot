@@ -20,6 +20,8 @@ var _last_blocked_notice_ms: int = -100000
 var _visibility_cb: JavaScriptObject
 var _beforeunload_cb: JavaScriptObject
 var _contextmenu_cb: JavaScriptObject
+var _file_pick_cb: JavaScriptObject
+var _file_pick_handler: Callable = Callable()
 
 
 func _ready() -> void:
@@ -147,6 +149,53 @@ func copy_to_clipboard(text: String) -> void:
 		var nav: JavaScriptObject = JavaScriptBridge.get_interface("navigator")
 		if nav != null and nav.clipboard != null:
 			nav.clipboard.writeText(text)
+
+
+## Opens a browser `<input type="file">` picker for `.vweb` / `.json` saves and calls
+## `on_loaded.call(filename: String, bytes: PackedByteArray)` when the player selects a file.
+func pick_vweb_file(on_loaded: Callable) -> void:
+	if not OS.has_feature("web"):
+		return
+	_file_pick_handler = on_loaded
+	if _file_pick_cb == null:
+		_file_pick_cb = JavaScriptBridge.create_callback(_on_web_file_picked)
+		var win: JavaScriptObject = JavaScriptBridge.get_interface("window")
+		if win != null:
+			win.valheimOnVwebPicked = _file_pick_cb
+	JavaScriptBridge.eval("""
+(function() {
+	var inp = document.createElement('input');
+	inp.type = 'file';
+	inp.accept = '.vweb,.json';
+	inp.onchange = function() {
+		if (!inp.files || !inp.files[0]) return;
+		var file = inp.files[0];
+		var reader = new FileReader();
+		reader.onload = function(e) {
+			var arr = new Uint8Array(e.target.result);
+			var bin = '';
+			var chunk = 0x8000;
+			for (var i = 0; i < arr.length; i += chunk) {
+				bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+			}
+			if (window.valheimOnVwebPicked) {
+				window.valheimOnVwebPicked(file.name, btoa(bin));
+			}
+		};
+		reader.readAsArrayBuffer(file);
+	};
+	inp.click();
+})();
+""", true)
+
+
+func _on_web_file_picked(args: Array) -> void:
+	if not _file_pick_handler.is_valid() or args.size() < 2:
+		return
+	var fname: String = String(args[0])
+	var b64: String = String(args[1])
+	var bytes: PackedByteArray = Marshalls.base64_to_raw(b64)
+	_file_pick_handler.call(fname, bytes)
 
 
 func request_pointer_lock() -> void:

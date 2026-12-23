@@ -851,10 +851,13 @@ func _refresh_chest_panel() -> void:
 
 	if _active_chest != null and is_instance_valid(_active_chest):
 		_chest_panel.visible = true
-		_chest_grid.columns = 5
 		var cap: int = BuildPiece.MAX_CHEST_SLOTS
-		if _active_chest is RuinLootChest:
+		if _active_chest is BuildPiece:
+			cap = (_active_chest as BuildPiece).get_chest_capacity()
+		elif _active_chest is RuinLootChest:
 			cap = RuinLootChest.MAX_CHEST_SLOTS
+		_chest_grid.columns = 6 if cap > 10 else 5
+		var slot_sz: Vector2 = Vector2(50, 50) if cap > 10 else Vector2(56, 56)
 		var items: Array = _active_chest.get(&"chest_items") as Array
 		if items == null:
 			items = []
@@ -863,7 +866,7 @@ func _refresh_chest_panel() -> void:
 			var slot: ItemSlot = ItemSlot.new()
 			slot.container_id = &"chest"
 			slot.slot_index = i
-			slot.custom_minimum_size = Vector2(56, 56)
+			slot.custom_minimum_size = slot_sz
 			if i < items.size() and items[i] is Dictionary:
 				var entry: Dictionary = items[i] as Dictionary
 				var iid: StringName = StringName(entry["id"])

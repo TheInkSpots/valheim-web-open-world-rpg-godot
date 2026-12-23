@@ -6,10 +6,11 @@ extends PanelContainer
 
 signal back_requested()
 signal launch_solo_requested(world_name: String, seed_text: String, is_load: bool, modifiers: Dictionary)
-signal host_p2p_requested(world_name: String, seed_text: String, tunnel_url: String, room_code: String, modifiers: Dictionary)
+signal host_p2p_requested(world_name: String, seed_text: String, tunnel_url: String, room_code: String, modifiers: Dictionary, is_load: bool)
 signal join_p2p_requested(tunnel_url: String, room_code: String)
-signal host_ws_requested(world_name: String, seed_text: String, room_code: String, modifiers: Dictionary)
+signal host_ws_requested(world_name: String, seed_text: String, room_code: String, modifiers: Dictionary, is_load: bool)
 signal join_ws_requested(ws_url: String)
+signal world_imported(world_name: String)
 
 const TAB_KEYS: Array[String] = ["WORLD_TAB_SOLO", "WORLD_TAB_HOST", "WORLD_TAB_JOIN", "WORLD_TAB_WS"]
 const MOD_VALUE_KEYS: Dictionary = {
@@ -36,7 +37,9 @@ var _delete_confirm: bool = false
 var _status_lbl: Label = null
 var _save_loc_lbl: Label = null
 var _dir_dialog: FileDialog = null
+var _import_dialog: FileDialog = null
 
+var _host_world_opt: OptionButton = null
 var _host_url_input: LineEdit = null
 var _host_room_input: LineEdit = null
 var _join_url_input: LineEdit = null
@@ -93,8 +96,73 @@ func refresh_worlds() -> void:
 		_selected_world = String(_cards[0].get("name", "Midgard"))
 	else:
 		_selected_world = ""
+	_refresh_host_world_dropdown()
 	_refresh_save_location_label()
 	_refresh_recent_rooms()
+
+
+func _refresh_host_world_dropdown() -> void:
+	if _host_world_opt == null:
+		return
+	var prev_name: String = ""
+	var prev_idx: int = _host_world_opt.selected
+	if prev_idx > 0:
+		var prev_meta: Variant = _host_world_opt.get_item_metadata(prev_idx)
+		if prev_meta is Dictionary:
+			prev_name = String((prev_meta as Dictionary).get("name", ""))
+	if prev_name.is_empty():
+		prev_name = String(ProfileStore.load_last_session().get("world_name", ""))
+	_host_world_opt.clear()
+	_host_world_opt.add_item(tr("WORLD_NEW_WORLD_OPTION"))
+	_host_world_opt.set_item_metadata(0, {"name": "", "is_load": false})
+	var select_idx: int = 0
+	for i: int in range(_cards.size()):
+		var card: Dictionary = _cards[i]
+		var wn: String = String(card.get("name", "Midgard"))
+		var label: String = "%s  (Day %d | %s)" % [wn, int(card.get("day", 1)), String(card.get("seed_text", "ODIN-742"))]
+		_host_world_opt.add_item(label)
+		var item_i: int = i + 1
+		_host_world_opt.set_item_metadata(item_i, {
+			"name": wn,
+			"seed_text": String(card.get("seed_text", "ODIN-742")),
+			"modifiers": card.get("modifiers", ProfileStore.default_world_modifiers()),
+			"is_load": true,
+		})
+		if wn == prev_name:
+			select_idx = item_i
+	if select_idx == 0 and not _cards.is_empty():
+		select_idx = 1
+	_host_world_opt.select(select_idx)
+
+
+func select_world_by_name(world_name: String) -> void:
+	for i: int in range(_cards.size()):
+		if String(_cards[i].get("name", "")) == world_name:
+			_selected_world = world_name
+			if _world_list != null:
+				_world_list.select(i)
+			if _host_world_opt != null and i + 1 < _host_world_opt.item_count:
+				_host_world_opt.select(i + 1)
+			return
+
+
+func _get_selected_host_world() -> Dictionary:
+	if _host_world_opt != null and _host_world_opt.selected > 0:
+		var meta: Variant = _host_world_opt.get_item_metadata(_host_world_opt.selected)
+		if meta is Dictionary and bool((meta as Dictionary).get("is_load", false)):
+			var md: Dictionary = meta as Dictionary
+			return {
+				"name": String(md.get("name", "")),
+				"seed_text": String(md.get("seed_text", "ODIN-742")),
+				"modifiers": md.get("modifiers", ProfileStore.default_world_modifiers()),
+				"is_load": true,
+			}
+	return {
+		"name": _new_name_input.text,
+		"seed_text": _new_seed_input.text,
+		"modifiers": _mod_state,
+		"is_load": false,
+	}
 
 
 func _refresh_recent_rooms() -> void:
@@ -179,6 +247,10 @@ func _build_solo_tab() -> VBoxContainer:
 		launch_solo_requested.emit(_selected_world, String(meta.get("seed_text", "ODIN-742")), true, meta.get("modifiers", ProfileStore.default_world_modifiers()))
 	)
 	w_btns.add_child(load_btn)
+	var imp_btn: Button = Button.new()
+	imp_btn.text = "WORLD_IMPORT_VWEB"
+	imp_btn.pressed.connect(_on_import_vweb_pressed)
+	w_btns.add_child(imp_btn)
 	var bak_btn: Button = Button.new()
 	bak_btn.text = "WORLD_BACKUP"
 	bak_btn.pressed.connect(func() -> void:
@@ -292,6 +364,16 @@ func _translate_mod_value(val: String) -> String:
 func _build_host_tab() -> VBoxContainer:
 	var tab: VBoxContainer = VBoxContainer.new()
 	tab.add_theme_constant_override("separation", 8)
+	var w_row: HBoxContainer = HBoxContainer.new()
+	w_row.add_theme_constant_override("separation", 6)
+	_host_world_opt = OptionButton.new()
+	_host_world_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	w_row.add_child(_host_world_opt)
+	var imp_btn: Button = Button.new()
+	imp_btn.text = "WORLD_IMPORT_VWEB"
+	imp_btn.pressed.connect(_on_import_vweb_pressed)
+	w_row.add_child(imp_btn)
+	tab.add_child(_labeled("WORLD_HOST_SELECT_WORLD", w_row))
 	_host_url_input = LineEdit.new()
 	_host_url_input.placeholder_text = "MENU_TUNNEL_PLACEHOLDER"
 	tab.add_child(_labeled("WORLD_SIGNALING_URL", _host_url_input))
@@ -304,7 +386,15 @@ func _build_host_tab() -> VBoxContainer:
 	host_btn.modulate = Color(0.84, 0.96, 0.78)
 	host_btn.pressed.connect(func() -> void:
 		ProfileStore.save_recent_room(_host_room_input.text, _host_url_input.text)
-		host_p2p_requested.emit(_new_name_input.text, _new_seed_input.text, _host_url_input.text, _host_room_input.text, _mod_state)
+		var hw: Dictionary = _get_selected_host_world()
+		host_p2p_requested.emit(
+			String(hw["name"]),
+			String(hw["seed_text"]),
+			_host_url_input.text,
+			_host_room_input.text,
+			hw["modifiers"] as Dictionary,
+			bool(hw["is_load"])
+		)
 	)
 	tab.add_child(host_btn)
 	return tab
@@ -366,7 +456,14 @@ func _build_ws_tab() -> VBoxContainer:
 	hbtn.text = "WORLD_HOST_WS"
 	hbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbtn.pressed.connect(func() -> void:
-		host_ws_requested.emit(_new_name_input.text, _new_seed_input.text, _host_room_input.text, _mod_state)
+		var hw: Dictionary = _get_selected_host_world()
+		host_ws_requested.emit(
+			String(hw["name"]),
+			String(hw["seed_text"]),
+			_host_room_input.text,
+			hw["modifiers"] as Dictionary,
+			bool(hw["is_load"])
+		)
 	)
 	row.add_child(hbtn)
 	return tab
@@ -432,6 +529,44 @@ func _on_dir_selected(dir: String) -> void:
 		refresh_worlds()
 	else:
 		_status_lbl.text = tr(err_key)
+
+
+func _on_import_vweb_pressed() -> void:
+	if OS.has_feature("web"):
+		WebPlatformBridge.pick_vweb_file(func(_fname: String, bytes: PackedByteArray) -> void:
+			_finish_import_ok(SaveManager.import_vweb_bytes(bytes))
+		)
+		return
+	if _import_dialog == null:
+		_import_dialog = FileDialog.new()
+		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_import_dialog.filters = PackedStringArray(["*.vweb ; Valheim Web Save", "*.json ; JSON Save"])
+		_import_dialog.size = Vector2i(760, 480)
+		_import_dialog.file_selected.connect(func(path: String) -> void:
+			_finish_import_ok(SaveManager.import_vweb_file(path))
+		)
+		add_child(_import_dialog)
+	_import_dialog.title = tr("SAVE_PICK_VWEB_TITLE")
+	_import_dialog.current_dir = SaveManager.get_save_directory_display()
+	_import_dialog.popup_centered()
+
+
+func _finish_import_ok(ok: bool) -> void:
+	if not ok:
+		if _status_lbl != null:
+			_status_lbl.text = tr("SAVE_IMPORT_FAILED")
+		return
+	var wname: String = SaveManager.active_world_name
+	var day: int = WorldClock.day_count if WorldClock.day_count > 0 else 1
+	var hung: int = (SaveManager.world_deltas.get("hung_trophies", []) as Array).size()
+	ProfileStore.save_world_meta(wname, str(SaveManager.active_world_seed), ProfileStore.default_world_modifiers(), day, hung)
+	ProfileStore.save_last_session(ProfileStore.active_character_id, wname)
+	refresh_worlds()
+	select_world_by_name(wname)
+	if _status_lbl != null:
+		_status_lbl.text = tr("SAVE_IMPORT_OK_FMT") % wname
+	world_imported.emit(wname)
 
 
 func _on_delete_world() -> void:

@@ -36,6 +36,8 @@ enum PieceCategory {
 @export var is_bed: bool = false
 @export var is_portal: bool = false
 @export var is_chest: bool = false
+@export var chest_slots: int = 0 # 0 = BuildPiece.MAX_CHEST_SLOTS (10)
+@export var is_stair: bool = false
 @export var is_beehive: bool = false
 @export var is_ship: bool = false
 @export var ship_type: StringName = &""

@@ -31,11 +31,17 @@ var upgrade_scan_radius: float = 5.0
 var comfort_bonus: int = 0
 var comfort_group: StringName = &""
 var fire_lit: bool = true
-var chest_items: Array[Dictionary] = [] # up to 10 stacks {"id": StringName, "amount": int}
+var chest_items: Array[Dictionary] = [] # up to get_chest_capacity() stacks {"id": StringName, "amount": int}
 var chest_revision: int = 0
 
 const MAX_CHEST_SLOTS: int = 10
 const MAX_STATION_LEVEL: int = 5
+
+
+func get_chest_capacity() -> int:
+	if piece_data != null and piece_data.chest_slots > 0:
+		return piece_data.chest_slots
+	return MAX_CHEST_SLOTS
 
 var direct_station_level: int = 1
 
@@ -401,7 +407,7 @@ func get_interact_prompt() -> String:
 	if piece_data.is_door:
 		return tr("INTERACT_DOOR_CLOSE") if is_door_open else tr("INTERACT_DOOR_OPEN")
 	if piece_data.is_chest:
-		return tr("INTERACT_OPEN_CHEST_FMT") % [dname, chest_items.size(), MAX_CHEST_SLOTS]
+		return tr("INTERACT_OPEN_CHEST_FMT") % [dname, chest_items.size(), get_chest_capacity()]
 	if piece_data.is_portal:
 		return tr("INTERACT_ENTER_PORTAL")
 	if piece_data.emits_heat:
@@ -477,7 +483,7 @@ func deposit_to_chest(item_id: StringName, amount: int) -> int:
 				remaining -= add_amt
 				if remaining <= 0:
 					break
-	while remaining > 0 and chest_items.size() < MAX_CHEST_SLOTS:
+	while remaining > 0 and chest_items.size() < get_chest_capacity():
 		var add_amt: int = mini(it.max_stack, remaining)
 		chest_items.append({"id": item_id, "amount": add_amt})
 		remaining -= add_amt
@@ -511,8 +517,9 @@ func serialize_chest_items() -> Array:
 
 func apply_chest_items(items_arr: Array, new_revision: int = -1) -> void:
 	chest_items.clear()
+	var cap: int = get_chest_capacity()
 	for entry_var: Variant in items_arr:
-		if entry_var is Dictionary and chest_items.size() < MAX_CHEST_SLOTS:
+		if entry_var is Dictionary and chest_items.size() < cap:
 			var d: Dictionary = entry_var as Dictionary
 			chest_items.append({"id": StringName(String(d.get("id", ""))), "amount": int(d.get("amount", 1))})
 	if new_revision >= 0:
@@ -615,6 +622,16 @@ func _build_geometry() -> void:
 		_door_leaf_col.shape = dbs
 		_door_leaf_col.position = Vector3(0.0, sz.y * 0.5, 0.0)
 		add_child(_door_leaf_col)
+	elif piece_data != null and piece_data.is_stair:
+		# Smooth sloped ramp rising from +Z (y=0) to -Z (y=sz.y) so CharacterBody3D walks up cleanly.
+		var scol: CollisionShape3D = CollisionShape3D.new()
+		var sbs: BoxShape3D = BoxShape3D.new()
+		var slope_len: float = sqrt(sz.y * sz.y + sz.z * sz.z)
+		sbs.size = Vector3(sz.x, 0.20, slope_len)
+		scol.shape = sbs
+		scol.position = Vector3(0.0, sz.y * 0.5, 0.0)
+		scol.rotation.x = atan2(sz.y, sz.z)
+		add_child(scol)
 	elif piece_data != null and not is_zero_approx(piece_data.beam_pitch_deg) and piece_data.beam_length > 0.0:
 		var bcol: CollisionShape3D = CollisionShape3D.new()
 		var bbs: BoxShape3D = BoxShape3D.new()
