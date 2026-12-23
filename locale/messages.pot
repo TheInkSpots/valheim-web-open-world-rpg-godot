@@ -2392,6 +2392,10 @@ msgstr ""
 msgid "INTERACT_TAKE_SURTLING_CORE"
 msgstr ""
 
+#. [E] Take %s
+msgid "INTERACT_TAKE_PEDESTAL_FMT"
+msgstr ""
+
 #. [E] %s — Toggle Follow/Stay
 msgid "INTERACT_TAME_CMD_FMT"
 msgstr ""
@@ -2562,6 +2566,14 @@ msgstr ""
 
 #. Sunken Crypts
 msgid "DUNGEON_SUNKEN_CRYPT"
+msgstr ""
+
+#. Frost Caves
+msgid "DUNGEON_FROST_CAVE"
+msgstr ""
+
+#. Infested Mines
+msgid "DUNGEON_INFESTED_MINE"
 msgstr ""
 
 #. %s Vault

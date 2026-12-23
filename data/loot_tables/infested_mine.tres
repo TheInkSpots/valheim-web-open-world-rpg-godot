@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://common/data/loot_table.gd" id="1_lt"]
+
+[resource]
+script = ExtResource("1_lt")
+table_id = &"infested_mine"
+min_rolls = 4
+max_rolls = 7
+entries = Array[Dictionary]([{"item_id": &"black_marble", "max_qty": 12, "min_qty": 4, "weight": 2.8}, {"item_id": &"refined_eitr", "max_qty": 4, "min_qty": 1, "weight": 2.4}, {"item_id": &"sealbreaker", "max_qty": 1, "min_qty": 1, "weight": 1.2}, {"item_id": &"yggdrasil_wood", "max_qty": 8, "min_qty": 3, "weight": 2.2}, {"item_id": &"yellow_mushroom", "max_qty": 6, "min_qty": 2, "weight": 2.0}, {"item_id": &"coins", "max_qty": 95, "min_qty": 30, "weight": 2.6}])

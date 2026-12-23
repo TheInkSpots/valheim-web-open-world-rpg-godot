@@ -94,6 +94,8 @@ const _RUIN_NAME_KEYS: Dictionary = {
 const _DUNGEON_NAME_KEYS: Dictionary = {
 	"Burial Chambers": "DUNGEON_BURIAL_CHAMBER",
 	"Sunken Crypts": "DUNGEON_SUNKEN_CRYPT",
+	"Frost Caves": "DUNGEON_FROST_CAVE",
+	"Infested Mines": "DUNGEON_INFESTED_MINE",
 }
 
 

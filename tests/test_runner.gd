@@ -41,6 +41,7 @@ func _run_all_tests() -> void:
 	await _test_v8_gameplay_fixes()
 	await _test_v8_visuals_and_anim()
 	await _test_v9_p2p_design_patterns()
+	await _test_v12_features()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -1395,7 +1396,7 @@ func _test_v7_features() -> void:
 	# 5. All 9 Ruin configs & 11 LootTables valid + single-roll chest persistence off build_pieces
 	var ruin_files: PackedStringArray = GMConsole._list_tres_files("res://data/ruins/")
 	var lt_files: PackedStringArray = GMConsole._list_tres_files("res://data/loot_tables/")
-	_assert(ruin_files.size() == 9 and lt_files.size() == 11, "V7 ships 9 RuinConfigs & 11 LootTables (ruins=%d, lt=%d)" % [ruin_files.size(), lt_files.size()])
+	_assert(ruin_files.size() == 9 and lt_files.size() >= 13, "V7/V12 ships 9 RuinConfigs & 13 LootTables (ruins=%d, lt=%d)" % [ruin_files.size(), lt_files.size()])
 	var smoke_errs: Array[String] = GMConsole.run_smoke_tests()
 	_assert(smoke_errs.is_empty(), "GMConsole.run_smoke_tests passes with V7 dungeons/ruins/loot (errs=%s)" % ", ".join(smoke_errs))
 
@@ -2209,9 +2210,7 @@ func _test_v8_visuals_and_anim() -> void:
 		player.visual_adapter.update_locomotion(0.05, Vector3.ZERO, Basis.IDENTITY, true, false, false, false)
 	var nocked_ok: bool = player._nocked_arrow != null and player._nocked_arrow.visible
 	var aim_blend_val: float = float(player.visual_adapter._anim_tree.get("parameters/BowAimBlend/blend_amount")) if player.visual_adapter._has_bow_aim else 0.0
-	var arc_data: Dictionary = player.combat_component.compute_bow_preview_arc(player.camera.global_position, -player.camera.global_transform.basis.z, 24)
-	var arc_pts: PackedVector3Array = arc_data.get("points", PackedVector3Array()) as PackedVector3Array
-	var arc_shown: bool = player._bow_arc_mesh_inst != null and player._bow_arc_mesh_inst.visible and player._bow_arc_light != null and not player._bow_arc_light.shadow_enabled
+	var no_aim_arc: bool = player.get_node_or_null("BowTrajectoryArc") == null and player.find_child("BowTrajectoryLight", true, false) == null
 	var proj_host: Node3D = Node3D.new()
 	add_child(proj_host)
 	var shot: Projectile = ProjectilePool.spawn(proj_host, Vector3(0.0, 4.0, 0.0), Vector3(0.0, 0.0, -50.0), 0.35, DamageData.create(10.0, DamageData.DamageType.PIERCE), null, Color(0.95, 0.85, 0.45))
@@ -2221,8 +2220,7 @@ func _test_v8_visuals_and_anim() -> void:
 	var recycled_ok: bool = not shot._trail_mesh_inst.visible and not shot._glow_light.visible
 	player.combat_component.release_bow_shot(-player.camera.global_transform.basis.z, player.camera.global_position)
 	var nocked_hidden: bool = player._nocked_arrow == null or not player._nocked_arrow.visible
-	var arc_hidden: bool = player._bow_arc_mesh_inst == null or not player._bow_arc_mesh_inst.visible
-	_assert(nocked_ok and aim_blend_val > 0.4 and arc_pts.size() >= 3 and arc_shown and nocked_hidden and arc_hidden and fx_ok and recycled_ok, "Bow draw/nocked arrow/trajectory arc/release + luminous pooled arrow VFX work cleanly")
+	_assert(nocked_ok and aim_blend_val > 0.4 and no_aim_arc and nocked_hidden and fx_ok and recycled_ok, "Bow draw/nocked arrow/release without aiming arc + luminous pooled arrow VFX work cleanly")
 	proj_host.queue_free()
 
 	var orm_bound: bool = false
@@ -2517,6 +2515,250 @@ func _test_v9_p2p_design_patterns() -> void:
 	dummy_game.queue_free()
 	host_scene.queue_free()
 	NetworkManager.disconnect_session()
+	await get_tree().process_frame
+
+
+func _test_v12_features() -> void:
+	# 1. Bow aiming light/arc removed while flying arrow trajectory light stays intact
+	var p_ps: PackedScene = load("res://features/player/player.tscn") as PackedScene
+	var player: PlayerController = p_ps.instantiate() as PlayerController
+	add_child(player)
+	await get_tree().process_frame
+	player.inventory_component.slots[2] = {"id": &"crude_bow", "amount": 1, "durability": 100.0, "quality": 1}
+	player.inventory_component.add_item(&"wood_arrow", 5)
+	player.inventory_component.select_hotbar_slot(2)
+	player.combat_component.begin_primary_action(player.camera.global_position, -player.camera.global_transform.basis.z)
+	player._physics_process(0.05)
+	var no_aim_light: bool = player.get_node_or_null("BowTrajectoryArc") == null and player.find_child("BowTrajectoryLight", true, false) == null and player.find_child("BowImpactRing", true, false) == null
+	var proj_host: Node3D = Node3D.new()
+	add_child(proj_host)
+	var arrow: Projectile = ProjectilePool.spawn(proj_host, Vector3(0.0, 6.0, 0.0), Vector3(0.0, 0.0, -45.0), 0.35, DamageData.create(12.0, DamageData.DamageType.PIERCE), null, Color(1.0, 0.78, 0.36))
+	await get_tree().process_frame
+	var flight_light_ok: bool = arrow._trail_mesh_inst != null and arrow._trail_mesh_inst.visible and arrow._glow_light != null and arrow._glow_light.visible and not arrow._glow_light.shadow_enabled
+	ProjectilePool.get_or_create(proj_host).recycle(arrow)
+	proj_host.queue_free()
+	player.combat_component.cancel_bow_charge()
+	_assert(no_aim_light and flight_light_ok, "V12 #1 Bow aiming light/arc removed while flying arrow trajectory glow remains")
+
+	# 2. 3-minute (180s) water drowning delay & calm stamina drain
+	player.ui_blocking_input = true
+	player.survival_stats.stamina = 0.0
+	player.health_component.hp = player.health_component.max_hp
+	player.health_component.invuln_remaining = 0.0
+	player._water_submerge_time = 0.0
+	player._drown_tick_timer = 0.0
+	for _s: int in range(170):
+		player.global_position = Vector3(500.0, -2.5, 500.0)
+		player.velocity = Vector3.ZERO
+		player.health_component.invuln_remaining = 0.0
+		player._process_movement(1.0)
+	var safe_before_3m: bool = is_equal_approx(player.health_component.hp, player.health_component.max_hp)
+	for _s: int in range(12):
+		player.global_position = Vector3(500.0, -2.5, 500.0)
+		player.velocity = Vector3.ZERO
+		player.health_component.invuln_remaining = 0.0
+		player._process_movement(1.0)
+	var drowned_after_3m: bool = player.health_component.hp < player.health_component.max_hp
+	var drain_matches_3m: bool = is_equal_approx(PlayerController.WATER_DAMAGE_DELAY_SECONDS, 180.0) and is_equal_approx(PlayerController.SWIM_STAMINA_DRAIN_PER_SEC * 180.0, 100.0)
+	_assert(drain_matches_3m and safe_before_3m and drowned_after_3m, "V12 #2 Water drowning waits 3 full minutes (hp=%.1f/%.1f)" % [player.health_component.hp, player.health_component.max_hp])
+	player.queue_free()
+	await get_tree().process_frame
+
+	# 3. Walk-through doors (open) and windows (all 3) with real Jolt physics capsule
+	var chamber: Node3D = Node3D.new()
+	chamber.position = Vector3(0.0, 300.0, 0.0)
+	add_child(chamber)
+	var floor_sb: StaticBody3D = StaticBody3D.new()
+	floor_sb.collision_layer = 1
+	floor_sb.position = Vector3(0.0, -0.5, 0.0)
+	var floor_cs: CollisionShape3D = CollisionShape3D.new()
+	var floor_bs: BoxShape3D = BoxShape3D.new()
+	floor_bs.size = Vector3(12.0, 1.0, 12.0)
+	floor_cs.shape = floor_bs
+	floor_sb.add_child(floor_cs)
+	chamber.add_child(floor_sb)
+
+	var wp: PlayerController = p_ps.instantiate() as PlayerController
+	chamber.add_child(wp)
+	wp.set_physics_process(false)
+	var test_ids: Array[StringName] = [&"wood_door", &"iron_gate", &"darkwood_gate", &"wood_window", &"glass_window", &"stone_arch_window"]
+	var blocked_closed_door: bool = false
+	var walk_failures: Array[String] = []
+	for ti: int in range(test_ids.size()):
+		var tid: StringName = test_ids[ti]
+		var bp: BuildPiece = BuildPiece.new()
+		bp.setup("v12_walk_%s" % String(tid), ItemDatabase.get_build_piece(tid))
+		chamber.add_child(bp)
+		bp.position = Vector3.ZERO
+		if tid == &"wood_door":
+			wp.position = Vector3(0.0, 0.05, 1.4)
+			wp.velocity = Vector3.ZERO
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			for _f: int in range(30):
+				wp.velocity = Vector3(0.0, 0.0, -5.0)
+				wp.move_and_slide()
+				await get_tree().physics_frame
+			blocked_closed_door = wp.position.z > 0.15
+		if bp.piece_data.is_door:
+			bp.set_door_open(true, false)
+		wp.position = Vector3(0.0, 0.05, 1.4)
+		wp.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for _f: int in range(35):
+			wp.velocity = Vector3(0.0, 0.0, -5.0)
+			wp.move_and_slide()
+			await get_tree().physics_frame
+		if wp.position.z > -0.9:
+			walk_failures.append("%s(z=%.2f)" % [String(tid), wp.position.z])
+		bp.queue_free()
+		await get_tree().physics_frame
+	_assert(blocked_closed_door and walk_failures.is_empty(), "V12 #4 Closed door blocks player; open doors & all 3 windows allow walk-through (fails=%s)" % ", ".join(walk_failures))
+	chamber.queue_free()
+	await get_tree().process_frame
+
+	# 4. Floating red blood HP bar shader & visibility on attacked bots
+	var hp_sh: Shader = load("res://assets/shaders/enemy_hp_bar.gdshader") as Shader
+	var has_hp_uniform: bool = false
+	if hp_sh != null:
+		for u_var: Variant in hp_sh.get_shader_uniform_list():
+			if u_var is Dictionary and String((u_var as Dictionary).get("name", "")) == "hp_ratio":
+				has_hp_uniform = true
+				break
+	var hp_bot: EnemyBase = EnemyBase.new()
+	hp_bot.configure_archetype(&"greydwarf", 0)
+	add_child(hp_bot)
+	await get_tree().process_frame
+	var hidden_full: bool = hp_bot._hp_bar_mesh != null and not hp_bot._hp_bar_mesh.visible
+	hp_bot.receive_damage(DamageData.create(15.0, DamageData.DamageType.SLASH))
+	var expected_ratio: float = clampf(hp_bot.health.hp / hp_bot.health.max_hp, 0.0, 1.0)
+	var bar_ratio: float = float(hp_bot._hp_bar_mat.get_shader_parameter(&"hp_ratio")) if hp_bot._hp_bar_mat != null else -1.0
+	var shown_damaged: bool = hp_bot._hp_bar_mesh != null and hp_bot._hp_bar_mesh.visible and is_equal_approx(bar_ratio, expected_ratio)
+	_assert(has_hp_uniform and hidden_full and shown_damaged, "V12 #6 Attacked bot displays floating red HP bar shader (ratio=%.2f)" % bar_ratio)
+	hp_bot.queue_free()
+
+	# 5. Complex dungeons (400-seed sweep), Frost Caves & Infested Mines, and >=8 dungeon bots
+	var d_specs: Array[Array] = [
+		[&"burial_chamber", "res://data/dungeons/burial_chamber.tres", false],
+		[&"sunken_crypt", "res://data/dungeons/sunken_crypt.tres", true],
+		[&"frost_cave", "res://data/dungeons/frost_cave.tres", false],
+		[&"infested_mine", "res://data/dungeons/infested_mine.tres", false],
+	]
+	var bad_sweep: int = 0
+	var loop_seen: int = 0
+	var hall_seen: int = 0
+	var multi_treasure_seen: int = 0
+	for spec: Array in d_specs:
+		var dt: StringName = spec[0] as StringName
+		var cfg: DungeonConfig = load(String(spec[1])) as DungeonConfig
+		if cfg == null:
+			bad_sweep += 1
+			continue
+		for s: int in range(100):
+			var dseed: int = DungeonGenerator.compute_seed(2000 + s * 41, dt, s % 9, s / 9)
+			var lay: Dictionary = DungeonGenerator.generate_layout(dseed, cfg)
+			if not DungeonGenerator.verify_connectivity(lay):
+				bad_sweep += 1
+				continue
+			var cells: Dictionary = lay["cells"] as Dictionary
+			var mutual_edges: int = 0
+			var treasures: int = 0
+			var has_hall: bool = false
+			for p_var: Variant in cells.keys():
+				var gp: Vector2i = p_var as Vector2i
+				var cdict: Dictionary = cells[gp] as Dictionary
+				if cdict["type"] == &"ROOM_TREASURE":
+					treasures += 1
+				elif cdict["type"] == &"ROOM_HALL":
+					has_hall = true
+				for d_var: Variant in cdict["dirs"]:
+					var d: int = int(d_var)
+					var nb: Vector2i = gp + DungeonGenerator.CARDINALS[d]
+					if cells.has(nb) and (cells[nb]["dirs"] as Array).has((d + 2) % 4) and (d == 0 or d == 1):
+						mutual_edges += 1
+			if cells.size() < 14:
+				bad_sweep += 1
+			if mutual_edges > cells.size() - 1:
+				loop_seen += 1
+			if has_hall:
+				hall_seen += 1
+			if treasures >= 2:
+				multi_treasure_seen += 1
+	_assert(bad_sweep == 0 and loop_seen >= 200 and hall_seen >= 200 and multi_treasure_seen >= 200, "V12 #3 400-seed sweep across 4 dungeon types valid with loops/halls/multi-vaults (bad=%d loops=%d halls=%d vaults=%d)" % [bad_sweep, loop_seen, hall_seen, multi_treasure_seen])
+
+	var prev_bots: bool = GameConfig.bots_enabled
+	GameConfig.bots_enabled = true
+	var dp: PlayerController = p_ps.instantiate() as PlayerController
+	add_child(dp)
+	dp.give_item(&"swamp_key", 1)
+	await get_tree().process_frame
+	var bot_counts: PackedStringArray = PackedStringArray()
+	var bot_counts_ok: bool = true
+	for spec: Array in d_specs:
+		var dt: StringName = spec[0] as StringName
+		var portal: DungeonPortal = DungeonPortal.new()
+		portal.setup(dt, 17, 17, 9001)
+		add_child(portal)
+		var entered: bool = portal.enter_dungeon(dp, true)
+		var cnt: int = portal._interior_root.find_children("*", "EnemyBase", true, false).size() if portal._interior_root != null else 0
+		bot_counts.append("%s=%d" % [String(dt), cnt])
+		if not entered or cnt < 8:
+			bot_counts_ok = false
+		portal.exit_dungeon(dp)
+		if portal._interior_root != null and is_instance_valid(portal._interior_root):
+			portal._interior_root.queue_free()
+		DungeonPortal._active_dungeon_interiors.erase(portal.dungeon_id)
+		portal.queue_free()
+	GameConfig.bots_enabled = prev_bots
+	dp.queue_free()
+	await get_tree().process_frame
+	_assert(bot_counts_ok, "V12 #3 All 4 dungeon biomes enter cleanly and spawn >=8 bots (%s)" % ", ".join(bot_counts))
+
+	var found_types: Dictionary = {}
+	for wseed: int in [133742, 4242, 99999]:
+		var wgen: WorldSeedGenerator = WorldSeedGenerator.new(wseed)
+		for kz: int in range(-22, 23):
+			for kx: int in range(-22, 23):
+				var dinfo: Dictionary = wgen.get_dungeon_entrance_for_chunk(Vector2i(kx * 3 + 1, kz * 3 + 1))
+				if not dinfo.is_empty():
+					found_types[dinfo["dungeon_type"] as StringName] = true
+			if found_types.size() == 4:
+				break
+		if found_types.size() == 4:
+			break
+	_assert(found_types.size() == 4, "V12 #3 WorldSeedGenerator spawns all 4 dungeon biomes (found=%s)" % str(found_types.keys()))
+
+	# 6. GM Test Map has zero default bots and exposes all 4 dungeon portals
+	var gm_inst: Node = (load("res://scenes/debug/gm_test_map.tscn") as PackedScene).instantiate()
+	add_child(gm_inst)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var gm_default_bots: int = gm_inst.find_children("*", "EnemyBase", true, false).size()
+	var gm_portals: int = gm_inst.find_children("*", "DungeonPortal", true, false).size()
+	_assert(gm_default_bots == 0 and gm_portals == 4, "V12 #5 GM Test Map spawns 0 default bots and shows all 4 dungeon portals (bots=%d, portals=%d)" % [gm_default_bots, gm_portals])
+	gm_inst.queue_free()
+	await get_tree().process_frame
+
+	# 7. Bow shooting does not damage or destroy trees (melee axe still works)
+	var tree_node: HarvestableNode = HarvestableNode.new()
+	tree_node.setup("v12_tree", "0,0", HarvestableNode.NodeKind.TREE, "Beech Tree", &"wood", 8, 55.0, Color(0.24, 0.52, 0.20), 0)
+	add_child(tree_node)
+	await get_tree().process_frame
+	var bow_dmg: DamageData = DamageData.create(120.0, DamageData.DamageType.PIERCE, 50.0, 3.0, Vector3.FORWARD, true)
+	bow_dmg.is_ranged = true
+	var direct_dealt: float = tree_node.take_damage(bow_dmg)
+	var tree_proj_host: Node3D = Node3D.new()
+	add_child(tree_proj_host)
+	var tree_arrow: Projectile = ProjectilePool.spawn(tree_proj_host, Vector3.ZERO, Vector3(0.0, 0.0, -40.0), 0.35, bow_dmg, null, Color.WHITE)
+	tree_arrow._on_body_entered(tree_node)
+	var immune_ok: bool = is_zero_approx(direct_dealt) and is_equal_approx(tree_node.hp, 55.0) and not tree_node._is_felling
+	var axe_dmg: DamageData = DamageData.create(20.0, DamageData.DamageType.SLASH, 20.0, 2.0, Vector3.FORWARD, true)
+	axe_dmg.is_chop = true
+	var axe_dealt: float = tree_node.take_damage(axe_dmg)
+	_assert(immune_ok and axe_dealt > 0.0 and tree_node.hp < 55.0, "V12 #7 Ranged/bow shots deal 0 damage to trees while melee axe still chops (axe=%.1f)" % axe_dealt)
+	tree_proj_host.queue_free()
+	tree_node.queue_free()
 	await get_tree().process_frame
 
 

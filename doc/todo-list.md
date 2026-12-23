@@ -130,8 +130,23 @@ Tracks implementation status against [`CONTEXT.md`](../CONTEXT.md), [`doc/todo/v
 - [x] Bow aiming & shooting animation + glowing trajectory arc & luminous arrow VFX (`BowAimBlend` sustained upper-body draw + `Bow_Shoot` release, nocked arrow on `Socket_Hand_L` with charge glow, live world-space `BowTrajectoryArc` `ImmediateMesh` + `BowImpactRing` + shadowless `BowTrajectoryLight` matching `compute_bow_preview_arc()`, plus composite `ArrayMesh` arrow with `3.05m` 2-segment additive wake, shadowless `OmniLight3D` glow, and impact glint flash)
 - [x] Authentic photo-scanned CC0 terrain textures (Poly Haven: `leafy_grass`, `forest_leaves_02`, `brown_mud_02`, `snow_02`, `rock_face`) and MIT water textures (`mrdoob/three.js`: `waternormals.jpg`, `Water_1_M_Normal.jpg`, derived `water_foam.png`) at `512×512` PNG + upgraded dual-scale anti-tiling terrain shader (`10` samplers) and 3-scale UDN Fresnel/caustic/foam ocean shader (`3` samplers) (`assets/THIRD_PARTY_LICENSES.md`)
 
+### V9 Multiplayer P2P V2 Architecture (`doc/design/multi_player_game_design_v2.md`)
+- [x] Kept host-authoritative star topology (`NetworkManager` RPCs over `WebRTCMultiplayerPeer`) with tightened `5×5` (`320 m`) interest grid (`INTEREST_RADIUS_ZONES = 2`)
+- [x] 3-tier animation sync (`vx, vy, vz` + `PlayerStateFlag` bitmask + on-change `PERSISTENT_POSTURE_MASK` + unreliable one-shot `PlayerActionId` RPCs) and public vs. private player status split (`0 B/s` idle)
+- [x] Ship-local passenger sync (`ON_SHIP` + ship UID + local coords/yaw), dirty-only `20 Hz` ship sync (`0 B/s` parked), and web-safe ASCII `[PvP]` / `[BURN]` / `[PSN]` / `[ICE]` / `[PWR]` nameplates
+- [x] Revision-locked on-demand chests (`StreamPeerBuffer` binary `PackedByteArray`, optimistic `expected_rev`), zero-tick local `simulate_to_time()` processors & beehives, and fire-and-forget deterministic projectiles (`is_visual_only = true` remotes)
+- [x] Bot interest culling & tiered ticks (`15 Hz` `< 25 m` / `5 Hz` `5×5` zone, puppet `_physics_process` disabled), RTT-tolerant Host hit/parry validation, strict 4-step late-join hydration with DEFLATE `ZoneDelta` bundles, and client delta whitelist + proximity checks
+
+### V12 Gameplay, Building, Combat, Dungeons & GM Arena Fixes (`doc/todo/v12.md`)
+- [x] Removed bow aiming projectile preview arc, impact ring, and `BowTrajectoryLight` (`player_controller.gd`, `combat_component.gd`) while preserving flying arrow trail & shadowless `OmniLight3D` glow (`projectile.gd`)
+- [x] Extended water drowning delay to 3 full minutes (`180 s`, `SWIM_STAMINA_DRAIN_PER_SEC = 100.0 / 180.0`, 1s accumulator at `4.0 HP/s` after `180 s` with empty stamina)
+- [x] Disallowed bow/ranged projectiles (`data.is_ranged`) from damaging or destroying trees (`harvestable_node.gd`) while keeping melee axe chopping intact
+- [x] Made open doors (`wood_door`, `iron_gate`, `darkwood_gate` — removed obstructing overhead lintel collider) and all 3 windows (`wood_window`, `glass_window`, `stone_arch_window` — `is_window = true` side-jamb colliders) cleanly walkable-through
+- [x] Added floating red blood HP bar billboard shader (`assets/shaders/enemy_hp_bar.gdshader`, WebGL 2.0 opaque pass) above attacked bots & bosses (`enemy_base.gd`)
+- [x] Complex looping dungeons (`ROOM_HALL`, BFS-sorted multi-vault `ROOM_TREASURE`, loop carving, deterministic child-RNG bot packs incl. corridor patrols & starred guards) + 2 new dungeon biomes (**Frost Caves** in Mountains & **Infested Mines** in Mistlands) with Blender entrance GLBs, loot tables, localized strings & GM console smoke validation
+- [x] Removed default bots (`DPSDummy`, wild Boar, tamed Wolf, saddled Lox) from `gm_test_map.tscn` (replaced with opt-in spawn pedestals) and added Frost Caves & Infested Mines portals to Zone H
+
 ## Not Done / Future Work (`[ ]`)
-- [ ] Additional dungeon biomes (Infested Mines, Frost Caves)
 - [ ] Terrain heightmap sculpting with a Hoe (flatten/raise ground) & farming/crop planting (barley, flax, carrots, turnips)
 - [ ] Ogg Vorbis adaptive biome music tracks & full 3D positional SFX pack (currently synthesized `ProceduralAudio`)
 - [ ] Lazy per-biome `.pck` streaming packs & dedicated server SQLite/PostgreSQL world persistence

@@ -21,3 +21,11 @@ extends Resource
 @export var fog_density: float = 0.045
 @export var floor_color: Color = Color(0.28, 0.27, 0.26)
 @export var wall_color: Color = Color(0.34, 0.32, 0.30)
+@export var entrance_glb_path: String = ""
+@export var treasure_rooms: int = 2
+@export var loop_chance: float = 0.30
+@export var room_enemies_min: int = 2
+@export var room_enemies_max: int = 4
+@export var corridor_enemy_chance: float = 0.45
+@export var starred_enemy_chance: float = 0.25
+@export var pedestal_item_id: StringName = &"surtling_core"

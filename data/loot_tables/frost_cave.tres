@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://common/data/loot_table.gd" id="1_lt"]
+
+[resource]
+script = ExtResource("1_lt")
+table_id = &"frost_cave"
+min_rolls = 4
+max_rolls = 6
+entries = Array[Dictionary]([{"item_id": &"silver", "max_qty": 4, "min_qty": 1, "weight": 2.4}, {"item_id": &"wolf_pelt", "max_qty": 5, "min_qty": 2, "weight": 2.8}, {"item_id": &"obsidian", "max_qty": 6, "min_qty": 2, "weight": 2.6}, {"item_id": &"frost_arrow", "max_qty": 16, "min_qty": 6, "weight": 2.2}, {"item_id": &"ruby", "max_qty": 3, "min_qty": 1, "weight": 1.6}, {"item_id": &"coins", "max_qty": 75, "min_qty": 25, "weight": 2.6}])

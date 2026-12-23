@@ -33,6 +33,7 @@ enum PieceCategory {
 @export var emits_heat: bool = false
 @export var is_roof: bool = false
 @export var is_door: bool = false
+@export var is_window: bool = false
 @export var is_bed: bool = false
 @export var is_portal: bool = false
 @export var is_chest: bool = false

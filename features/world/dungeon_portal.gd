@@ -137,11 +137,15 @@ class MuddyScrapPile extends StaticBody3D:
 class SurtlingPedestal extends StaticBody3D:
 	var dungeon_id: String = ""
 	var core_idx: int = 0
+	var item_id: StringName = &"surtling_core"
+	var orb_color: Color = Color(1.0, 0.42, 0.12)
 	var _taken: bool = false
 
-	func setup(p_did: String, p_idx: int) -> void:
+	func setup(p_did: String, p_idx: int, p_item_id: StringName = &"surtling_core", p_orb_color: Color = Color(1.0, 0.42, 0.12)) -> void:
 		dungeon_id = p_did
 		core_idx = p_idx
+		item_id = p_item_id if p_item_id != &"" else &"surtling_core"
+		orb_color = p_orb_color
 
 	func _ready() -> void:
 		collision_layer = 1 | 16
@@ -168,16 +172,20 @@ class SurtlingPedestal extends StaticBody3D:
 		sm.height = 0.44
 		orb.mesh = sm
 		orb.position.y = 1.25
-		orb.material_override = PixelMaterialLibrary.get_material(&"surt_orb", Color(1.0, 0.42, 0.12), 0.2, Color(1.0, 0.36, 0.08) * 2.0)
+		orb.material_override = PixelMaterialLibrary.get_material(StringName("ped_orb_" + String(item_id)), orb_color, 0.2, orb_color * 1.9)
 		add_child(orb)
 
 	func get_interact_prompt() -> String:
-		return tr("INTERACT_TAKE_SURTLING_CORE")
+		if item_id == &"surtling_core":
+			return tr("INTERACT_TAKE_SURTLING_CORE")
+		var fb: String = String(item_id).replace("_", " ").capitalize()
+		var iname: String = LocaleManager.tr_key_or("ITEM_" + String(item_id).to_upper(), fb)
+		return tr("INTERACT_TAKE_PEDESTAL_FMT") % iname
 
 	func interact(player: Node) -> void:
 		if _taken:
 			return
-		if player != null and player.has_method(&"give_item") and bool(player.call(&"give_item", &"surtling_core", 1)):
+		if player != null and player.has_method(&"give_item") and bool(player.call(&"give_item", item_id, 1)):
 			_taken = true
 			DungeonDeltaStore.mark_core_taken(dungeon_id, core_idx)
 			ProceduralAudio.play_sfx(&"pickup", -6.0)
@@ -244,7 +252,9 @@ func setup(p_dungeon_type: StringName, p_zx: int, p_zz: int, p_world_seed: int) 
 func _ready() -> void:
 	collision_layer = 1 | 16
 	collision_mask = 0
-	var glb_path: String = "res://assets/models/dungeons/%s.glb" % ("sunken_crypt_entrance" if dungeon_type == &"sunken_crypt" else "burial_entrance")
+	var glb_path: String = config.entrance_glb_path if (config != null and not config.entrance_glb_path.is_empty()) else ("res://assets/models/dungeons/%s_entrance.glb" % String(dungeon_type))
+	if not ResourceLoader.exists(glb_path):
+		glb_path = "res://assets/models/dungeons/%s.glb" % ("sunken_crypt_entrance" if dungeon_type == &"sunken_crypt" else "burial_entrance")
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var bs: BoxShape3D = BoxShape3D.new()
 	bs.size = Vector3(3.6, 3.0, 2.8)
@@ -265,7 +275,7 @@ func _ready() -> void:
 	bm.size = Vector3(3.4, 2.8, 2.4)
 	mi.mesh = bm
 	mi.position.y = 1.4
-	var base_c: Color = Color(0.24, 0.36, 0.28) if dungeon_type == &"sunken_crypt" else Color(0.38, 0.40, 0.36)
+	var base_c: Color = config.wall_color if config != null else Color(0.38, 0.40, 0.36)
 	mi.material_override = PixelMaterialLibrary.get_material(dungeon_type, base_c)
 	add_child(mi)
 
@@ -460,6 +470,14 @@ static func _build_or_get_interior(
 	var core_idx: int = 0
 	var spawner_idx: int = 0
 	var cell_counter: int = 0
+	var spawn_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	spawn_rng.seed = p_dungeon_seed ^ 0xB075
+	var ped_item: StringName = p_config.pedestal_item_id if p_config.pedestal_item_id != &"" else &"surtling_core"
+	var ped_color: Color = Color(1.0, 0.42, 0.12)
+	if ped_item == &"obsidian":
+		ped_color = Color(0.28, 0.72, 0.98)
+	elif ped_item == &"refined_eitr":
+		ped_color = Color(0.72, 0.34, 1.0)
 
 	for p_var: Variant in cells.keys():
 		var gp: Vector2i = p_var as Vector2i
@@ -566,16 +584,23 @@ static func _build_or_get_interior(
 			chest_idx += 1
 			if not DungeonDeltaStore.is_core_taken(p_dungeon_id, core_idx):
 				var ped: SurtlingPedestal = SurtlingPedestal.new()
-				ped.setup(p_dungeon_id, core_idx)
+				ped.setup(p_dungeon_id, core_idx, ped_item, ped_color)
 				ped.position = cell_pos + Vector3(1.0, 0.0, -0.6)
 				root.add_child(ped)
 			core_idx += 1
+			_spawn_dungeon_bots(scene_host, root, cell_pos, cs, spawn_rng.randi_range(2, 3), p_config, spawn_rng, 0.15)
 		elif rtype == &"ROOM_VEGVISIR":
 			var veg: HarvestableNode = HarvestableNode.new()
 			veg.setup("%s_veg" % p_dungeon_id, p_dungeon_id, HarvestableNode.NodeKind.VEGVISIR, "Vegvisir", &"", 0, 9999.0, Color(0.95, 0.35, 0.24))
 			veg.vegvisir_boss_id = p_config.vegvisir_boss_id
 			veg.position = cell_pos
 			root.add_child(veg)
+		elif rtype == &"ROOM_HALL":
+			var p_off: float = cs * 0.24
+			for sgn: float in [-1.0, 1.0]:
+				_add_static_slab(root, cell_pos + Vector3(sgn * p_off, h * 0.5, 0.0), Vector3(0.55, h, 0.55), wall_mat)
+			var hall_max: int = maxi(p_config.room_enemies_min, p_config.room_enemies_max + 1)
+			_spawn_dungeon_bots(scene_host, root, cell_pos, cs, spawn_rng.randi_range(p_config.room_enemies_min, hall_max), p_config, spawn_rng, 0.10)
 		elif rtype == &"ROOM_SMALL":
 			if not DungeonDeltaStore.is_spawner_killed(p_dungeon_id, spawner_idx):
 				var sp: DungeonSpawnerPile = DungeonSpawnerPile.new()
@@ -583,12 +608,38 @@ static func _build_or_get_interior(
 				sp.position = cell_pos
 				root.add_child(sp)
 			spawner_idx += 1
-			if GameConfig.bots_enabled and not p_config.enemy_ids.is_empty():
-				var e: EnemyBase = EnemyBase.new()
-				e.configure_archetype(p_config.enemy_ids[spawner_idx % p_config.enemy_ids.size()], 0)
-				e.position = cell_pos + Vector3(0.8, 0.4, 0.6)
-				root.add_child(e)
+			var rm_max: int = maxi(p_config.room_enemies_min, p_config.room_enemies_max)
+			_spawn_dungeon_bots(scene_host, root, cell_pos, cs, spawn_rng.randi_range(p_config.room_enemies_min, rm_max), p_config, spawn_rng, 0.0)
+		elif rtype in [&"CORRIDOR_STRAIGHT", &"CORRIDOR_CORNER", &"T_JUNCTION", &"CROSS"]:
+			if spawn_rng.randf() < p_config.corridor_enemy_chance:
+				_spawn_dungeon_bots(scene_host, root, cell_pos, cs, spawn_rng.randi_range(1, 2), p_config, spawn_rng, 0.0)
 	return root
+
+
+static func _spawn_dungeon_bots(
+	scene_host: Node,
+	root: Node3D,
+	cell_pos: Vector3,
+	cs: float,
+	count: int,
+	p_config: DungeonConfig,
+	spawn_rng: RandomNumberGenerator,
+	bonus_star_chance: float
+) -> void:
+	if not GameConfig.bots_enabled or p_config.enemy_ids.is_empty() or count <= 0:
+		return
+	var spawner: Node = scene_host.get_node_or_null("EnemySpawner") if scene_host != null else null
+	var radius: float = cs * 0.26
+	for bi: int in range(count):
+		var ang: float = float(bi) * TAU / float(maxi(1, count)) + spawn_rng.randf_range(-0.35, 0.35)
+		var arch_id: StringName = p_config.enemy_ids[spawn_rng.randi_range(0, p_config.enemy_ids.size() - 1)]
+		var stars: int = 1 if spawn_rng.randf() < (p_config.starred_enemy_chance + bonus_star_chance) else 0
+		var e: EnemyBase = EnemyBase.new()
+		e.configure_archetype(arch_id, stars)
+		e.position = cell_pos + Vector3(cos(ang) * radius, 0.4, sin(ang) * radius)
+		root.add_child(e)
+		if spawner != null and NetworkManager.is_world_authority() and spawner.has_method(&"register_spawned_enemy"):
+			spawner.call(&"register_spawned_enemy", e)
 
 
 static func _add_static_slab(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="DungeonConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/dungeon_config.gd" id="1_dc"]
+
+[resource]
+script = ExtResource("1_dc")
+dungeon_type = &"infested_mine"
+display_name = "Infested Mines"
+cell_size = 5.5
+room_height = 4.6
+min_rooms = 22
+max_rooms = 36
+required_key_item = &""
+vegvisir_boss_id = &"the_queen"
+vegvisir_chance = 0.45
+flooded_floor_offset = -1.0
+uses_muddy_blockers = false
+enemy_ids = Array[StringName]([&"seeker", &"seeker", &"blob"])
+spawner_name = "Seeker Brood Nest"
+loot_table_path = "res://data/loot_tables/infested_mine.tres"
+ambient_color = Color(0.14, 0.09, 0.18, 1)
+torch_color = Color(0.66, 0.42, 1.0, 1)
+fog_density = 0.050
+floor_color = Color(0.19, 0.18, 0.24, 1)
+wall_color = Color(0.24, 0.21, 0.30, 1)
+entrance_glb_path = "res://assets/models/dungeons/infested_mine_entrance.glb"
+treasure_rooms = 3
+loop_chance = 0.34
+room_enemies_min = 2
+room_enemies_max = 4
+corridor_enemy_chance = 0.50
+starred_enemy_chance = 0.35
+pedestal_item_id = &"refined_eitr"

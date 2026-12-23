@@ -392,6 +392,10 @@ func get_dungeon_entrance_for_chunk(coords: Vector2i) -> Dictionary:
 		dtype = &"burial_chamber"
 	elif biome == Biome.SWAMPS:
 		dtype = &"sunken_crypt"
+	elif biome == Biome.MOUNTAINS:
+		dtype = &"frost_cave"
+	elif biome == Biome.MISTLANDS:
+		dtype = &"infested_mine"
 	else:
 		return {}
 	var pos: Vector3 = Vector3(wx, h, wz)

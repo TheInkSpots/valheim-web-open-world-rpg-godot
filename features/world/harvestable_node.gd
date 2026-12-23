@@ -268,7 +268,9 @@ func interact(player: Node) -> void:
 
 
 func take_damage(data: DamageData) -> float:
-	if _is_felling or kind == NodeKind.VEGVISIR:
+	if data == null or _is_felling or kind == NodeKind.VEGVISIR:
+		return 0.0
+	if kind == NodeKind.TREE and data.is_ranged:
 		return 0.0
 
 	if kind == NodeKind.TREE and required_tool_tier > 0 and not data.is_chop:

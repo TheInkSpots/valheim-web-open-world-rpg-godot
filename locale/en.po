@@ -94,7 +94,7 @@ msgstr "QUICK CO-OP  (WebRTC P2P / Tunnel)"
 
 #. https://tunnel.trycloudflare.com or wss://...
 msgid "MENU_TUNNEL_PLACEHOLDER"
-msgstr "wss://valheim.298787.xyz"
+msgstr "https://tunnel.trycloudflare.com or wss://..."
 
 #. Test
 msgid "MENU_TEST"
@@ -2392,6 +2392,10 @@ msgstr "[E] Close Door"
 msgid "INTERACT_TAKE_SURTLING_CORE"
 msgstr "[E] Take Surtling Core"
 
+#. [E] Take %s
+msgid "INTERACT_TAKE_PEDESTAL_FMT"
+msgstr "[E] Take %s"
+
 #. [E] %s — Toggle Follow/Stay
 msgid "INTERACT_TAME_CMD_FMT"
 msgstr "[E] %s — Toggle Follow/Stay"
@@ -2563,6 +2567,14 @@ msgstr "Burial Chambers"
 #. Sunken Crypts
 msgid "DUNGEON_SUNKEN_CRYPT"
 msgstr "Sunken Crypts"
+
+#. Frost Caves
+msgid "DUNGEON_FROST_CAVE"
+msgstr "Frost Caves"
+
+#. Infested Mines
+msgid "DUNGEON_INFESTED_MINE"
+msgstr "Infested Mines"
 
 #. %s Vault
 msgid "DUNGEON_VAULT_FMT"

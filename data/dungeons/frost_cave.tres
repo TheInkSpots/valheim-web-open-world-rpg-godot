@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="DungeonConfig" format=3]
+
+[ext_resource type="Script" path="res://common/data/dungeon_config.gd" id="1_dc"]
+
+[resource]
+script = ExtResource("1_dc")
+dungeon_type = &"frost_cave"
+display_name = "Frost Caves"
+cell_size = 5.0
+room_height = 4.5
+min_rooms = 18
+max_rooms = 30
+required_key_item = &""
+vegvisir_boss_id = &"moder"
+vegvisir_chance = 0.45
+flooded_floor_offset = -1.0
+uses_muddy_blockers = false
+enemy_ids = Array[StringName]([&"wolf", &"drake"])
+spawner_name = "Frost Den"
+loot_table_path = "res://data/loot_tables/frost_cave.tres"
+ambient_color = Color(0.10, 0.16, 0.24, 1)
+torch_color = Color(0.50, 0.85, 1.0, 1)
+fog_density = 0.042
+floor_color = Color(0.52, 0.64, 0.74, 1)
+wall_color = Color(0.32, 0.44, 0.56, 1)
+entrance_glb_path = "res://assets/models/dungeons/frost_cave_entrance.glb"
+treasure_rooms = 2
+loop_chance = 0.30
+room_enemies_min = 2
+room_enemies_max = 4
+corridor_enemy_chance = 0.45
+starred_enemy_chance = 0.28
+pedestal_item_id = &"obsidian"

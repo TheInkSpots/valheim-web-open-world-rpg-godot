@@ -10,6 +10,9 @@ const WALK_SPEED: float = 5.4
 const SPRINT_SPEED: float = 9.0
 const SNEAK_SPEED: float = 3.0
 const SWIM_SPEED: float = 3.4
+const WATER_DAMAGE_DELAY_SECONDS: float = 180.0
+const SWIM_STAMINA_DRAIN_PER_SEC: float = 100.0 / 180.0
+const DROWN_DAMAGE_PER_SEC: float = 4.0
 const JUMP_VELOCITY: float = 6.8
 const GRAVITY: float = 18.0
 const MOUSE_SENSITIVITY: float = 0.0028
@@ -67,6 +70,8 @@ var _was_bow_charging: bool = false
 var _swing_anim_timer: float = 0.0
 var _encumbered_msg_timer: float = 0.0
 var _wishbone_ping_timer: float = 0.0
+var _water_submerge_time: float = 0.0
+var _drown_tick_timer: float = 0.0
 var _right_arm: Node3D
 var _left_shield: Node3D
 var _pre_sleep_pos: Vector3 = Vector3.ZERO
@@ -74,12 +79,6 @@ var _sleep_wake_lock: bool = false
 var _visual_rest_pos: Vector3 = Vector3.ZERO
 var _nocked_arrow: Node3D = null
 var _nocked_tip_mat: StandardMaterial3D = null
-var _bow_arc_mesh_inst: MeshInstance3D = null
-var _bow_arc_imm: ImmediateMesh = null
-var _bow_arc_mat: StandardMaterial3D = null
-var _bow_impact_ring: MeshInstance3D = null
-var _bow_impact_mat: StandardMaterial3D = null
-var _bow_arc_light: OmniLight3D = null
 
 
 func _ready() -> void:
@@ -238,7 +237,6 @@ func _physics_process(delta: float) -> void:
 
 	_process_movement(delta)
 	_update_aim_camera(delta)
-	_update_bow_trajectory_arc()
 	interaction_component.scan(camera, self)
 
 	_env_check_timer += delta
@@ -259,6 +257,11 @@ func _process_movement(delta: float) -> void:
 
 	var water_y: float = OceanPlane.sample_wave_height(global_position.x, global_position.z, Time.get_ticks_msec() * 0.001)
 	is_swimming = global_position.y < water_y - 0.65
+	if is_swimming:
+		_water_submerge_time += delta
+	else:
+		_water_submerge_time = 0.0
+		_drown_tick_timer = 0.0
 	if is_swimming and combat_component.is_bow_charging():
 		combat_component.cancel_bow_charge()
 
@@ -304,13 +307,18 @@ func _process_movement(delta: float) -> void:
 	elif is_swimming:
 		target_speed = SWIM_SPEED
 		if move_dir.length_squared() > 0.01:
-			var swim_drain: float = 9.0 * skill_component.get_stamina_cost_multiplier(&"swimming")
+			var swim_drain: float = SWIM_STAMINA_DRAIN_PER_SEC * skill_component.get_stamina_cost_multiplier(&"swimming")
 			if survival_stats.drain_stamina_continuous(swim_drain, delta):
 				skill_component.gain_xp(&"swimming", delta * 0.8, survival_stats.is_rested())
-			else:
-				# Drowning damage when out of stamina in water
-				var drown: DamageData = DamageData.create(6.0 * delta, DamageData.DamageType.BLUNT, 0.0, 0.0)
+		if _water_submerge_time >= WATER_DAMAGE_DELAY_SECONDS and survival_stats.stamina <= 0.0:
+			# Drowning damage only after 3 continuous minutes in water with depleted stamina
+			_drown_tick_timer += delta
+			if _drown_tick_timer >= 1.0:
+				_drown_tick_timer -= 1.0
+				var drown: DamageData = DamageData.create(DROWN_DAMAGE_PER_SEC, DamageData.DamageType.BLUNT, 0.0, 0.0)
 				health_component.take_damage(drown)
+		else:
+			_drown_tick_timer = 0.0
 	elif wants_sprint:
 		var sprint_drain: float = 11.0 * skill_component.get_stamina_cost_multiplier(&"running") * survival_stats.get_sprint_jump_stamina_multiplier()
 		if survival_stats.drain_stamina_continuous(sprint_drain, delta):
@@ -665,7 +673,6 @@ func _on_bow_charge_changed(ratio: float, active: bool) -> void:
 		if active and not _was_bow_charging and not visual_adapter._has_bow_aim:
 			visual_adapter.play_upper_action(&"Bow_Draw")
 	_update_nocked_arrow(ratio, active)
-	_update_bow_trajectory_arc()
 	_was_bow_charging = active
 
 
@@ -717,147 +724,6 @@ func _update_nocked_arrow(ratio: float, active: bool) -> void:
 	if _nocked_tip_mat != null:
 		var charged: bool = ratio >= 0.85
 		_nocked_tip_mat.emission_energy_multiplier = lerpf(0.6, 2.8 if charged else 1.5, clampf(ratio, 0.0, 1.0))
-
-
-func _ensure_bow_trajectory_nodes() -> void:
-	if _bow_arc_mesh_inst != null and is_instance_valid(_bow_arc_mesh_inst):
-		return
-	_bow_arc_imm = ImmediateMesh.new()
-	_bow_arc_mat = StandardMaterial3D.new()
-	_bow_arc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_bow_arc_mat.vertex_color_use_as_albedo = true
-	_bow_arc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_bow_arc_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_bow_arc_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_bow_arc_mat.no_depth_test = false
-
-	_bow_arc_mesh_inst = MeshInstance3D.new()
-	_bow_arc_mesh_inst.name = "BowTrajectoryArc"
-	_bow_arc_mesh_inst.top_level = true
-	_bow_arc_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bow_arc_mesh_inst.mesh = _bow_arc_imm
-	_bow_arc_mesh_inst.material_override = _bow_arc_mat
-	_bow_arc_mesh_inst.visible = false
-	add_child(_bow_arc_mesh_inst)
-
-	var ring_mesh: TorusMesh = TorusMesh.new()
-	ring_mesh.inner_radius = 0.22
-	ring_mesh.outer_radius = 0.34
-	ring_mesh.rings = 16
-	ring_mesh.ring_segments = 6
-	_bow_impact_mat = StandardMaterial3D.new()
-	_bow_impact_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_bow_impact_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_bow_impact_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_bow_impact_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_bow_impact_mat.albedo_color = Color(1.0, 0.85, 0.45, 0.85)
-	_bow_impact_ring = MeshInstance3D.new()
-	_bow_impact_ring.name = "BowImpactRing"
-	_bow_impact_ring.top_level = true
-	_bow_impact_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bow_impact_ring.mesh = ring_mesh
-	_bow_impact_ring.material_override = _bow_impact_mat
-	_bow_impact_ring.visible = false
-	_bow_arc_mesh_inst.add_child(_bow_impact_ring)
-
-	_bow_arc_light = OmniLight3D.new()
-	_bow_arc_light.name = "BowTrajectoryLight"
-	_bow_arc_light.top_level = true
-	_bow_arc_light.shadow_enabled = false
-	_bow_arc_light.omni_attenuation = 1.6
-	_bow_arc_light.omni_range = 4.2
-	_bow_arc_light.light_energy = 1.25
-	_bow_arc_light.visible = false
-	_bow_arc_mesh_inst.add_child(_bow_arc_light)
-
-
-func _hide_bow_trajectory_arc() -> void:
-	if _bow_arc_mesh_inst != null and is_instance_valid(_bow_arc_mesh_inst):
-		_bow_arc_mesh_inst.visible = false
-	if _bow_impact_ring != null and is_instance_valid(_bow_impact_ring):
-		_bow_impact_ring.visible = false
-	if _bow_arc_light != null and is_instance_valid(_bow_arc_light):
-		_bow_arc_light.visible = false
-
-
-func _update_bow_trajectory_arc() -> void:
-	var active: bool = (
-		combat_component != null
-		and combat_component.is_bow_charging()
-		and health_component != null
-		and not health_component.is_dead
-		and not is_swimming
-		and not is_sleeping()
-		and camera != null
-	)
-	if not active:
-		_hide_bow_trajectory_arc()
-		return
-
-	_ensure_bow_trajectory_nodes()
-	var aim_origin: Vector3 = camera.global_position
-	var aim_dir: Vector3 = -camera.global_transform.basis.z
-	var arc: Dictionary = combat_component.compute_bow_preview_arc(aim_origin, aim_dir, 26)
-	var pts: PackedVector3Array = arc["points"] as PackedVector3Array
-	if pts.size() < 2:
-		_hide_bow_trajectory_arc()
-		return
-
-	var col: Color = arc["color"] as Color
-	var charge: float = float(arc["charge"])
-	var has_hit: bool = bool(arc["has_hit"])
-	var hit_pos: Vector3 = arc["hit_pos"] as Vector3
-	var hit_normal: Vector3 = (arc["hit_normal"] as Vector3).normalized()
-	var half_w: float = lerpf(0.032, 0.056, charge)
-	var base_alpha: float = lerpf(0.48, 0.88, charge)
-	var cam_pos: Vector3 = camera.global_position
-	var count: int = pts.size()
-
-	_bow_arc_imm.clear_surfaces()
-	_bow_arc_imm.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in range(count - 1):
-		var p0: Vector3 = pts[i]
-		var p1: Vector3 = pts[i + 1]
-		var tangent: Vector3 = (p1 - p0).normalized()
-		if tangent.length_squared() < 0.001:
-			continue
-		var side: Vector3 = tangent.cross((cam_pos - p0).normalized()).normalized()
-		if side.length_squared() < 0.01:
-			side = Vector3.RIGHT
-		var t0: float = float(i) / float(count - 1)
-		var t1: float = float(i + 1) / float(count - 1)
-		var w0: float = half_w * lerpf(0.8, 1.15, sin(t0 * PI))
-		var w1: float = half_w * lerpf(0.8, 1.15, sin(t1 * PI))
-		var a0: float = base_alpha * lerpf(0.95, 0.35 if not has_hit else 0.78, t0)
-		var a1: float = base_alpha * lerpf(0.95, 0.35 if not has_hit else 0.78, t1)
-		var c0: Color = Color(minf(1.0, col.r + 0.18), minf(1.0, col.g + 0.18), minf(1.0, col.b + 0.18), a0)
-		var c1: Color = Color(minf(1.0, col.r + 0.10), minf(1.0, col.g + 0.10), minf(1.0, col.b + 0.10), a1)
-		_bow_arc_imm.surface_set_color(c0); _bow_arc_imm.surface_add_vertex(p0 - side * w0)
-		_bow_arc_imm.surface_set_color(c0); _bow_arc_imm.surface_add_vertex(p0 + side * w0)
-		_bow_arc_imm.surface_set_color(c1); _bow_arc_imm.surface_add_vertex(p1 + side * w1)
-		_bow_arc_imm.surface_set_color(c0); _bow_arc_imm.surface_add_vertex(p0 - side * w0)
-		_bow_arc_imm.surface_set_color(c1); _bow_arc_imm.surface_add_vertex(p1 + side * w1)
-		_bow_arc_imm.surface_set_color(c1); _bow_arc_imm.surface_add_vertex(p1 - side * w1)
-	_bow_arc_imm.surface_end()
-	_bow_arc_mesh_inst.visible = true
-
-	if has_hit:
-		var up_ref: Vector3 = Vector3.UP if absf(hit_normal.dot(Vector3.UP)) < 0.96 else Vector3.FORWARD
-		var x_axis: Vector3 = up_ref.cross(hit_normal).normalized()
-		var z_axis: Vector3 = hit_normal.cross(x_axis).normalized()
-		var ring_scale: float = lerpf(1.25, 0.72, charge)
-		_bow_impact_ring.global_transform = Transform3D(Basis(x_axis, hit_normal, z_axis).scaled(Vector3.ONE * ring_scale), hit_pos + hit_normal * 0.06)
-		_bow_impact_mat.albedo_color = Color(minf(1.0, col.r + 0.25), minf(1.0, col.g + 0.25), minf(1.0, col.b + 0.25), lerpf(0.65, 0.98, charge))
-		_bow_impact_ring.visible = true
-	else:
-		_bow_impact_ring.visible = false
-
-	var light_pos: Vector3 = (hit_pos + hit_normal * 0.35) if has_hit else pts[count / 2]
-	_bow_arc_light.global_position = light_pos
-	_bow_arc_light.light_color = col
-	_bow_arc_light.light_energy = lerpf(0.85, 1.85, charge)
-	_bow_arc_light.shadow_enabled = false
-	_bow_arc_light.visible = true
 
 
 func _on_equipment_changed() -> void:
@@ -998,7 +864,6 @@ func _sync_network_player_state(delta: float, force: bool = false) -> void:
 func _on_player_died(_killer: DamageData) -> void:
 	if combat_component != null:
 		combat_component.cancel_bow_charge()
-	_hide_bow_trajectory_arc()
 	if is_sleeping():
 		exit_bed(true)
 	dismount_lox()
@@ -1038,6 +903,8 @@ func _respawn_player() -> void:
 			r_streamer.call(&"update_around_position", respawn_position)
 	global_position = respawn_position
 	velocity = Vector3.ZERO
+	_water_submerge_time = 0.0
+	_drown_tick_timer = 0.0
 	_reset_fall_state()
 	if visual_root != null:
 		visual_root.visible = true

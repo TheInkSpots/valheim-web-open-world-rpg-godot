@@ -35,11 +35,16 @@ var target_player: Node3D = null
 var tameable: TameableComponent = null
 var rider: Node3D = null
 
+static var _hp_bar_shader: Shader = null
+static var _hp_bar_quad: QuadMesh = null
+
 var _state_timer: float = 0.0
 var _attack_timer: float = 0.0
 var _patrol_target: Vector3 = Vector3.ZERO
 var _home_pos: Vector3 = Vector3.ZERO
 var _hp_label: Label3D
+var _hp_bar_mesh: MeshInstance3D = null
+var _hp_bar_mat: ShaderMaterial = null
 var _visual_root: Node3D
 var _visual_adapter: VisualRigAdapter = null
 var _net_target_pos: Vector3 = Vector3.ZERO
@@ -606,6 +611,11 @@ func _apply_vertical_and_slide(delta: float) -> void:
 
 
 func _on_health_changed(cur_hp: float, m_hp: float) -> void:
+	var ratio: float = clampf(cur_hp / maxf(1.0, m_hp), 0.0, 1.0)
+	if _hp_bar_mat != null:
+		_hp_bar_mat.set_shader_parameter(&"hp_ratio", ratio)
+	if _hp_bar_mesh != null:
+		_hp_bar_mesh.visible = cur_hp < m_hp and cur_hp > 0.0
 	if _hp_label != null:
 		_hp_label.text = "%s\n%d / %d" % [display_name, int(ceil(cur_hp)), int(m_hp)]
 		_hp_label.visible = cur_hp < m_hp
@@ -718,9 +728,28 @@ func _build_body_and_mesh() -> void:
 			_visual_adapter.configure(gpath, _visual_root, bool(ginfo[1]), star_tint, true)
 			add_child(_visual_adapter)
 
+	if _hp_bar_shader == null:
+		_hp_bar_shader = load("res://assets/shaders/enemy_hp_bar.gdshader") as Shader
+	if _hp_bar_quad == null:
+		_hp_bar_quad = QuadMesh.new()
+		_hp_bar_quad.size = Vector2(1.25, 0.15)
+	_hp_bar_mesh = MeshInstance3D.new()
+	_hp_bar_mesh.name = "HpBar"
+	_hp_bar_mesh.mesh = _hp_bar_quad
+	_hp_bar_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_bar_mesh.scale = Vector3(clampf(body_scale, 0.85, 1.9), clampf(body_scale, 0.85, 1.4), 1.0)
+	_hp_bar_mesh.position = Vector3(0.0, 1.95 * body_scale + 0.16, 0.0)
+	if _hp_bar_shader != null:
+		_hp_bar_mat = ShaderMaterial.new()
+		_hp_bar_mat.shader = _hp_bar_shader
+		_hp_bar_mat.set_shader_parameter(&"hp_ratio", 1.0)
+		_hp_bar_mesh.material_override = _hp_bar_mat
+	_hp_bar_mesh.visible = false
+	add_child(_hp_bar_mesh)
+
 	_hp_label = Label3D.new()
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_hp_label.position = Vector3(0.0, 1.95 * body_scale + 0.4, 0.0)
+	_hp_label.position = Vector3(0.0, 1.95 * body_scale + 0.44, 0.0)
 	_hp_label.font_size = 26
 	_hp_label.visible = false
 	add_child(_hp_label)

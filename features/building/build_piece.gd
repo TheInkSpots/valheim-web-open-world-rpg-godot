@@ -494,7 +494,6 @@ func _build_geometry() -> void:
 	var sz: Vector3 = piece_data.size if piece_data != null else Vector3(2.0, 2.0, 0.25)
 	if piece_data != null and piece_data.is_door:
 		var jamb_w: float = 0.22
-		var lintel_h: float = 0.22
 		for side: float in [-1.0, 1.0]:
 			var jcol: CollisionShape3D = CollisionShape3D.new()
 			var jbs: BoxShape3D = BoxShape3D.new()
@@ -502,18 +501,22 @@ func _build_geometry() -> void:
 			jcol.shape = jbs
 			jcol.position = Vector3(side * (sz.x * 0.5 - jamb_w * 0.5), sz.y * 0.5, 0.0)
 			add_child(jcol)
-		var lcol: CollisionShape3D = CollisionShape3D.new()
-		var lbs: BoxShape3D = BoxShape3D.new()
-		lbs.size = Vector3(sz.x, lintel_h, sz.z)
-		lcol.shape = lbs
-		lcol.position = Vector3(0.0, sz.y - lintel_h * 0.5, 0.0)
-		add_child(lcol)
+		# Omit overhead lintel collider so the 1.85m player walks cleanly through open 2.0m doors.
 		_door_leaf_col = CollisionShape3D.new()
 		var dbs: BoxShape3D = BoxShape3D.new()
-		dbs.size = Vector3(maxf(0.4, sz.x - jamb_w * 2.0), maxf(0.5, sz.y - lintel_h), sz.z)
+		dbs.size = Vector3(maxf(0.4, sz.x - jamb_w * 2.0), sz.y, sz.z)
 		_door_leaf_col.shape = dbs
-		_door_leaf_col.position = Vector3(0.0, dbs.size.y * 0.5, 0.0)
+		_door_leaf_col.position = Vector3(0.0, sz.y * 0.5, 0.0)
 		add_child(_door_leaf_col)
+	elif piece_data != null and piece_data.is_window:
+		var wjamb_w: float = 0.22
+		for side: float in [-1.0, 1.0]:
+			var wjcol: CollisionShape3D = CollisionShape3D.new()
+			var wjbs: BoxShape3D = BoxShape3D.new()
+			wjbs.size = Vector3(wjamb_w, sz.y, sz.z)
+			wjcol.shape = wjbs
+			wjcol.position = Vector3(side * (sz.x * 0.5 - wjamb_w * 0.5), sz.y * 0.5, 0.0)
+			add_child(wjcol)
 	else:
 		var col: CollisionShape3D = CollisionShape3D.new()
 		var bs: BoxShape3D = BoxShape3D.new()

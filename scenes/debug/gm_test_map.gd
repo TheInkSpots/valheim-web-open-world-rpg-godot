@@ -36,8 +36,8 @@ var _zone_b_roof: Node3D = null
 var _zone_b_upgrades: Node3D = null
 var _zone_b_cauldron_fire: BuildPiece = null
 var _wind_idx: int = 2
-var _prev_bots_enabled: bool = true
 var _dps_label: Label3D = null
+var _dummy_node: EnemyBase = null
 var _dummy_hp_comp: HealthComponent = null
 var _water_ships: Array[ShipController] = []
 var _zone_g_rigs: Array[VisualRigAdapter] = []
@@ -46,8 +46,7 @@ var _zone_g_use_gltf: bool = true
 
 
 func _ready() -> void:
-	_prev_bots_enabled = GameConfig.bots_enabled
-	GameConfig.bots_enabled = false # Keep test arena quiet unless spawned explicitly
+	# enemy_spawner.initialize(null, player) prevents arena wandering spawns while keeping dungeon bots active.
 	NetworkManager.start_single_player()
 	SaveManager.start_new_world("GM_Test_Arena", "GM-DEBUG")
 	WorldClock.reset_clock(4242, 1, 0.25)
@@ -99,7 +98,6 @@ func _ensure_initial_pointer_lock() -> void:
 func _exit_tree() -> void:
 	DungeonPortal.reset_runtime_state()
 	WebPlatformBridge.set_leave_guard(false)
-	GameConfig.bots_enabled = _prev_bots_enabled
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -457,26 +455,32 @@ func _build_zone_e_combat_arena() -> void:
 	var base: Vector3 = Vector3(-25.0, 0.0, 20.0)
 	_make_sign(base + Vector3(0.0, 4.4, -4.0), "ZONE E — COMBAT, DPS DUMMY & DURABILITY")
 
-	# 5000 HP DPS Dummy (EnemyBase configured calm)
-	var dummy: EnemyBase = EnemyBase.new()
-	dummy.configure_archetype(&"greydwarf", 0)
-	dummy.health.max_hp = 5000.0
-	dummy.health.hp = 5000.0
-	dummy.health.stagger_threshold = 60.0
-	dummy.set_physics_process(false)
-	dummy.name = "DPSDummy"
-	add_child(dummy)
-	dummy.global_position = base + Vector3(0.0, 0.5, 0.0)
-	_dummy_hp_comp = dummy.health
-	_dps_label = Label3D.new()
-	_dps_label.position = Vector3(0.0, 2.7, 0.0)
-	_dps_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_dps_label.font_size = 24
-	_dps_label.text = "DPS DUMMY\n5000 / 5000 HP"
-	dummy.add_child(_dps_label)
-	dummy.health.damaged.connect(func(amt: float, _kb: Vector3, _type: int, _src: Node) -> void:
-		if _dps_label != null:
-			_dps_label.text = "DPS DUMMY\nLast Hit: %.1f%s\n%.0f / 5000 HP" % [amt, " (STAGGER!)" if _dummy_hp_comp.is_staggered else "", _dummy_hp_comp.hp]
+	# Opt-in 5000 HP DPS Dummy pedestal (zero default bots in GM map)
+	_make_prop(base + Vector3(0.0, 0.5, -1.5), Vector3(1.4, 1.0, 1.4), Color(0.76, 0.62, 0.30), "[E] Spawn DPS Dummy (5000 HP)", func() -> void:
+		if _dummy_node != null and is_instance_valid(_dummy_node):
+			_dummy_node.queue_free()
+		var dummy: EnemyBase = EnemyBase.new()
+		dummy.configure_archetype(&"greydwarf", 0)
+		dummy.health.max_hp = 5000.0
+		dummy.health.hp = 5000.0
+		dummy.health.stagger_threshold = 60.0
+		dummy.set_physics_process(false)
+		dummy.name = "DPSDummy"
+		add_child(dummy)
+		dummy.global_position = base + Vector3(0.0, 0.5, 0.5)
+		_dummy_node = dummy
+		_dummy_hp_comp = dummy.health
+		_dps_label = Label3D.new()
+		_dps_label.position = Vector3(0.0, 2.7, 0.0)
+		_dps_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_dps_label.font_size = 24
+		_dps_label.text = "DPS DUMMY\n5000 / 5000 HP"
+		dummy.add_child(_dps_label)
+		dummy.health.damaged.connect(func(amt: float, _kb: Vector3, _type: int, _src: Node) -> void:
+			if _dps_label != null and is_instance_valid(_dps_label) and _dummy_hp_comp != null:
+				_dps_label.text = "DPS DUMMY\nLast Hit: %.1f%s\n%.0f / 5000 HP" % [amt, " (STAGGER!)" if _dummy_hp_comp.is_staggered() else "", _dummy_hp_comp.hp]
+		)
+		EventBus.notification_posted.emit("Spawned 5000 HP DPS Dummy.", Color(0.95, 0.85, 0.45))
 	)
 
 	# Damage & Durability Pad
@@ -545,31 +549,34 @@ func _build_zone_g_ranch_blood_and_rigs() -> void:
 		_set_ui_mode(true)
 	)
 
-	# 2. Wild Boar, Tamed Wolf & Tamed Lox showcase pens
-	var boar: EnemyBase = EnemyBase.new()
-	boar.configure_archetype(&"boar", 1)
-	boar.set_physics_process(true)
-	add_child(boar)
-	boar.global_position = base + Vector3(-14.0, 0.5, -1.0)
-	if boar.tameable != null and boar.tameable.config != null:
-		boar.tameable.config.tame_seconds = 10.0
-
-	var wolf: EnemyBase = EnemyBase.new()
-	wolf.configure_archetype(&"wolf", 1)
-	add_child(wolf)
-	wolf.global_position = base + Vector3(-10.0, 0.5, -1.0)
-	if wolf.tameable != null:
-		wolf.tameable.is_tamed = true
-		wolf._apply_tamed_groups()
-
-	var lox: EnemyBase = EnemyBase.new()
-	lox.configure_archetype(&"lox", 0)
-	add_child(lox)
-	lox.global_position = base + Vector3(-5.5, 0.5, -1.0)
-	if lox.tameable != null:
-		lox.tameable.is_tamed = true
-		lox.tameable.has_saddle = true
-		lox._apply_tamed_groups()
+	# 2. Opt-in ranch pedestals (no default creatures spawned in GM map)
+	_make_prop(base + Vector3(-14.0, 0.5, -1.0), Vector3(1.2, 1.0, 1.2), Color(0.58, 0.40, 0.28), "[E] Spawn Wild Boar (1*)", func() -> void:
+		var boar: EnemyBase = EnemyBase.new()
+		boar.configure_archetype(&"boar", 1)
+		add_child(boar)
+		boar.global_position = base + Vector3(-14.0, 0.5, 0.8)
+		if boar.tameable != null and boar.tameable.config != null:
+			boar.tameable.config.tame_seconds = 10.0
+	)
+	_make_prop(base + Vector3(-10.0, 0.5, -1.0), Vector3(1.2, 1.0, 1.2), Color(0.68, 0.72, 0.76), "[E] Spawn Tamed Wolf (1*)", func() -> void:
+		var wolf: EnemyBase = EnemyBase.new()
+		wolf.configure_archetype(&"wolf", 1)
+		add_child(wolf)
+		wolf.global_position = base + Vector3(-10.0, 0.5, 0.8)
+		if wolf.tameable != null:
+			wolf.tameable.is_tamed = true
+			wolf._apply_tamed_groups()
+	)
+	_make_prop(base + Vector3(-5.5, 0.5, -1.0), Vector3(1.4, 1.0, 1.4), Color(0.60, 0.44, 0.26), "[E] Spawn Saddled Lox", func() -> void:
+		var lox: EnemyBase = EnemyBase.new()
+		lox.configure_archetype(&"lox", 0)
+		add_child(lox)
+		lox.global_position = base + Vector3(-5.5, 0.5, 1.2)
+		if lox.tameable != null:
+			lox.tameable.is_tamed = true
+			lox.tameable.has_saddle = true
+			lox._apply_tamed_groups()
+	)
 
 	# 3. Beehives: 1 open-sky (HAPPY) + 1 roofed (NEED_OPEN_SPACE)
 	var hive_data: BuildPieceData = ItemDatabase.get_build_piece(&"beehive")
@@ -676,20 +683,32 @@ func _build_zone_h_v7_wing() -> void:
 	var base: Vector3 = Vector3(44.0, 0.0, -30.0)
 	_make_sign(base + Vector3(0.0, 5.2, -6.0), "ZONE H — V7 DUNGEONS, RUINS, CHILL & FALL LAB")
 
-	# 1. Burial Chamber & Sunken Crypt Portals + Swamp Key pedestal
+	# 1. Burial Chamber, Sunken Crypt, Frost Caves & Infested Mines Portals + Swamp Key pedestal
 	var burial: DungeonPortal = DungeonPortal.new()
 	burial.setup(&"burial_chamber", 10, 10, SaveManager.active_world_seed)
 	add_child(burial)
-	burial.global_position = base + Vector3(-5.0, 0.0, 0.0)
-	_make_sign(base + Vector3(-5.0, 3.8, 0.0), "Burial Chamber")
+	burial.global_position = base + Vector3(-9.0, 0.0, 0.0)
+	_make_sign(base + Vector3(-9.0, 3.8, 0.0), "Burial Chamber")
 
 	var crypt: DungeonPortal = DungeonPortal.new()
 	crypt.setup(&"sunken_crypt", 20, 20, SaveManager.active_world_seed)
 	add_child(crypt)
-	crypt.global_position = base + Vector3(2.0, 0.0, 0.0)
-	_make_sign(base + Vector3(2.0, 3.8, 0.0), "Sunken Crypt (Key)")
+	crypt.global_position = base + Vector3(-3.0, 0.0, 0.0)
+	_make_sign(base + Vector3(-3.0, 3.8, 0.0), "Sunken Crypt (Key)")
 
-	_make_prop(base + Vector3(6.5, 0.6, 0.0), Vector3(1.1, 1.2, 1.1), Color(0.42, 0.72, 0.48), "[E] Grant Swamp Key + Antler Pickaxe", func() -> void:
+	var frost: DungeonPortal = DungeonPortal.new()
+	frost.setup(&"frost_cave", 30, 30, SaveManager.active_world_seed)
+	add_child(frost)
+	frost.global_position = base + Vector3(3.0, 0.0, 0.0)
+	_make_sign(base + Vector3(3.0, 3.8, 0.0), "Frost Caves")
+
+	var mine: DungeonPortal = DungeonPortal.new()
+	mine.setup(&"infested_mine", 40, 40, SaveManager.active_world_seed)
+	add_child(mine)
+	mine.global_position = base + Vector3(9.0, 0.0, 0.0)
+	_make_sign(base + Vector3(9.0, 3.8, 0.0), "Infested Mines")
+
+	_make_prop(base + Vector3(13.5, 0.6, 0.0), Vector3(1.1, 1.2, 1.1), Color(0.42, 0.72, 0.48), "[E] Grant Swamp Key + Antler Pickaxe", func() -> void:
 		player.give_item(&"swamp_key", 1)
 		player.give_item(&"antler_pickaxe", 1)
 		EventBus.notification_posted.emit("Granted Swamp Key & Antler Pickaxe!", Color(0.68, 0.96, 0.74))

@@ -362,8 +362,13 @@ static func run_smoke_tests() -> Array[String]:
 		if not ResourceLoader.exists(lib_p):
 			errors.append("Missing AnimationLibrary '%s'" % lib_p)
 
-	# 6. V7 Dungeons, Ruins & Loot Tables validation
-	for dp: String in ["res://data/dungeons/burial_chamber.tres", "res://data/dungeons/sunken_crypt.tres"]:
+	# 6. V7/V12 Dungeons, Ruins & Loot Tables validation
+	for dp: String in [
+		"res://data/dungeons/burial_chamber.tres",
+		"res://data/dungeons/sunken_crypt.tres",
+		"res://data/dungeons/frost_cave.tres",
+		"res://data/dungeons/infested_mine.tres",
+	]:
 		if not ResourceLoader.exists(dp):
 			errors.append("Missing DungeonConfig '%s'" % dp)
 			continue
