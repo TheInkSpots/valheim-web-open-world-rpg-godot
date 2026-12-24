@@ -3192,6 +3192,92 @@ func _test_v13_features() -> void:
 	await get_tree().process_frame
 	_assert(bad_bytes_rejected and imp_bin_ok and imp_json_file_ok and host_kept_save and has_host_ui and wp_ok, "Item 10: .vweb import (JSON/binary/invalid guard) & Host P2P loads saved world without reset (bin=%s json=%s host=%s ui=%s wp=%s)" % [str(imp_bin_ok), str(imp_json_file_ok), str(host_kept_save), str(has_host_ui), str(wp_ok)])
 
+	# P2P World Save Option A: world_id/save_epoch v2 migration, portable character + bookmarks, guest autosave guard, Round-2 rejoin
+	var p2p_prev_backend: SaveStorageBackend = SaveManager.storage
+	var p2p_prev_cid: String = ProfileStore.active_character_id
+	var p2p_prev_char: Dictionary = ProfileStore.active_character.duplicate(true)
+	var p2p_prev_wname: String = SaveManager.active_world_name
+	var p2p_prev_wseed: int = SaveManager.active_world_seed
+	var p2p_prev_wid: String = SaveManager.active_world_id
+	var p2p_prev_epoch: int = SaveManager.active_save_epoch
+	var p2p_prev_deltas: Dictionary = SaveManager.world_deltas.duplicate(true)
+	var p2p_prev_mp: bool = NetworkManager.is_multiplayer_active
+	var p2p_prev_pid: int = NetworkManager.local_peer_id
+	var p2p_dir: String = "user://test_p2p_save_opt_a/"
+	_cleanup_test_dir(p2p_dir)
+	SaveManager.storage = DiskSaveBackend.new(p2p_dir)
+
+	# 1) world_id & monotonic save_epoch + v1 migration + future version guard
+	SaveManager.start_new_world("CoopRealm", "FREYA-77")
+	var coop_wid: String = SaveManager.active_world_id
+	var ep0: int = SaveManager.active_save_epoch
+	SaveManager.save_world({})
+	var ep1: int = SaveManager.active_save_epoch
+	SaveManager.save_world({})
+	var ep2: int = SaveManager.active_save_epoch
+	SaveManager.start_new_world("OtherReset", "TMP-1")
+	var loaded_v2: bool = SaveManager.load_world("CoopRealm")
+	var epoch_ok: bool = (not coop_wid.is_empty()) and ep0 == 0 and ep1 == 1 and ep2 == 2 and loaded_v2 and SaveManager.active_world_id == coop_wid and SaveManager.active_save_epoch == 2
+	var v1_migrated: bool = SaveManager.apply_save_payload({"version": 1, "world_name": "OldWorld", "world_seed": 4242, "deltas": {}}) and SaveManager.active_world_id == "legacy_oldworld_4242" and SaveManager.active_save_epoch == 0
+	var future_refused: bool = not SaveManager.apply_save_payload({"version": 99, "world_name": "Future", "world_seed": 9999})
+	_assert(epoch_ok and v1_migrated and future_refused, "P2P Save: world_id/save_epoch persist, v1 migrates & future schema rejected (ep=%s v1=%s fut=%s)" % [str(epoch_ok), str(v1_migrated), str(future_refused)])
+
+	# 2) Portable character progression + per-world_id bookmark + Guest autosave guard + Round-2 rejoin
+	SaveManager.load_world("CoopRealm")
+	var freya_data: Dictionary = ProfileStore.make_default_character("FreyaP2P")
+	var freya_id: String = ProfileStore.save_character(freya_data)
+	ProfileStore.active_character_id = freya_id
+	ProfileStore.active_character = ProfileStore.load_character(freya_id)
+	var gp: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(gp)
+	await get_tree().process_frame
+	gp.survival_stats.character_level = 6
+	gp.survival_stats.character_xp = 45
+	gp.inventory_component.add_item(&"bronze_sword", 1)
+	gp.global_position = Vector3(14.5, 3.0, -9.25)
+	gp.respawn_position = Vector3(12.0, 3.0, -8.0)
+	SaveManager.world_deltas["discovered_zones"] = {"2,-1": true}
+	# Simulate non-host P2P Guest saving: must save Freya character + bookmark WITHOUT creating/overwriting local .vweb!
+	SaveManager.delete_saved_world("CoopRealm")
+	NetworkManager.is_multiplayer_active = true
+	NetworkManager.local_peer_id = 2
+	var guest_save_ok: bool = GameSession.save_now(gp)
+	var no_guest_vweb: bool = not SaveManager.has_saved_world("CoopRealm")
+	# Simulate Round-2 rejoin: Host sends _rpc_sync_world_meta with coop_wid & epoch 5
+	NetworkManager._rpc_sync_world_meta(SaveManager.active_world_seed, "CoopRealm", {
+		"world_id": coop_wid,
+		"save_epoch": 5,
+		"defeated_bosses": ["eikthyr"],
+		"hung_trophies": [],
+		"discovered_boss_altars": {},
+	}, {})
+	var meta_restored_fog: bool = SaveManager.active_world_id == coop_wid and SaveManager.active_save_epoch == 5 and bool((SaveManager.world_deltas["discovered_zones"] as Dictionary).get("2,-1", false))
+	var gp2: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(gp2)
+	await get_tree().process_frame
+	gp2.deserialize_character_progression(ProfileStore.load_character_progress(freya_id))
+	var bm_ok: bool = gp2.apply_world_bookmark(ProfileStore.get_world_bookmark(freya_id, coop_wid))
+	var rejoin_ok: bool = gp2.survival_stats.character_level == 6 and gp2.inventory_component.has_item(&"bronze_sword", 1) and bm_ok and gp2.global_position.distance_to(Vector3(14.5, 3.0, -9.25)) < 0.05
+	var vchar_json: String = ProfileStore.export_character_json(freya_id)
+	var reimp_id: String = ProfileStore.import_character_bytes(vchar_json.to_utf8_buffer())
+	var vchar_ok: bool = reimp_id == freya_id
+	gp.queue_free()
+	gp2.queue_free()
+	ProfileStore.delete_character(freya_id)
+	NetworkManager.is_multiplayer_active = p2p_prev_mp
+	NetworkManager.local_peer_id = p2p_prev_pid
+	ProfileStore.active_character_id = p2p_prev_cid
+	ProfileStore.active_character = p2p_prev_char
+	SaveManager.storage = p2p_prev_backend
+	SaveManager.active_world_name = p2p_prev_wname
+	SaveManager.active_world_seed = p2p_prev_wseed
+	SaveManager.active_world_id = p2p_prev_wid
+	SaveManager.active_save_epoch = p2p_prev_epoch
+	SaveManager.world_deltas = p2p_prev_deltas
+	_cleanup_test_dir(p2p_dir)
+	await get_tree().process_frame
+	_assert(guest_save_ok and no_guest_vweb and meta_restored_fog and rejoin_ok and vchar_ok, "P2P Save Option A: Guest saves portable char+bookmark without partial .vweb & restores level/gear/pos/fog on Round 2 (save=%s no_vweb=%s fog=%s rejoin=%s vchar=%s)" % [str(guest_save_ok), str(no_guest_vweb), str(meta_restored_fog), str(rejoin_ok), str(vchar_ok)])
+
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()

@@ -147,6 +147,7 @@ var room_code: String = DEFAULT_ROOM_CODE
 var room_id: String = ""
 var local_peer_id: int = 1
 var local_player_name: String = "Viking"
+var local_char_id: String = ""
 var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": String, "zone": Vector2i, "pvp": bool, "is_host": bool}
 var chat_history: Array[Dictionary] = []
 var sleeping_peers: Dictionary = {} # peer_id (int) -> bool
@@ -240,7 +241,11 @@ func _process(delta: float) -> void:
 
 
 func is_world_authority() -> bool:
-	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+	if not is_multiplayer_active:
+		return true
+	if local_peer_id > 1:
+		return false
+	if multiplayer.multiplayer_peer == null:
 		return true
 	return multiplayer.is_server()
 
@@ -1562,21 +1567,26 @@ func _rpc_request_ship_control_unreliable(ship_uid: String, control: Dictionary)
 
 
 @rpc("any_peer", "reliable")
-func _rpc_register_profile(player_name: String) -> void:
+func _rpc_register_profile(player_name: String, char_id: String = "") -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	var safe_name: String = player_name.strip_edges().left(20)
 	if safe_name.is_empty():
 		safe_name = "Viking_%d" % sender_id
-	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false)
+	var safe_cid: String = char_id.strip_edges().left(48)
+	connected_peers[sender_id] = _make_peer_entry(sender_id, safe_name, Vector2i.ZERO, false, safe_cid)
 	_hydrated_peers[sender_id] = false
 	_hydration_wait_timers[sender_id] = 3.0
 	_peer_zone_revisions[sender_id] = {}
 	peer_list_changed.emit(connected_peers)
 
 	# Step 1 of 4-step hydration: send lean WorldMeta only (no full buildings/chests, no private Host state).
+	if SaveManager.active_world_id.is_empty():
+		SaveManager.active_world_id = SaveManager.generate_uuid()
 	var world_meta: Dictionary = {
+		"world_id": SaveManager.active_world_id,
+		"save_epoch": SaveManager.active_save_epoch,
 		"defeated_bosses": (SaveManager.world_deltas.get("defeated_bosses", []) as Array).duplicate(),
 		"hung_trophies": (SaveManager.world_deltas.get("hung_trophies", []) as Array).duplicate(),
 		"discovered_boss_altars": (SaveManager.world_deltas.get("discovered_boss_altars", {}) as Dictionary).duplicate(true),
@@ -1588,23 +1598,33 @@ func _rpc_register_profile(player_name: String) -> void:
 func _rpc_sync_world_meta(world_seed: int, world_name: String, world_meta: Dictionary, clock_data: Dictionary) -> void:
 	SaveManager.active_world_seed = world_seed
 	SaveManager.active_world_name = world_name
+	var wid: String = String(world_meta.get("world_id", "")).strip_edges()
+	if wid.is_empty():
+		wid = "legacy_%s_%d" % [world_name.to_lower(), world_seed]
+	SaveManager.active_world_id = wid
+	SaveManager.active_save_epoch = maxi(0, int(world_meta.get("save_epoch", 0)))
+	var bm: Dictionary = ProfileStore.get_world_bookmark(ProfileStore.active_character_id, wid)
+	var restored_zones: Dictionary = (bm.get("discovered_zones", {}) as Dictionary).duplicate(true) if bm.get("discovered_zones", null) is Dictionary else {}
+	var restored_death: Array = (bm.get("last_death_pos", []) as Array).duplicate() if bm.get("last_death_pos", null) is Array else []
 	SaveManager.world_deltas = {
 		"removed_harvestables": {},
 		"harvestable_regrow_at": {},
 		"placed_buildings": [],
 		"hung_trophies": (world_meta.get("hung_trophies", []) as Array).duplicate(),
 		"defeated_bosses": (world_meta.get("defeated_bosses", []) as Array).duplicate(),
-		"discovered_zones": {},
+		"discovered_zones": restored_zones,
 		"discovered_boss_altars": (world_meta.get("discovered_boss_altars", {}) as Dictionary).duplicate(true),
 		"gravestones": [],
 		"ships": [],
 		"dungeons": {},
 		"poi_chests": {},
-		"last_death_pos": [],
+		"last_death_pos": restored_death,
 	}
-	# Drop stale solo-world coordinates so joining clients spawn near the Host's Sacrificial Stones.
-	SaveManager.player_state.erase("pos")
-	SaveManager.player_state.erase("active_dungeon")
+	# Drop stale solo-world coordinates so joining clients spawn near the Host's Sacrificial Stones
+	# unless their portable character has a matching bookmark for this `world_id`.
+	if bm.is_empty():
+		SaveManager.player_state.erase("pos")
+		SaveManager.player_state.erase("active_dungeon")
 	if not clock_data.is_empty():
 		WorldClock.deserialize(clock_data)
 		world_clock_synced.emit(clock_data)
@@ -2109,14 +2129,24 @@ func _on_rtc_ice_created(media: String, index: int, cname: String, peer_id: int)
 	_send_signaling({"type": "candidate", "to": peer_id, "media": media, "index": index, "name": cname})
 
 
-func _make_peer_entry(peer_id: int, p_name: String, zone: Vector2i, pvp: bool) -> Dictionary:
+func _make_peer_entry(peer_id: int, p_name: String, zone: Vector2i, pvp: bool, char_id: String = "") -> Dictionary:
+	var resolved_cid: String = char_id
+	if resolved_cid.is_empty() and peer_id == local_peer_id:
+		resolved_cid = _resolve_local_char_id()
 	return {
 		"id": peer_id,
 		"name": p_name,
+		"char_id": resolved_cid,
 		"zone": zone,
 		"pvp": pvp,
 		"is_host": peer_id == 1,
 	}
+
+
+func _resolve_local_char_id() -> String:
+	if not local_char_id.is_empty():
+		return local_char_id
+	return ProfileStore.active_character_id
 
 
 func _sanitize_chat_text(raw_text: String) -> String:
@@ -2204,7 +2234,7 @@ func _on_connected_to_server() -> void:
 	if _sig_ws != null:
 		_send_signaling({"type": "p2p_connected", "remotePeerId": 1})
 	connection_status_changed.emit("Connected to Room '%s'" % room_code, true)
-	_rpc_register_profile.rpc_id(1, local_player_name)
+	_rpc_register_profile.rpc_id(1, local_player_name, _resolve_local_char_id())
 
 
 func _on_connection_failed() -> void:

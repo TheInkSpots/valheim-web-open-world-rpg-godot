@@ -76,7 +76,7 @@ sequenceDiagram
 
 - **No `MultiplayerSynchronizer` / `MultiplayerSpawner` rewrite:** Kept existing `NetworkManager` RPC design to preserve Single-Player, WebSocket, WebRTC, and headless tests while achieving identical state/event separation and zero `_enter_tree()` authority races.
 - **Removed / Unimplemented Game Features (per `AGENTS.md`):** Structural Integrity Graph, indoor smoke simulation, and Hoe terrain edits are not implemented or synced.
-- **Client-local character saves:** Player inventory, food buffs, skills, stamina/eitr, fog-of-war, and death pins stay local to follow Valheim's portable Viking save model rather than server-owned character sheets.
+- **Client-local character saves:** Player inventory, food buffs, skills, stamina/eitr, fog-of-war, and death pins stay local to follow Valheim's portable Viking save model rather than server-owned character sheets. See [p2p_world_save_best_practice.md](p2p_world_save_best_practice.md) for the full `world_id` / `save_epoch` / `char_id` persistence & Round-2 rejoin specification.
 - **No TURN server yet:** Strict symmetric NATs still require STUN-only fallback until a TURN relay is added to `signaling-server.js`.
 - **Shortcuts tracked in code:**
   - `processing_station.gd`: concurrent client processor harvest uses last-write-wins delta; upgrade to revision lock like chests if multi-player smelter races occur.

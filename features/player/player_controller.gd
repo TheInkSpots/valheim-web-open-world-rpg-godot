@@ -1156,8 +1156,69 @@ func _animate_viking_rig(delta: float, moving: bool) -> void:
 		_left_shield.position.z = lerpf(_left_shield.position.z, target_z, 14.0 * delta)
 
 
+func serialize_character_progression() -> Dictionary:
+	return {
+		"saved_at": int(Time.get_unix_time_from_system()),
+		"stats": survival_stats.serialize(),
+		"skills": skill_component.serialize(),
+		"inventory": inventory_component.serialize(),
+	}
+
+
+func deserialize_character_progression(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	if data.has("stats"):
+		survival_stats.deserialize(data["stats"])
+	if data.has("skills"):
+		skill_component.deserialize(data["skills"])
+	if data.has("inventory"):
+		inventory_component.deserialize(data["inventory"])
+	_on_equipment_changed()
+
+
+func serialize_world_bookmark() -> Dictionary:
+	var out: Dictionary = {
+		"world_name": SaveManager.active_world_name,
+		"pos": [global_position.x, global_position.y, global_position.z],
+		"respawn": [respawn_position.x, respawn_position.y, respawn_position.z],
+		"discovered_zones": (SaveManager.world_deltas.get("discovered_zones", {}) as Dictionary).duplicate(true),
+		"last_death_pos": (SaveManager.world_deltas.get("last_death_pos", []) as Array).duplicate(),
+		"last_played": int(Time.get_unix_time_from_system()),
+	}
+	if not active_dungeon.is_empty():
+		out["active_dungeon"] = active_dungeon.duplicate(true)
+	return out
+
+
+func apply_world_bookmark(bm: Dictionary) -> bool:
+	if bm.is_empty():
+		return false
+	var p: Variant = bm.get("pos", [])
+	if p is Array and (p as Array).size() == 3:
+		var pa: Array = p as Array
+		global_position = Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+	var rp: Variant = bm.get("respawn", [])
+	if rp is Array and (rp as Array).size() == 3:
+		var ra: Array = rp as Array
+		respawn_position = Vector3(float(ra[0]), float(ra[1]), float(ra[2]))
+	var ad: Variant = bm.get("active_dungeon", null)
+	if ad is Dictionary:
+		active_dungeon = (ad as Dictionary).duplicate(true)
+	else:
+		active_dungeon.clear()
+	var dz: Variant = bm.get("discovered_zones", null)
+	if dz is Dictionary:
+		SaveManager.world_deltas["discovered_zones"] = (dz as Dictionary).duplicate(true)
+	var ldp: Variant = bm.get("last_death_pos", null)
+	if ldp is Array and (ldp as Array).size() == 3:
+		SaveManager.world_deltas["last_death_pos"] = (ldp as Array).duplicate()
+	return true
+
+
 func serialize_player() -> Dictionary:
 	var out: Dictionary = {
+		"char_id": ProfileStore.active_character_id,
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"respawn": [respawn_position.x, respawn_position.y, respawn_position.z],
 		"stats": survival_stats.serialize(),
@@ -1183,10 +1244,4 @@ func deserialize_player(data: Dictionary) -> void:
 		active_dungeon = (ad as Dictionary).duplicate(true)
 	else:
 		active_dungeon.clear()
-	if data.has("stats"):
-		survival_stats.deserialize(data["stats"])
-	if data.has("skills"):
-		skill_component.deserialize(data["skills"])
-	if data.has("inventory"):
-		inventory_component.deserialize(data["inventory"])
-	_on_equipment_changed()
+	deserialize_character_progression(data)

@@ -6,7 +6,7 @@ extends Node
 ## - Web: `WebStorageSaveBackend` (localStorage JSON) + `.vweb` JSON download/export.
 ## V8 adds named saves (`save_world_as`) and save-location management.
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 const SAVE_DIR: String = "user://worlds/"
 const WEB_STORAGE_PREFIX: String = WebStorageSaveBackend.STORAGE_PREFIX
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -19,6 +19,8 @@ var last_save_location: String = ""
 
 var active_world_name: String = "Midgard"
 var active_world_seed: int = 133742
+var active_world_id: String = ""
+var active_save_epoch: int = 0
 var world_deltas: Dictionary = {
 	"removed_harvestables": {}, # chunk_key -> Array[String] of harvestable IDs
 	"harvestable_regrow_at": {}, # chunk_key -> { node_uid: float (world_seconds) }
@@ -154,9 +156,26 @@ func _persist_configured_directory(dir: String) -> void:
 
 # --- World lifecycle -----------------------------------------------------------------
 
+static func generate_uuid() -> String:
+	var b: PackedByteArray = PackedByteArray()
+	var crypto: Crypto = Crypto.new()
+	if crypto != null:
+		b = crypto.generate_random_bytes(16)
+	if b.size() != 16:
+		b.resize(16)
+		for i: int in range(16):
+			b[i] = randi() & 0xFF
+	b[6] = (b[6] & 0x0F) | 0x40 # UUID v4
+	b[8] = (b[8] & 0x3F) | 0x80 # RFC 4122 variant
+	var h: String = b.hex_encode()
+	return "%s-%s-%s-%s-%s" % [h.substr(0, 8), h.substr(8, 4), h.substr(12, 4), h.substr(16, 4), h.substr(20, 12)]
+
+
 func start_new_world(world_name: String, seed_input: String) -> int:
 	active_world_name = _sanitize_world_name(world_name)
 	active_world_seed = hash_seed_string(seed_input)
+	active_world_id = generate_uuid()
+	active_save_epoch = 0
 	world_deltas = {
 		"removed_harvestables": {},
 		"harvestable_regrow_at": {},
@@ -356,10 +375,15 @@ func update_ship_transform(uid: String, pos: Vector3, rot_y: float) -> void:
 			return
 
 
-func build_save_payload(current_player_state: Dictionary) -> Dictionary:
+func build_save_payload(current_player_state: Dictionary, epoch_override: int = -1) -> Dictionary:
 	player_state = current_player_state.duplicate(true)
+	if active_world_id.is_empty():
+		active_world_id = generate_uuid()
+	var epoch: int = epoch_override if epoch_override >= 0 else active_save_epoch
 	return {
 		"version": SAVE_VERSION,
+		"world_id": active_world_id,
+		"save_epoch": epoch,
 		"world_name": active_world_name,
 		"world_seed": active_world_seed,
 		"clock": WorldClock.serialize(),
@@ -370,9 +394,11 @@ func build_save_payload(current_player_state: Dictionary) -> Dictionary:
 
 
 func save_world(current_player_state: Dictionary) -> bool:
-	var payload: Dictionary = build_save_payload(current_player_state)
+	var next_epoch: int = active_save_epoch + 1
+	var payload: Dictionary = build_save_payload(current_player_state, next_epoch)
 	var success: bool = storage != null and storage.write_payload(active_world_name, payload)
 	if success:
+		active_save_epoch = next_epoch
 		has_unsaved_changes = false
 		last_save_location = storage.describe_location(active_world_name)
 	save_completed.emit(active_world_name, success)
@@ -411,8 +437,17 @@ func load_world(world_name: String) -> bool:
 func apply_save_payload(payload: Dictionary) -> bool:
 	if not payload.has("world_seed"):
 		return false
+	var ver: int = int(payload.get("version", 1))
+	if ver > SAVE_VERSION:
+		push_warning("SaveManager: refusing save from newer schema version %d (supported <= %d)" % [ver, SAVE_VERSION])
+		return false
 	active_world_name = _sanitize_world_name(String(payload.get("world_name", "Midgard")))
 	active_world_seed = int(payload.get("world_seed", 133742))
+	var wid: String = String(payload.get("world_id", "")).strip_edges()
+	if wid.is_empty():
+		wid = "legacy_%s_%d" % [active_world_name.to_lower(), active_world_seed]
+	active_world_id = wid
+	active_save_epoch = maxi(0, int(payload.get("save_epoch", 0)))
 
 	var loaded_deltas: Dictionary = payload.get("deltas", {})
 	world_deltas = {

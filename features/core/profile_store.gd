@@ -33,7 +33,8 @@ static func world_dir() -> String:
 
 static func make_default_character(char_name: String = "Bjorn") -> Dictionary:
 	var clean_name: String = _sanitize_name(char_name, "Bjorn")
-	var cid: String = "%s_%d" % [clean_name.to_lower().left(16), Time.get_ticks_usec() % 1000000]
+	var suffix: String = SaveManager.generate_uuid().left(8)
+	var cid: String = "%s_%s" % [clean_name.to_lower().left(16), suffix]
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"id": cid,
@@ -45,9 +46,11 @@ static func make_default_character(char_name: String = "Bjorn") -> Dictionary:
 		"hair_hex": "#8c572b",
 		"tunic_hex": "#3b566e",
 		"cape_hex": "#5c3d28",
-		"gear_tier": "Leather",
+		"gear_tier": "Lv.1",
 		"playtime_sec": 0,
 		"last_played": int(Time.get_unix_time_from_system()),
+		"progression": {},
+		"world_bookmarks": {},
 	}
 
 
@@ -102,6 +105,78 @@ static func delete_character(char_id: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
 	return DirAccess.remove_absolute(path) == OK
+
+
+## Option A (Valheim-style portable character): persists portable progression (stats, skills,
+## inventory) plus an optional per-`world_id` bookmark (pos, respawn bed, fog-of-war, death pin).
+static func save_character_progress(char_id: String, progression: Dictionary, world_id: String = "", bookmark: Dictionary = {}) -> bool:
+	var cid: String = _sanitize_id(char_id)
+	if cid.is_empty():
+		return false
+	ensure_dirs()
+	var data: Dictionary = load_character(cid)
+	if data.is_empty():
+		if not active_character.is_empty() and _sanitize_id(String(active_character.get("id", ""))) == cid:
+			data = active_character.duplicate(true)
+		else:
+			data = make_default_character("Viking")
+			data["id"] = cid
+	data["progression"] = progression.duplicate(true)
+	var stats_v: Variant = progression.get("stats", {})
+	if stats_v is Dictionary:
+		data["gear_tier"] = "Lv.%d" % maxi(1, int((stats_v as Dictionary).get("char_level", 1)))
+	var bm_map: Dictionary = {}
+	if data.get("world_bookmarks", null) is Dictionary:
+		bm_map = (data["world_bookmarks"] as Dictionary).duplicate(true)
+	if not world_id.is_empty() and not bookmark.is_empty():
+		bm_map[world_id] = bookmark.duplicate(true)
+	data["world_bookmarks"] = bm_map
+	data["last_played"] = int(Time.get_unix_time_from_system())
+	var ok: bool = _write_json(CHAR_DIR + cid + ".json", data)
+	if ok and cid == _sanitize_id(active_character_id):
+		active_character = data.duplicate(true)
+	return ok
+
+
+static func load_character_progress(char_id: String) -> Dictionary:
+	var data: Dictionary = load_character(char_id)
+	if data.is_empty():
+		return {}
+	var prog: Variant = data.get("progression", {})
+	return prog as Dictionary if prog is Dictionary else {}
+
+
+static func get_world_bookmark(char_id: String, world_id: String) -> Dictionary:
+	if char_id.is_empty() or world_id.is_empty():
+		return {}
+	var data: Dictionary = load_character(char_id)
+	if data.is_empty():
+		return {}
+	var bms: Variant = data.get("world_bookmarks", {})
+	if bms is Dictionary and (bms as Dictionary).has(world_id):
+		var entry: Variant = (bms as Dictionary)[world_id]
+		if entry is Dictionary:
+			return (entry as Dictionary).duplicate(true)
+	return {}
+
+
+static func export_character_json(char_id: String) -> String:
+	var data: Dictionary = load_character(char_id)
+	if data.is_empty():
+		return ""
+	return JSON.stringify(data, "\t")
+
+
+static func import_character_bytes(bytes: PackedByteArray) -> String:
+	if bytes.is_empty():
+		return ""
+	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+	if not (parsed is Dictionary):
+		return ""
+	var d: Dictionary = parsed as Dictionary
+	if not d.has("name"):
+		return ""
+	return save_character(d)
 
 
 static func default_world_modifiers() -> Dictionary:
@@ -376,12 +451,15 @@ static func _sanitize_id(raw: String) -> String:
 
 
 static func _write_json(path: String, data: Dictionary) -> bool:
-	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	var tmp: String = path + ".tmp"
+	var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(data, "\t"))
 	f.close()
-	return true
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(tmp, path) == OK
 
 
 static func _read_json(path: String) -> Dictionary:

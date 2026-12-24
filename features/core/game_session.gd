@@ -8,20 +8,40 @@ extends RefCounted
 const MAIN_MENU_SCENE: String = "res://features/ui/main_menu.tscn"
 
 
-## Saves the active world. `record_meta` also refreshes the world card + last session.
+## Saves the active session.
+## Option A (Valheim-style portable character + Host-owned world):
+## - Always persists the local Viking's portable progression + per-`world_id` bookmark to `ProfileStore`.
+## - Solo / Host also writes the authoritative `.vweb` world save (`SaveManager.save_world`).
+## - Non-host P2P Guests never overwrite a local `.vweb` with partial streamed chunks.
 static func save_now(player: Node, record_meta: bool = true) -> bool:
 	if player == null or not player.has_method(&"serialize_player"):
 		return false
+	var char_ok: bool = save_character_now(player)
+	var is_remote_guest: bool = NetworkManager.is_multiplayer_active and not NetworkManager.is_world_authority()
+	if is_remote_guest:
+		SaveManager.has_unsaved_changes = false
+		return char_ok
 	var ok: bool = SaveManager.save_world(player.call(&"serialize_player"))
 	if ok and record_meta:
 		record_world_meta()
 	return ok
 
 
+## Persists only the active Viking's portable progression + per-world bookmark to `ProfileStore`.
+static func save_character_now(player: Node) -> bool:
+	var cid: String = ProfileStore.active_character_id
+	if cid.is_empty() or player == null or not player.has_method(&"serialize_character_progression"):
+		return false
+	var prog: Dictionary = player.call(&"serialize_character_progression") as Dictionary
+	var bm: Dictionary = player.call(&"serialize_world_bookmark") as Dictionary if player.has_method(&"serialize_world_bookmark") else {}
+	return ProfileStore.save_character_progress(cid, prog, SaveManager.active_world_id, bm)
+
+
 ## Saves the active world under a new player-chosen name (Save As).
 static func save_as(player: Node, save_name: String) -> bool:
 	if player == null or not player.has_method(&"serialize_player"):
 		return false
+	save_character_now(player)
 	var prev_meta: Dictionary = ProfileStore.load_world_meta(SaveManager.active_world_name)
 	var ok: bool = SaveManager.save_world_as(save_name, player.call(&"serialize_player"))
 	if ok:

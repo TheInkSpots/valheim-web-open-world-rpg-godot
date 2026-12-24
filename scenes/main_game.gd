@@ -224,36 +224,7 @@ func _setup_world_and_systems() -> void:
 	var origin_y: float = world_streamer.get_height_at(0.0, 0.0)
 	sacrificial_stones.global_position = Vector3(0.0, origin_y, 0.0)
 	player.respawn_position = _compute_spawn_position(origin_y)
-
-	if not SaveManager.player_state.is_empty():
-		player.deserialize_player(SaveManager.player_state)
-		if not player.active_dungeon.is_empty():
-			var restored: bool = DungeonPortal.restore_saved_dungeon(self, player, player.active_dungeon)
-			if restored:
-				var rpos: Variant = player.active_dungeon.get("return_pos", [])
-				if rpos is Array and (rpos as Array).size() == 3:
-					var ra: Array = rpos as Array
-					world_streamer.update_around_position(Vector3(float(ra[0]), float(ra[1]), float(ra[2])))
-			else:
-				player.active_dungeon.clear()
-				world_streamer.update_around_position(player.respawn_position)
-				var fb_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
-				player.global_position = Vector3(player.respawn_position.x, fb_y, player.respawn_position.z)
-				player.snap_to_ground(fb_y)
-		elif player.global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
-			# Rescue legacy saves saved inside sky-pocket before active_dungeon persistence existed
-			world_streamer.update_around_position(player.respawn_position)
-			var rescue_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
-			player.global_position = Vector3(player.respawn_position.x, rescue_y, player.respawn_position.z)
-			player.snap_to_ground(rescue_y)
-		else:
-			world_streamer.update_around_position(player.global_position)
-			var safe_y: float = maxf(player.global_position.y, world_streamer.get_height_at(player.global_position.x, player.global_position.z) + 0.25)
-			player.global_position.y = safe_y
-			player.snap_to_ground(safe_y)
-	else:
-		player.global_position = player.respawn_position
-		world_streamer.update_around_position(player.global_position)
+	_apply_player_persistence(origin_y)
 
 	ocean_plane.follow_target = player
 
@@ -524,6 +495,59 @@ func _compute_spawn_position(origin_y: float) -> Vector3:
 	return Vector3(cos(angle) * 4.5, origin_y + 1.2, sin(angle) * 4.5)
 
 
+func _apply_player_persistence(_origin_y: float) -> void:
+	var cid: String = ProfileStore.active_character_id
+	var restored_world_pos: bool = false
+	if not cid.is_empty():
+		var prog: Dictionary = ProfileStore.load_character_progress(cid)
+		if not prog.is_empty():
+			player.deserialize_character_progression(prog)
+		var bm: Dictionary = ProfileStore.get_world_bookmark(cid, SaveManager.active_world_id)
+		if not bm.is_empty():
+			restored_world_pos = player.apply_world_bookmark(bm)
+		elif NetworkManager.is_world_authority() and not SaveManager.player_state.is_empty():
+			var saved_cid: String = String(SaveManager.player_state.get("char_id", ""))
+			if saved_cid.is_empty() or saved_cid == cid:
+				if prog.is_empty():
+					player.deserialize_player(SaveManager.player_state)
+				else:
+					player.apply_world_bookmark(SaveManager.player_state)
+				restored_world_pos = true
+	elif not SaveManager.player_state.is_empty():
+		player.deserialize_player(SaveManager.player_state)
+		restored_world_pos = true
+
+	if restored_world_pos:
+		if not player.active_dungeon.is_empty():
+			var restored: bool = DungeonPortal.restore_saved_dungeon(self, player, player.active_dungeon)
+			if restored:
+				var rpos: Variant = player.active_dungeon.get("return_pos", [])
+				if rpos is Array and (rpos as Array).size() == 3:
+					var ra: Array = rpos as Array
+					world_streamer.update_around_position(Vector3(float(ra[0]), float(ra[1]), float(ra[2])))
+			else:
+				player.active_dungeon.clear()
+				world_streamer.update_around_position(player.respawn_position)
+				var fb_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
+				player.global_position = Vector3(player.respawn_position.x, fb_y, player.respawn_position.z)
+				player.snap_to_ground(fb_y)
+		elif player.global_position.y >= DungeonPortal.POCKET_BASE_Y - 100.0:
+			# Rescue legacy saves saved inside sky-pocket before active_dungeon persistence existed
+			world_streamer.update_around_position(player.respawn_position)
+			var rescue_y: float = maxf(player.respawn_position.y, world_streamer.get_height_at(player.respawn_position.x, player.respawn_position.z) + 0.5)
+			player.global_position = Vector3(player.respawn_position.x, rescue_y, player.respawn_position.z)
+			player.snap_to_ground(rescue_y)
+		else:
+			world_streamer.update_around_position(player.global_position)
+			var safe_y: float = maxf(player.global_position.y, world_streamer.get_height_at(player.global_position.x, player.global_position.z) + 0.25)
+			player.global_position.y = safe_y
+			player.snap_to_ground(safe_y)
+	else:
+		player.global_position = player.respawn_position
+		player.snap_to_ground(player.respawn_position.y)
+		world_streamer.update_around_position(player.global_position)
+
+
 func _on_world_synced(world_seed: int, _world_name: String) -> void:
 	if world_streamer == null or player == null:
 		return
@@ -541,13 +565,12 @@ func _on_world_synced(world_seed: int, _world_name: String) -> void:
 	reload_saved_ships()
 	player.respawn_position = _compute_spawn_position(origin_y)
 	if not NetworkManager.is_world_authority() and NetworkManager.has_pending_terrain_ready():
-		player.global_position = player.respawn_position
-		player.snap_to_ground(player.respawn_position.y)
+		_apply_player_persistence(origin_y)
 	else:
 		var py: float = world_streamer.get_height_at(player.global_position.x, player.global_position.z)
 		if absf(player.global_position.y - (py + 1.2)) > 2.5 or player.global_position.y < py + 0.5:
 			player.snap_to_ground(py + 1.2)
-	world_streamer.update_around_position(player.global_position)
+		world_streamer.update_around_position(player.global_position)
 	if not NetworkManager.is_world_authority():
 		NetworkManager.notify_terrain_ready(player.global_position)
 

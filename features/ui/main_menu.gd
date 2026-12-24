@@ -372,6 +372,7 @@ func _build_ui_overlay() -> void:
 	)
 	_char_panel.character_selected.connect(func(cd: Dictionary) -> void:
 		NetworkManager.local_player_name = String(cd.get("name", "Bjorn"))
+		NetworkManager.local_char_id = String(cd.get("id", ""))
 		if _player_name_input != null:
 			_player_name_input.text = NetworkManager.local_player_name
 		_refresh_continue_state()
@@ -503,6 +504,7 @@ func _resolve_player_name() -> String:
 		if _player_name_input != null:
 			_player_name_input.text = raw
 	NetworkManager.local_player_name = raw
+	NetworkManager.local_char_id = ProfileStore.active_character_id
 	if not ProfileStore.active_character.is_empty():
 		ProfileStore.active_character["name"] = raw
 	return raw
