@@ -105,7 +105,13 @@ func _on_died(killer: DamageData) -> void:
 		SaveManager.mark_boss_defeated(boss_data.id)
 		EventBus.task_event_triggered.emit(&"boss_defeated", boss_data.id, 1)
 		if not is_network_puppet:
-			EventBus.player_xp_earned.emit(get_xp_reward(), boss_data.display_name)
+			var xp_amt: int = get_xp_reward()
+			if _damage_peers.is_empty():
+				var fallback_peer: int = _last_attacker_peer_id if _last_attacker_peer_id > 0 else (maxi(1, killer.attacker_peer_id) if killer != null else 1)
+				NetworkManager.grant_xp_to_peer(fallback_peer, xp_amt, boss_data.display_name)
+			else:
+				for pid_var: Variant in _damage_peers.keys():
+					NetworkManager.grant_xp_to_peer(int(pid_var), xp_amt, boss_data.display_name)
 			if NetworkManager.is_multiplayer_active:
 				NetworkManager.broadcast_world_delta(&"defeat_boss", {"boss_id": String(boss_data.id)})
 		EventBus.boss_encounter_updated.emit(boss_data.display_name, 0.0, health.max_hp, false)

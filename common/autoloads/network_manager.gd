@@ -75,6 +75,8 @@ enum PlayerActionId {
 	HIT_FRONT = 9,
 	HIT_BACK = 10,
 	HIT_STAGGER = 11,
+	XP_GAIN = 12,
+	LEVEL_UP = 13,
 }
 
 enum VisualBuffFlag {
@@ -1035,6 +1037,21 @@ func grant_loot_to_peer(peer_id: int, item_id: StringName, amount: int) -> void:
 		_rpc_grant_loot.rpc_id(peer_id, String(item_id), amount)
 
 
+func grant_xp_to_peer(peer_id: int, amount: int, reason: String = "") -> void:
+	if amount <= 0:
+		return
+	if not is_multiplayer_active or multiplayer.multiplayer_peer == null:
+		if peer_id <= 1:
+			EventBus.player_xp_earned.emit(amount, reason)
+		return
+	if not multiplayer.is_server():
+		return
+	if peer_id == 1:
+		EventBus.player_xp_earned.emit(amount, reason)
+	elif peer_id > 1:
+		_rpc_grant_xp.rpc_id(peer_id, amount, reason)
+
+
 func broadcast_ship_snapshot(ships: Array) -> void:
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server() and connected_peers.size() > 1:
 		_rpc_sync_ships.rpc(ships)
@@ -1532,6 +1549,12 @@ func _rpc_request_pickup_loot(loot_uid: String) -> void:
 func _rpc_grant_loot(item_id: String, amount: int) -> void:
 	if amount > 0 and not item_id.is_empty():
 		loot_grant_received.emit(StringName(item_id), amount)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_grant_xp(amount: int, reason: String) -> void:
+	if amount > 0:
+		EventBus.player_xp_earned.emit(amount, reason.left(64))
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

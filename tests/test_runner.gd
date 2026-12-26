@@ -3278,6 +3278,65 @@ func _test_v13_features() -> void:
 	await get_tree().process_frame
 	_assert(guest_save_ok and no_guest_vweb and meta_restored_fog and rejoin_ok and vchar_ok, "P2P Save Option A: Guest saves portable char+bookmark without partial .vweb & restores level/gear/pos/fog on Round 2 (save=%s no_vweb=%s fog=%s rejoin=%s vchar=%s)" % [str(guest_save_ok), str(no_guest_vweb), str(meta_restored_fog), str(rejoin_ok), str(vchar_ok)])
 
+	# V14.3 #1: Stair & Ladder snapping connects 2nd piece cleanly (top, bottom, rotated, side, landing)
+	var snap_bs: BuildSystem = BuildSystem.new()
+	add_child(snap_bs)
+	var stair_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_stair")
+	var ladder_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_ladder")
+	var floor_d: BuildPieceData = ItemDatabase.get_build_piece(&"wood_floor")
+	var s1: BuildPiece = snap_bs.spawn_piece("snap_s1", stair_d, Vector3.ZERO, 0.0)
+	var s2_top: Vector3 = snap_bs._snap_to_piece(s1, Vector3(0.0, 1.6, -0.6), stair_d, 0.0)
+	var s2_bot: Vector3 = snap_bs._snap_to_piece(s1, Vector3(0.0, 0.3, 0.7), stair_d, 0.0)
+	var s2_side: Vector3 = snap_bs._snap_to_piece(s1, Vector3(0.95, 1.0, 0.0), stair_d, 0.0)
+	var s2_land: Vector3 = snap_bs._snap_to_piece(s1, Vector3(0.0, 1.8, -0.8), floor_d, 0.0)
+	var l1: BuildPiece = snap_bs.spawn_piece("snap_l1", ladder_d, Vector3(10.0, 0.0, 0.0), PI * 0.5)
+	var l2_top: Vector3 = snap_bs._snap_to_piece(l1, l1.to_global(Vector3(0.0, 1.5, -0.5)), ladder_d, PI * 0.5)
+	var stair_snap_ok: bool = (
+		s2_top.distance_to(Vector3(0.0, 2.0, -2.0)) < 0.01
+		and s2_bot.distance_to(Vector3(0.0, -2.0, 2.0)) < 0.01
+		and s2_side.distance_to(Vector3(2.0, 0.0, 0.0)) < 0.01
+		and s2_land.distance_to(Vector3(0.0, 2.0, -2.0)) < 0.01
+		and l2_top.distance_to(Vector3(8.0, 2.0, 0.0)) < 0.01
+	)
+	_assert(stair_snap_ok, "V14.3 #1 Stair & ladder snapping connects top/bottom/side/rotated/landing cleanly (top=%s bot=%s side=%s land=%s rot_l=%s)" % [str(s2_top), str(s2_bot), str(s2_side), str(s2_land), str(l2_top)])
+	snap_bs.queue_free()
+	await get_tree().process_frame
+
+	# V14.3 #2: P2P bot kill routes XP to killer peer (not Host) & plays XP light FX on killer + RemoteVikingAvatar
+	var xp_log: Array[Dictionary] = []
+	var xp_cb: Callable = func(amt: int, rsn: String) -> void:
+		xp_log.append({"amt": amt, "rsn": rsn})
+	EventBus.player_xp_earned.connect(xp_cb)
+	var p2_bot: EnemyBase = EnemyBase.new()
+	p2_bot.configure_archetype(&"greyling", 0)
+	add_child(p2_bot)
+	var p2_av: RemoteVikingAvatar = RemoteVikingAvatar.new()
+	add_child(p2_av)
+	p2_av.setup(2, "Peer2", false, false)
+	await get_tree().process_frame
+	var lethal_p2: DamageData = DamageData.create(999.0, DamageData.DamageType.SLASH, 10.0, 0.0, Vector3.FORWARD, true)
+	lethal_p2.attacker_peer_id = 2
+	p2_bot.receive_damage(lethal_p2, p2_av)
+	var host_got_p2_xp: bool = xp_log.size() > 0
+	var p1_bot: EnemyBase = EnemyBase.new()
+	p1_bot.configure_archetype(&"greyling", 0)
+	add_child(p1_bot)
+	await get_tree().process_frame
+	var lethal_p1: DamageData = DamageData.create(999.0, DamageData.DamageType.SLASH, 10.0, 0.0, Vector3.FORWARD, true)
+	lethal_p1.attacker_peer_id = 1
+	p1_bot.receive_damage(lethal_p1, null)
+	var host_got_p1_xp: bool = xp_log.size() == 1
+	NetworkManager._rpc_grant_xp(50, "Peer2Kill")
+	var rpc_grant_ok: bool = xp_log.size() == 2 and int(xp_log[1]["amt"]) == 50
+	p2_av.play_network_action(NetworkManager.PlayerActionId.XP_GAIN)
+	var p2_fx_root: Node3D = p2_av._xp_fx.get("root", null) as Node3D
+	var p2_fx_light: OmniLight3D = p2_av._xp_fx.get("light", null) as OmniLight3D
+	var remote_xp_fx_ok: bool = p2_fx_root != null and p2_fx_root.visible and p2_fx_light != null and p2_fx_light.light_energy > 0.0
+	EventBus.player_xp_earned.disconnect(xp_cb)
+	p2_av.queue_free()
+	await get_tree().process_frame
+	_assert(not host_got_p2_xp and host_got_p1_xp and rpc_grant_ok and remote_xp_fx_ok, "V14.3 #2 P2P bot kill routes XP to killer peer (not Host), _rpc_grant_xp grants client XP, & RemoteVikingAvatar plays XP light FX (no_host_p2=%s host_p1=%s rpc=%s fx=%s)" % [str(not host_got_p2_xp), str(host_got_p1_xp), str(rpc_grant_ok), str(remote_xp_fx_ok)])
+
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()

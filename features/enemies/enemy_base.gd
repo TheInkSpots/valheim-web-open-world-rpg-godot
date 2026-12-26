@@ -53,6 +53,8 @@ var _net_vel: Vector3 = Vector3.ZERO
 var _net_has_state: bool = false
 var _stomp_cooldown: float = 0.0
 var _last_attacker_is_player: bool = false
+var _last_attacker_peer_id: int = 0
+var _damage_peers: Dictionary = {} # peer_id (int) -> true
 
 
 func configure_archetype(arch_id: StringName, p_stars: int = 0) -> void:
@@ -429,6 +431,25 @@ func play_attack_lunge() -> void:
 		tw.tween_property(_visual_root, "position:z", 0.0, 0.14)
 
 
+func _resolve_attacker_peer_id(data: DamageData, attacker: Node) -> int:
+	if attacker is RemoteVikingAvatar:
+		return (attacker as RemoteVikingAvatar).peer_id
+	if attacker is SummonedSkeleton:
+		return maxi(1, (attacker as SummonedSkeleton).owner_peer_id)
+	if attacker is EnemyBase:
+		var eb: EnemyBase = attacker as EnemyBase
+		if eb.tameable != null and eb.tameable.is_tamed:
+			return maxi(1, eb.tameable.owner_peer_id)
+		if eb.rider != null:
+			return _resolve_attacker_peer_id(data, eb.rider)
+		return 0
+	if attacker != null and attacker.is_in_group(&"players"):
+		return 1
+	if data != null and data.is_from_player:
+		return maxi(1, data.attacker_peer_id)
+	return 0
+
+
 func receive_damage(data: DamageData, attacker: Node = null) -> float:
 	if state == AIState.DEAD:
 		return 0.0
@@ -438,7 +459,23 @@ func receive_damage(data: DamageData, attacker: Node = null) -> float:
 	if is_network_puppet:
 		NetworkManager.request_enemy_damage(net_id, data)
 		return maxf(1.0, data.amount)
+	# Record killer peer before health.take_damage() because lethal hits emit died() synchronously.
+	var prev_attacker_is_player: bool = _last_attacker_is_player
+	var prev_attacker_peer_id: int = _last_attacker_peer_id
+	var hit_peer_id: int = _resolve_attacker_peer_id(data, attacker)
+	var added_contributor: bool = false
+	if hit_peer_id > 0:
+		_last_attacker_is_player = true
+		_last_attacker_peer_id = hit_peer_id
+		if not _damage_peers.has(hit_peer_id):
+			_damage_peers[hit_peer_id] = true
+			added_contributor = true
 	var dealt: float = health.take_damage(data)
+	if dealt <= 0.0:
+		_last_attacker_is_player = prev_attacker_is_player
+		_last_attacker_peer_id = prev_attacker_peer_id
+		if added_contributor:
+			_damage_peers.erase(hit_peer_id)
 	var tag: StringName = &"normal"
 	if health.is_staggered() or data.is_crit:
 		tag = &"crit"
@@ -456,8 +493,6 @@ func receive_damage(data: DamageData, attacker: Node = null) -> float:
 			target_player = attacker as Node3D
 			if not is_passive:
 				state = AIState.CHASE
-		if (data != null and data.is_from_player) or (attacker != null and (attacker.is_in_group(&"players") or attacker.is_in_group(&"shieldable_allies"))):
-			_last_attacker_is_player = true
 		if NetworkManager.is_multiplayer_active:
 			NetworkManager.broadcast_enemy_event(&"hit", {
 				"id": net_id,
@@ -642,7 +677,8 @@ func _on_died(killer: DamageData) -> void:
 		(col as CollisionShape3D).set_deferred(&"disabled", true)
 	if not is_network_puppet:
 		if not (self is BossController) and (tameable == null or not tameable.is_tamed) and (_last_attacker_is_player or (killer != null and killer.is_from_player)):
-			EventBus.player_xp_earned.emit(get_xp_reward(), display_name)
+			var target_peer: int = _last_attacker_peer_id if _last_attacker_peer_id > 0 else (maxi(1, killer.attacker_peer_id) if killer != null else 1)
+			NetworkManager.grant_xp_to_peer(target_peer, get_xp_reward(), display_name)
 		if NetworkManager.is_multiplayer_active:
 			NetworkManager.broadcast_enemy_event(&"death", {
 				"id": net_id,

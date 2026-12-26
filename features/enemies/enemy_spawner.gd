@@ -410,6 +410,8 @@ func _on_enemy_damage_requested(sender_id: int, net_id: int, dmg_payload: Dictio
 	var dmg: DamageData = NetworkManager.unpack_damage_data(dmg_payload)
 	dmg.amount = clampf(dmg.amount, 0.0, 2500.0)
 	dmg.stagger_damage = clampf(dmg.stagger_damage, 0.0, 2500.0)
+	dmg.attacker_peer_id = sender_id
+	dmg.is_from_player = true
 	var attacker_node: Node = null
 	var scene_root: Node = get_tree().current_scene
 	if scene_root != null:

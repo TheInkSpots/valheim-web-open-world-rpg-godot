@@ -188,7 +188,7 @@ func _update_preview_placement() -> void:
 		target_pos.y = WorldSeedGenerator.SEA_LEVEL
 	elif hit_piece != null:
 		# Snap onto neighbor edge/top socket
-		target_pos = _snap_to_piece(hit_piece, target_pos, data)
+		target_pos = _snap_to_piece(hit_piece, target_pos, data, rot_y)
 	elif not hit.is_empty():
 		var col_node: Node = hit["collider"] as Node
 		if col_node != null and col_node.is_in_group(&"world_ruins"):
@@ -317,9 +317,28 @@ func try_dismantle_piece(player: PlayerController) -> bool:
 	return false
 
 
-func _snap_to_piece(existing: BuildPiece, raw_pos: Vector3, data: BuildPieceData) -> Vector3:
+func _snap_to_piece(existing: BuildPiece, raw_pos: Vector3, data: BuildPieceData, rot_y: float = 0.0) -> Vector3:
 	var ex_pos: Vector3 = existing.global_position
 	var ex_sz: Vector3 = existing.piece_data.size
+	if existing.piece_data.is_stair:
+		var local_hit: Vector3 = existing.to_local(raw_pos)
+		var rot_b: Basis = Basis(Vector3.UP, rot_y)
+		if data.is_stair:
+			if absf(local_hit.x) > ex_sz.x * 0.40 and absf(local_hit.z) < ex_sz.z * 0.35:
+				var side_x: float = signf(local_hit.x)
+				return existing.to_global(Vector3(side_x * (ex_sz.x * 0.5 + data.size.x * 0.5), 0.0, 0.0))
+			if local_hit.y < ex_sz.y * 0.45 and local_hit.z > 0.0:
+				var bottom_world: Vector3 = existing.to_global(Vector3(0.0, 0.0, ex_sz.z * 0.5))
+				return bottom_world - rot_b * Vector3(0.0, data.size.y, -data.size.z * 0.5)
+			var top_world: Vector3 = existing.to_global(Vector3(0.0, ex_sz.y, -ex_sz.z * 0.5))
+			return top_world - rot_b * Vector3(0.0, 0.0, data.size.z * 0.5)
+		if local_hit.y > ex_sz.y * 0.55:
+			var top_landing: Vector3 = existing.to_global(Vector3(0.0, ex_sz.y, -ex_sz.z * 0.5))
+			var fwd: Vector3 = -existing.global_transform.basis.z
+			fwd.y = 0.0
+			fwd = fwd.normalized()
+			var half_proj: float = absf(fwd.dot(rot_b.x)) * (data.size.x * 0.5) + absf(fwd.dot(rot_b.z)) * (data.size.z * 0.5)
+			return top_landing + fwd * half_proj
 	var diff: Vector3 = raw_pos - ex_pos
 	if diff.y > ex_sz.y * 0.65:
 		return Vector3(ex_pos.x, ex_pos.y + ex_sz.y, ex_pos.z)

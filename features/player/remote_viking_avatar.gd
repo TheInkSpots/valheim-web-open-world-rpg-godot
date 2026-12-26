@@ -45,6 +45,7 @@ var _cur_local_yaw: float = 0.0
 var _swing_anim_timer: float = 0.0
 var _has_received_state: bool = false
 var _walk_bob_time: float = 0.0
+var _xp_fx: Dictionary = {}
 
 
 func setup(p_peer_id: int, p_name: String, p_is_host: bool, p_pvp: bool) -> void:
@@ -257,8 +258,20 @@ func play_network_action(action_id: int) -> void:
 			clip = &"Hit_Back"
 		NetworkManager.PlayerActionId.HIT_STAGGER:
 			clip = &"Hit_Stagger"
+		NetworkManager.PlayerActionId.XP_GAIN:
+			play_xp_light_effect(false)
+			return
+		NetworkManager.PlayerActionId.LEVEL_UP:
+			play_xp_light_effect(true)
+			return
 	if _rig_adapter != null and clip != &"":
 		_rig_adapter.play_upper_action(clip)
+
+
+func play_xp_light_effect(is_level_up: bool) -> void:
+	if _xp_fx.is_empty():
+		_xp_fx = PlayerController.create_xp_light_fx(self)
+	PlayerController.start_xp_light_fx(_xp_fx, is_level_up)
 
 
 func _find_ship_by_uid(ship_uid: String) -> ShipController:
@@ -271,6 +284,7 @@ func _find_ship_by_uid(ship_uid: String) -> ShipController:
 
 
 func _process(delta: float) -> void:
+	PlayerController.tick_xp_light_fx(_xp_fx, delta)
 	if not _has_received_state:
 		return
 	if (_state_flags & NetworkManager.PlayerStateFlag.DEAD) != 0:

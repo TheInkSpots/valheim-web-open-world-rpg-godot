@@ -81,13 +81,7 @@ var _nocked_arrow: Node3D = null
 var _nocked_tip_mat: StandardMaterial3D = null
 var _xp_fx_root: Node3D = null
 var _xp_fx_light: OmniLight3D = null
-var _xp_fx_pillar: MeshInstance3D = null
-var _xp_fx_ring: MeshInstance3D = null
-var _xp_fx_motes: Array[MeshInstance3D] = []
-var _xp_fx_mat: StandardMaterial3D = null
-var _xp_fx_timer: float = 0.0
-var _xp_fx_duration: float = 0.85
-var _xp_fx_is_level_up: bool = false
+var _xp_fx: Dictionary = {}
 
 
 func _ready() -> void:
@@ -757,47 +751,47 @@ func _on_character_leveled_up(_new_level: int, levels_gained: int) -> void:
 
 func play_xp_light_effect(is_level_up: bool, xp_amount: int = 0) -> void:
 	_ensure_xp_light_fx()
-	_xp_fx_is_level_up = is_level_up
-	_xp_fx_duration = 1.65 if is_level_up else 0.85
-	_xp_fx_timer = _xp_fx_duration
-	if _xp_fx_root != null:
-		_xp_fx_root.visible = true
-	if _xp_fx_light != null:
-		_xp_fx_light.light_color = Color(1.0, 0.96, 0.62) if is_level_up else Color(1.0, 0.84, 0.34)
-		_xp_fx_light.omni_range = 7.5 if is_level_up else 4.5
-		_xp_fx_light.light_energy = 3.2 if is_level_up else 1.8
-	if _xp_fx_mat != null:
-		var c: Color = Color(1.0, 0.94, 0.48, 0.48) if is_level_up else Color(1.0, 0.82, 0.28, 0.30)
-		_xp_fx_mat.albedo_color = c
+	PlayerController.start_xp_light_fx(_xp_fx, is_level_up)
 	if is_inside_tree() and get_tree() != null and get_tree().current_scene != null:
 		var label_txt: String = ("LEVEL UP! LV.%d" % survival_stats.character_level) if is_level_up else ("+%d XP" % xp_amount)
 		DamagePopup3D.spawn(get_tree().current_scene, global_position + Vector3(0.0, 1.35, 0.0), label_txt, &"crit" if is_level_up else &"parry")
+	NetworkManager.broadcast_player_action(NetworkManager.PlayerActionId.LEVEL_UP if is_level_up else NetworkManager.PlayerActionId.XP_GAIN)
 
 
 func _ensure_xp_light_fx() -> void:
 	if _xp_fx_root != null and is_instance_valid(_xp_fx_root):
 		return
-	_xp_fx_root = Node3D.new()
-	_xp_fx_root.name = "XpLightFx"
-	_xp_fx_root.visible = false
-	add_child(_xp_fx_root)
+	_xp_fx = PlayerController.create_xp_light_fx(self)
+	_xp_fx_root = _xp_fx["root"] as Node3D
+	_xp_fx_light = _xp_fx["light"] as OmniLight3D
 
-	_xp_fx_light = OmniLight3D.new()
-	_xp_fx_light.position = Vector3(0.0, 1.15, 0.0)
-	_xp_fx_light.shadow_enabled = false
-	_xp_fx_light.light_color = Color(1.0, 0.84, 0.34)
-	_xp_fx_light.omni_range = 4.5
-	_xp_fx_light.light_energy = 0.0
-	_xp_fx_root.add_child(_xp_fx_light)
 
-	_xp_fx_mat = StandardMaterial3D.new()
-	_xp_fx_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_xp_fx_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_xp_fx_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_xp_fx_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_xp_fx_mat.albedo_color = Color(1.0, 0.82, 0.28, 0.32)
+func _tick_xp_light_fx(delta: float) -> void:
+	PlayerController.tick_xp_light_fx(_xp_fx, delta)
 
-	_xp_fx_pillar = MeshInstance3D.new()
+
+static func create_xp_light_fx(parent: Node3D) -> Dictionary:
+	var root: Node3D = Node3D.new()
+	root.name = "XpLightFx"
+	root.visible = false
+	parent.add_child(root)
+
+	var light: OmniLight3D = OmniLight3D.new()
+	light.position = Vector3(0.0, 1.15, 0.0)
+	light.shadow_enabled = false
+	light.light_color = Color(1.0, 0.84, 0.34)
+	light.omni_range = 4.5
+	light.light_energy = 0.0
+	root.add_child(light)
+
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.82, 0.28, 0.32)
+
+	var pillar: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
 	cm.top_radius = 0.62
 	cm.bottom_radius = 0.62
@@ -805,22 +799,22 @@ func _ensure_xp_light_fx() -> void:
 	cm.radial_segments = 16
 	cm.cap_top = false
 	cm.cap_bottom = false
-	_xp_fx_pillar.mesh = cm
-	_xp_fx_pillar.position = Vector3(0.0, 1.0, 0.0)
-	_xp_fx_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_xp_fx_pillar.material_override = _xp_fx_mat
-	_xp_fx_root.add_child(_xp_fx_pillar)
+	pillar.mesh = cm
+	pillar.position = Vector3(0.0, 1.0, 0.0)
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pillar.material_override = mat
+	root.add_child(pillar)
 
-	_xp_fx_ring = MeshInstance3D.new()
+	var ring: MeshInstance3D = MeshInstance3D.new()
 	var tm: TorusMesh = TorusMesh.new()
 	tm.inner_radius = 0.52
 	tm.outer_radius = 0.68
-	_xp_fx_ring.mesh = tm
-	_xp_fx_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_xp_fx_ring.material_override = _xp_fx_mat
-	_xp_fx_root.add_child(_xp_fx_ring)
+	ring.mesh = tm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.material_override = mat
+	root.add_child(ring)
 
-	_xp_fx_motes.clear()
+	var motes: Array[MeshInstance3D] = []
 	var mm: SphereMesh = SphereMesh.new()
 	mm.radius = 0.05
 	mm.height = 0.10
@@ -828,36 +822,83 @@ func _ensure_xp_light_fx() -> void:
 		var mote: MeshInstance3D = MeshInstance3D.new()
 		mote.mesh = mm
 		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mote.material_override = _xp_fx_mat
-		_xp_fx_root.add_child(mote)
-		_xp_fx_motes.append(mote)
+		mote.material_override = mat
+		root.add_child(mote)
+		motes.append(mote)
+
+	return {
+		"root": root,
+		"light": light,
+		"pillar": pillar,
+		"ring": ring,
+		"motes": motes,
+		"mat": mat,
+		"timer": 0.0,
+		"duration": 0.85,
+		"is_level_up": false,
+	}
 
 
-func _tick_xp_light_fx(delta: float) -> void:
-	if _xp_fx_timer <= 0.0:
+static func start_xp_light_fx(fx: Dictionary, is_level_up: bool) -> void:
+	if fx.is_empty():
 		return
-	_xp_fx_timer = maxf(0.0, _xp_fx_timer - delta)
-	var t: float = 1.0 - (_xp_fx_timer / maxf(0.01, _xp_fx_duration))
+	var dur: float = 1.65 if is_level_up else 0.85
+	fx["is_level_up"] = is_level_up
+	fx["duration"] = dur
+	fx["timer"] = dur
+	var root: Node3D = fx.get("root", null) as Node3D
+	if root != null and is_instance_valid(root):
+		root.visible = true
+	var light: OmniLight3D = fx.get("light", null) as OmniLight3D
+	if light != null and is_instance_valid(light):
+		light.light_color = Color(1.0, 0.96, 0.62) if is_level_up else Color(1.0, 0.84, 0.34)
+		light.omni_range = 7.5 if is_level_up else 4.5
+		light.light_energy = 3.2 if is_level_up else 1.8
+	var mat: StandardMaterial3D = fx.get("mat", null) as StandardMaterial3D
+	if mat != null:
+		mat.albedo_color = Color(1.0, 0.94, 0.48, 0.48) if is_level_up else Color(1.0, 0.82, 0.28, 0.30)
+
+
+static func tick_xp_light_fx(fx: Dictionary, delta: float) -> void:
+	if fx.is_empty():
+		return
+	var timer: float = float(fx.get("timer", 0.0))
+	if timer <= 0.0:
+		return
+	timer = maxf(0.0, timer - delta)
+	fx["timer"] = timer
+	var dur: float = maxf(0.01, float(fx.get("duration", 0.85)))
+	var is_lv: bool = bool(fx.get("is_level_up", false))
+	var t: float = 1.0 - (timer / dur)
 	var fade: float = maxf(0.0, 1.0 - t)
-	if _xp_fx_light != null:
-		_xp_fx_light.light_energy = (3.2 if _xp_fx_is_level_up else 1.8) * fade
-	if _xp_fx_mat != null:
-		_xp_fx_mat.albedo_color.a = (0.48 if _xp_fx_is_level_up else 0.30) * fade
-	if _xp_fx_ring != null:
-		_xp_fx_ring.position.y = lerpf(0.15, 2.35 if _xp_fx_is_level_up else 1.75, t)
-		var rs: float = lerpf(0.85, 1.65 if _xp_fx_is_level_up else 1.25, t)
-		_xp_fx_ring.scale = Vector3(rs, 1.0, rs)
-	if _xp_fx_pillar != null:
-		var ps: float = lerpf(0.9, 1.25 if _xp_fx_is_level_up else 1.05, t)
-		_xp_fx_pillar.scale = Vector3(ps, 1.0, ps)
-	for i: int in range(_xp_fx_motes.size()):
-		var ang: float = t * TAU * 1.8 + float(i) * (TAU / float(_xp_fx_motes.size()))
-		var r: float = 0.72 + (0.28 * t if _xp_fx_is_level_up else 0.12 * t)
-		_xp_fx_motes[i].position = Vector3(cos(ang) * r, 0.25 + t * 2.0 + float(i % 2) * 0.2, sin(ang) * r)
-	if _xp_fx_timer <= 0.0 and _xp_fx_root != null:
-		_xp_fx_root.visible = false
-		if _xp_fx_light != null:
-			_xp_fx_light.light_energy = 0.0
+	var light: OmniLight3D = fx.get("light", null) as OmniLight3D
+	if light != null and is_instance_valid(light):
+		light.light_energy = (3.2 if is_lv else 1.8) * fade
+	var mat: StandardMaterial3D = fx.get("mat", null) as StandardMaterial3D
+	if mat != null:
+		mat.albedo_color.a = (0.48 if is_lv else 0.30) * fade
+	var ring: MeshInstance3D = fx.get("ring", null) as MeshInstance3D
+	if ring != null and is_instance_valid(ring):
+		ring.position.y = lerpf(0.15, 2.35 if is_lv else 1.75, t)
+		var rs: float = lerpf(0.85, 1.65 if is_lv else 1.25, t)
+		ring.scale = Vector3(rs, 1.0, rs)
+	var pillar: MeshInstance3D = fx.get("pillar", null) as MeshInstance3D
+	if pillar != null and is_instance_valid(pillar):
+		var ps: float = lerpf(0.9, 1.25 if is_lv else 1.05, t)
+		pillar.scale = Vector3(ps, 1.0, ps)
+	var motes: Array = fx.get("motes", []) as Array
+	for i: int in range(motes.size()):
+		var mote: MeshInstance3D = motes[i] as MeshInstance3D
+		if mote != null and is_instance_valid(mote):
+			var ang: float = t * TAU * 1.8 + float(i) * (TAU / float(motes.size()))
+			var r: float = 0.72 + (0.28 * t if is_lv else 0.12 * t)
+			mote.position = Vector3(cos(ang) * r, 0.25 + t * 2.0 + float(i % 2) * 0.2, sin(ang) * r)
+	if timer <= 0.0:
+		var root: Node3D = fx.get("root", null) as Node3D
+		if root != null and is_instance_valid(root):
+			root.visible = false
+		if light != null and is_instance_valid(light):
+			light.light_energy = 0.0
 
 
 func _on_equipment_changed() -> void:
