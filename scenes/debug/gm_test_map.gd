@@ -28,6 +28,7 @@ var enemy_spawner: EnemySpawner
 var hud: GameHUD
 var inventory_screen: InventoryScreen
 var build_menu: BuildMenu
+var campfire_panel: CampfirePanel
 var social_panel: MultiplayerSocialPanel
 var task_tracker: TaskTracker
 var gm_console: GMConsole
@@ -83,6 +84,11 @@ func _ready() -> void:
 			inventory_screen.open_chest(chest)
 			_set_ui_mode(true)
 	)
+	EventBus.campfire_interacted.connect(func(cf: Node) -> void:
+		if campfire_panel != null and cf is BuildPiece:
+			campfire_panel.open_for_campfire(cf as BuildPiece)
+			_set_ui_mode(true)
+	)
 	EventBus.gm_teleport_requested.connect(func(pos: Vector3) -> void:
 		player.snap_to_ground(pos.y)
 		player.global_position = pos
@@ -132,9 +138,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _pause_layer != null and _pause_layer.is_open():
 			if not _pause_layer.handle_escape():
 				_set_ui_mode(false)
-		elif inventory_screen.visible or build_menu.visible or gm_console.is_open() or (task_tracker != null and task_tracker.is_journal_open()):
+		elif inventory_screen.visible or build_menu.visible or (campfire_panel != null and campfire_panel.is_open()) or gm_console.is_open() or (task_tracker != null and task_tracker.is_journal_open()):
 			inventory_screen.visible = false
 			build_menu.visible = false
+			if campfire_panel != null:
+				campfire_panel.visible = false
 			gm_console.visible = false
 			if task_tracker != null:
 				task_tracker.close_journal()
@@ -242,6 +250,11 @@ func _setup_ui() -> void:
 	build_menu.bind_player(player)
 	build_menu.piece_selected.connect(func(pid: StringName) -> void: build_system.select_piece(pid))
 	build_menu.closed.connect(func() -> void: _set_ui_mode(false))
+
+	campfire_panel = CampfirePanel.new()
+	add_child(campfire_panel)
+	campfire_panel.bind_context(player, null)
+	campfire_panel.closed.connect(func() -> void: _set_ui_mode(false))
 
 	social_panel = MultiplayerSocialPanel.new()
 	add_child(social_panel)

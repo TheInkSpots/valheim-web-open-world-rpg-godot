@@ -22,6 +22,7 @@ var hud: GameHUD
 var inventory_screen: InventoryScreen
 var world_map: WorldMapOverlay
 var build_menu: BuildMenu
+var campfire_panel: CampfirePanel
 var social_panel: MultiplayerSocialPanel
 var task_tracker: TaskTracker
 var gm_console: GMConsole
@@ -53,6 +54,7 @@ func _ready() -> void:
 	EventBus.biome_changed.connect(_on_biome_changed)
 	EventBus.crafting_station_interacted.connect(_on_crafting_station_interacted)
 	EventBus.chest_interacted.connect(_on_chest_interacted)
+	EventBus.campfire_interacted.connect(_on_campfire_interacted)
 	EventBus.gm_teleport_requested.connect(func(pos: Vector3) -> void:
 		if player != null:
 			player.snap_to_ground(pos.y)
@@ -128,8 +130,9 @@ func _input(event: InputEvent) -> void:
 		var gm_open: bool = gm_console != null and gm_console.is_open()
 		var social_open: bool = social_panel != null and social_panel.is_open()
 		var pause_open: bool = _pause_layer != null and _pause_layer.is_open()
+		var campfire_open: bool = campfire_panel != null and campfire_panel.is_open()
 		var focus_owner: Control = get_viewport().gui_get_focus_owner()
-		if gm_open or social_open or pause_open or focus_owner is LineEdit or focus_owner is TextEdit:
+		if gm_open or social_open or pause_open or campfire_open or focus_owner is LineEdit or focus_owner is TextEdit:
 			return
 		_toggle_inventory()
 		get_viewport().set_input_as_handled()
@@ -265,6 +268,12 @@ func _setup_ui() -> void:
 	build_menu.piece_selected.connect(func(pid: StringName) -> void: build_system.select_piece(pid))
 	build_menu.closed.connect(_resume_gameplay)
 
+	campfire_panel = CampfirePanel.new()
+	campfire_panel.name = "CampfirePanel"
+	add_child(campfire_panel)
+	campfire_panel.bind_context(player, world_streamer)
+	campfire_panel.closed.connect(_resume_gameplay)
+
 	social_panel = MultiplayerSocialPanel.new()
 	social_panel.name = "MultiplayerSocialPanel"
 	add_child(social_panel)
@@ -374,7 +383,7 @@ func _handle_escape() -> void:
 	if _pause_layer != null and _pause_layer.is_open():
 		if not _pause_layer.handle_escape():
 			_resume_gameplay()
-	elif inventory_screen.visible or world_map.visible or build_menu.visible or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()) or (task_tracker != null and task_tracker.is_journal_open()):
+	elif inventory_screen.visible or world_map.visible or build_menu.visible or (campfire_panel != null and campfire_panel.is_open()) or (social_panel != null and social_panel.is_open()) or (gm_console != null and gm_console.is_open()) or (task_tracker != null and task_tracker.is_journal_open()):
 		_close_all_modals()
 		_resume_gameplay()
 	else:
@@ -387,6 +396,8 @@ func _close_all_modals(close_journal: bool = true) -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if campfire_panel != null:
+		campfire_panel.visible = false
 	if close_journal and task_tracker != null:
 		task_tracker.close_journal()
 	if gm_console != null:
@@ -409,6 +420,8 @@ func _resume_gameplay() -> void:
 	inventory_screen.visible = false
 	world_map.visible = false
 	build_menu.visible = false
+	if campfire_panel != null:
+		campfire_panel.visible = false
 	if task_tracker != null and task_tracker.is_journal_open():
 		task_tracker.close_journal()
 		return
@@ -427,7 +440,8 @@ func _on_pointer_lock_changed(locked: bool) -> void:
 	var social_open: bool = social_panel != null and social_panel.is_open()
 	var gm_open: bool = gm_console != null and gm_console.is_open()
 	var journal_open: bool = task_tracker != null and task_tracker.is_journal_open()
-	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not social_open and not gm_open and not journal_open:
+	var campfire_open: bool = campfire_panel != null and campfire_panel.is_open()
+	if not locked and not inventory_screen.visible and not world_map.visible and not build_menu.visible and not campfire_open and not social_open and not gm_open and not journal_open:
 		if _pause_layer != null and not _pause_layer.is_open():
 			_pause_layer.open_menu()
 		player.ui_blocking_input = true
@@ -472,6 +486,14 @@ func _on_chest_interacted(chest_piece: Node) -> void:
 		return
 	_close_all_modals()
 	inventory_screen.open_chest(chest_piece)
+	_set_ui_mode(true)
+
+
+func _on_campfire_interacted(campfire_piece: Node) -> void:
+	if campfire_panel == null or not (campfire_piece is BuildPiece):
+		return
+	_close_all_modals()
+	campfire_panel.open_for_campfire(campfire_piece as BuildPiece)
 	_set_ui_mode(true)
 
 

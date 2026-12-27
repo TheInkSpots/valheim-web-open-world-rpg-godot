@@ -89,10 +89,10 @@ func _build_ui() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.offset_left = -440
-	_panel.offset_top = -280
-	_panel.offset_right = 440
-	_panel.offset_bottom = 280
+	_panel.offset_left = -470
+	_panel.offset_top = -300
+	_panel.offset_right = 470
+	_panel.offset_bottom = 300
 	_panel.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.07, 0.05, 0.95), Color(0.66, 0.50, 0.28, 0.90), 8, 12, 2))
 	bg.add_child(_panel)
 
@@ -190,6 +190,12 @@ func _piece_label(pid: StringName, fallback: String) -> String:
 	return LocaleManager.tr_key_or("PIECE_" + String(pid).to_upper(), fallback)
 
 
+func _material_label(mat_id: StringName) -> String:
+	var it: ItemData = ItemDatabase.get_item(mat_id)
+	var fallback: String = it.display_name if it != null else String(mat_id).replace("_", " ").capitalize()
+	return LocaleManager.tr_key_or("ITEM_" + String(mat_id).to_upper(), fallback)
+
+
 func _refresh_grid() -> void:
 	if _grid == null:
 		return
@@ -211,7 +217,7 @@ func _refresh_grid() -> void:
 
 func _create_piece_card(pid: StringName, p: BuildPieceData, inv: InventoryComponent) -> Button:
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(198, 108)
+	btn.custom_minimum_size = Vector2(210, 124)
 	btn.focus_mode = Control.FOCUS_ALL
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var is_sel: bool = pid == _selected_piece_id
@@ -227,20 +233,19 @@ func _create_piece_card(pid: StringName, p: BuildPieceData, inv: InventoryCompon
 	inner.offset_top = 6
 	inner.offset_right = -6
 	inner.offset_bottom = -6
-	inner.add_theme_constant_override("separation", 6)
+	inner.add_theme_constant_override("separation", 5)
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(inner)
 
-	# Top row: Blender-rendered 48x48 isometric icon + piece name & station tag
+	# Top row: Blender-rendered 44x44 isometric icon + piece name & station tag
 	var top: HBoxContainer = HBoxContainer.new()
-	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.add_theme_constant_override("separation", 8)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(top)
 
 	var icon_rect: TextureRect = TextureRect.new()
 	icon_rect.texture = ItemIconLibrary.get_build_icon(pid)
-	icon_rect.custom_minimum_size = Vector2(48, 48)
+	icon_rect.custom_minimum_size = Vector2(44, 44)
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -270,20 +275,27 @@ func _create_piece_card(pid: StringName, p: BuildPieceData, inv: InventoryCompon
 	st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meta.add_child(st_lbl)
 
-	# Bottom row: Web-safe ItemIconLibrary material cost pills
-	var cost_row: HBoxContainer = HBoxContainer.new()
-	cost_row.add_theme_constant_override("separation", 6)
-	cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner.add_child(cost_row)
+	# Bottom section: Web-safe ItemIconLibrary material icons + material names + quantities
+	var cost_flow: HFlowContainer = HFlowContainer.new()
+	cost_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cost_flow.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cost_flow.add_theme_constant_override("h_separation", 6)
+	cost_flow.add_theme_constant_override("v_separation", 2)
+	cost_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inner.add_child(cost_flow)
 
+	var tip_lines: PackedStringArray = PackedStringArray()
+	tip_lines.append("%s (%s)" % [_piece_label(pid, p.display_name), _station_tag(p.required_station)])
 	for mat_id_var: Variant in p.cost.keys():
 		var mat_id: StringName = mat_id_var as StringName
 		var qty: int = int(p.cost[mat_id])
+		var have: int = inv.get_item_count(mat_id) if inv != null else qty
 		var can_afford: bool = GameConfig.nocost or inv == null or inv.has_item(mat_id, qty)
+		var mat_name: String = _material_label(mat_id)
 		var pill: HBoxContainer = HBoxContainer.new()
-		pill.add_theme_constant_override("separation", 2)
+		pill.add_theme_constant_override("separation", 3)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cost_row.add_child(pill)
+		cost_flow.add_child(pill)
 
 		var m_icon: TextureRect = TextureRect.new()
 		m_icon.texture = ItemIconLibrary.get_icon_by_id(mat_id)
@@ -295,12 +307,15 @@ func _create_piece_card(pid: StringName, p: BuildPieceData, inv: InventoryCompon
 		pill.add_child(m_icon)
 
 		var m_lbl: Label = Label.new()
-		m_lbl.text = "x%d" % qty
+		m_lbl.text = "%s x%d" % [mat_name, qty]
 		m_lbl.add_theme_font_size_override("font_size", 10)
 		m_lbl.modulate = Color(0.56, 0.94, 0.60) if can_afford else Color(0.96, 0.44, 0.38)
 		m_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_child(m_lbl)
 
+		tip_lines.append("  %s: %d / %d" % [mat_name, have, qty])
+
+	btn.tooltip_text = "\n".join(tip_lines)
 	return btn
 
 

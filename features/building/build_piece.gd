@@ -31,6 +31,7 @@ var upgrade_scan_radius: float = 5.0
 var comfort_bonus: int = 0
 var comfort_group: StringName = &""
 var fire_lit: bool = true
+var campfire_name: String = ""
 var chest_items: Array[Dictionary] = [] # up to get_chest_capacity() stacks {"id": StringName, "amount": int}
 var chest_revision: int = 0
 
@@ -47,6 +48,7 @@ var direct_station_level: int = 1
 
 var _mesh_inst: MeshInstance3D
 var _flame_mesh: MeshInstance3D
+var _campfire_name_label: Label3D = null
 var _door_leaf_col: CollisionShape3D = null
 var _door_leaf_nodes: Array[Node3D] = []
 var _door_tween: Tween = null
@@ -258,6 +260,8 @@ func _ready() -> void:
 		add_to_group(&"player_beds")
 	if piece_data != null and piece_data.is_portal:
 		add_to_group(&"portals")
+	if piece_data != null and piece_data.emits_heat:
+		add_to_group(&"campfires")
 
 	collision_layer = 2 | 16 # Layer 2: Building + Layer 5: Interactable
 	collision_mask = 0
@@ -411,7 +415,9 @@ func get_interact_prompt() -> String:
 	if piece_data.is_portal:
 		return tr("INTERACT_ENTER_PORTAL")
 	if piece_data.emits_heat:
-		return tr("INTERACT_FIRE_STOKE") if not fire_lit else tr("INTERACT_FIRE_WARMING")
+		if not campfire_name.is_empty():
+			return "[E] %s (%s) - Fast Travel / Rename" % [campfire_name, "Lit" if fire_lit else "Unlit"]
+		return "[E] Relight / Name Campfire" if not fire_lit else "[E] Campfire - Name & Fast Travel"
 	if provides_station != &"":
 		var check: Dictionary = can_interact(null)
 		if not bool(check["ok"]):
@@ -457,14 +463,42 @@ func interact(player: Node) -> void:
 		EventBus.crafting_station_interacted.emit(provides_station, piece_data.display_name, self, lv)
 		EventBus.task_event_triggered.emit(&"station_opened", provides_station, 1)
 		return
-	if piece_data.emits_heat and not fire_lit:
-		fire_lit = true
-		_update_flame_visual()
-		NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": true})
-		EventBus.notification_posted.emit("Relit Campfire.", Color(0.98, 0.65, 0.24))
+	if piece_data.emits_heat:
+		if not fire_lit:
+			fire_lit = true
+			_update_flame_visual()
+			NetworkManager.broadcast_world_delta(&"set_fire_lit", {"uid": uid, "lit": true})
+			EventBus.notification_posted.emit("Relit Campfire.", Color(0.98, 0.65, 0.24))
+		ProceduralAudio.play_sfx(&"ui_click", -10.0)
+		EventBus.campfire_interacted.emit(self)
 		return
 	if piece_data.is_portal:
 		_use_portal(player)
+
+
+func set_campfire_name(new_name: String, sync_network: bool = true) -> void:
+	var cleaned: String = new_name.strip_edges().left(28)
+	campfire_name = cleaned
+	_update_campfire_name_label()
+	_persist_campfire_name()
+	if sync_network:
+		NetworkManager.broadcast_world_delta(&"rename_campfire", {"uid": uid, "name": campfire_name})
+
+
+func _persist_campfire_name() -> void:
+	var saved: Array = SaveManager.world_deltas.get("placed_buildings", [])
+	for i: int in range(saved.size()):
+		if saved[i] is Dictionary and String((saved[i] as Dictionary).get("uid", "")) == uid:
+			(saved[i] as Dictionary)["campfire_name"] = campfire_name
+			SaveManager.has_unsaved_changes = true
+			return
+
+
+func _update_campfire_name_label() -> void:
+	if _campfire_name_label == null:
+		return
+	_campfire_name_label.text = campfire_name
+	_campfire_name_label.visible = not campfire_name.is_empty()
 
 
 func deposit_to_chest(item_id: StringName, amount: int) -> int:
@@ -699,6 +733,17 @@ func _build_geometry() -> void:
 		light.shadow_enabled = false # WebGL 2.0 budget
 		_flame_mesh.add_child(light)
 
+		_campfire_name_label = Label3D.new()
+		_campfire_name_label.name = "CampfireNameLabel"
+		_campfire_name_label.position = Vector3(0.0, 1.55, 0.0)
+		_campfire_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_campfire_name_label.font_size = 26
+		_campfire_name_label.outline_size = 6
+		_campfire_name_label.modulate = Color(1.0, 0.86, 0.48)
+		_campfire_name_label.visible = not campfire_name.is_empty()
+		_campfire_name_label.text = campfire_name
+		add_child(_campfire_name_label)
+
 
 	if piece_data != null and piece_data.is_door:
 		set_door_open(is_door_open, false)
@@ -717,4 +762,6 @@ func serialize() -> Dictionary:
 		out["door_open"] = is_door_open
 	if direct_station_level > 1:
 		out["station_level"] = direct_station_level
+	if not campfire_name.is_empty():
+		out["campfire_name"] = campfire_name
 	return out

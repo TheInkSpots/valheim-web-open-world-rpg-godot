@@ -10,15 +10,21 @@ const ROTATION_STEPS: int = 16
 const STATION_RADIUS: float = 20.0
 const SNAP_DISTANCE: float = 1.25
 const PLACE_MAX_DISTANCE: float = 10.0
+const GROUND_GRID_STEP: float = 1.0
+const GROUND_GRID_HALF_CELLS: int = 5
 
 var selected_piece_id: StringName = &"workbench"
 var rotation_index: int = 0
 var is_active: bool = false
+var grid_snap_enabled: bool = true
 
 var _player: PlayerController
 var _world_streamer: WorldStreamer
 var _preview_mesh: Node3D
 var _preview_material: StandardMaterial3D
+var _ground_grid_mesh: MeshInstance3D = null
+var _ground_grid_mat: StandardMaterial3D = null
+var _last_grid_key: String = ""
 var _preview_cache: Dictionary = {} # StringName -> Node3D
 var _last_preview_color: Color = Color(-1.0, -1.0, -1.0, -1.0)
 var _last_emitted_piece: StringName = &""
@@ -67,6 +73,8 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 					sp.apply_chest_items(payload["chest_items"])
 				if payload.has("door_open"):
 					sp.set_door_open(bool(payload["door_open"]), false)
+				if payload.has("campfire_name"):
+					sp.set_campfire_name(String(payload["campfire_name"]), false)
 		&"toggle_door":
 			var uid: String = String(payload.get("uid", ""))
 			var open_state: bool = bool(payload.get("open", false))
@@ -125,6 +133,13 @@ func _on_remote_world_delta(delta_type: StringName, payload: Dictionary) -> void
 					existing.fire_lit = lit
 					existing.refresh_fire_visual()
 					break
+		&"rename_campfire":
+			var uid: String = String(payload.get("uid", ""))
+			var cname: String = String(payload.get("name", ""))
+			for existing: BuildPiece in _placed_pieces:
+				if is_instance_valid(existing) and existing.uid == uid:
+					existing.set_campfire_name(cname, false)
+					break
 		&"spawn_ship":
 			var ship_uid: String = String(payload.get("uid", ""))
 			var v_type: StringName = StringName(String(payload.get("vessel_type", "karve")))
@@ -152,8 +167,35 @@ func _physics_process(_delta: float) -> void:
 	if not is_active or _player == null or not is_instance_valid(_player):
 		if _preview_mesh != null:
 			_preview_mesh.visible = false
+		if _ground_grid_mesh != null:
+			_ground_grid_mesh.visible = false
 		return
 	_update_preview_placement()
+
+
+func snap_ground_position(raw_pos: Vector3) -> Vector3:
+	if not grid_snap_enabled or GROUND_GRID_STEP <= 0.0:
+		return raw_pos
+	var sx: float = snappedf(raw_pos.x, GROUND_GRID_STEP)
+	var sz: float = snappedf(raw_pos.z, GROUND_GRID_STEP)
+	var sy: float = _sample_ground_y(sx, sz, raw_pos.y)
+	return Vector3(sx, sy, sz)
+
+
+func _sample_ground_y(wx: float, wz: float, fallback_y: float) -> float:
+	if _world_streamer != null and is_instance_valid(_world_streamer):
+		return _world_streamer.get_height_at(wx, wz)
+	if is_inside_tree() and get_world_3d() != null and get_world_3d().direct_space_state != null:
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			Vector3(wx, fallback_y + 6.0, wz),
+			Vector3(wx, fallback_y - 6.0, wz),
+			1 # Terrain layer only
+		)
+		var h: Dictionary = space.intersect_ray(q)
+		if not h.is_empty():
+			return (h["position"] as Vector3).y
+	return fallback_y
 
 
 func _update_preview_placement() -> void:
@@ -185,6 +227,7 @@ func _update_preview_placement() -> void:
 			target_pos.y = _world_streamer.get_height_at(target_pos.x, target_pos.z)
 
 	var rot_y: float = float(rotation_index) * (TAU / float(ROTATION_STEPS))
+	var placing_on_ground: bool = false
 
 	# Ships place at water level
 	if data.is_ship:
@@ -199,6 +242,15 @@ func _update_preview_placement() -> void:
 			if nrm.y < 0.5:
 				var hn: Vector3 = Vector3(nrm.x, 0.0, nrm.z).normalized()
 				target_pos = (hit["position"] as Vector3) + hn * (minf(data.size.x, data.size.z) * 0.5)
+			else:
+				target_pos = Vector3(snappedf(target_pos.x, GROUND_GRID_STEP), target_pos.y, snappedf(target_pos.z, GROUND_GRID_STEP)) if grid_snap_enabled else target_pos
+				placing_on_ground = true
+		else:
+			target_pos = snap_ground_position(target_pos)
+			placing_on_ground = true
+	else:
+		target_pos = snap_ground_position(target_pos)
+		placing_on_ground = true
 
 	_preview_pos = target_pos
 	_preview_mesh.visible = true
@@ -211,6 +263,8 @@ func _update_preview_placement() -> void:
 	var terrain_y: float = _world_streamer.get_height_at(_preview_pos.x, _preview_pos.z) if _world_streamer != null else 0.0
 	var water_ok: bool = (not data.is_ship) or (terrain_y < WorldSeedGenerator.SEA_LEVEL - 0.5)
 	_preview_valid = has_station and has_mats and water_ok
+
+	_update_ground_grid_visual(placing_on_ground and not data.is_ship, _preview_pos, data.size, rot_y, _preview_valid)
 
 	var final_col: Color = Color(0.28, 0.88, 0.56, 0.52) if _preview_valid else Color(0.95, 0.18, 0.18, 0.52)
 	if _preview_material != null and not final_col.is_equal_approx(_last_preview_color):
@@ -407,6 +461,98 @@ func _build_preview_node() -> void:
 	add_child(_preview_mesh)
 	_update_preview_mesh_shape()
 
+	_ground_grid_mesh = MeshInstance3D.new()
+	_ground_grid_mesh.name = "GroundBuildGrid"
+	_ground_grid_mesh.visible = false
+	_ground_grid_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ground_grid_mat = StandardMaterial3D.new()
+	_ground_grid_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ground_grid_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ground_grid_mat.vertex_color_use_as_albedo = true
+	_ground_grid_mat.render_priority = 4 # Above CameraAtmospherePost (-120), below build hologram (5)
+	_ground_grid_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ground_grid_mesh.material_override = _ground_grid_mat
+	add_child(_ground_grid_mesh)
+
+
+func _update_ground_grid_visual(show_grid: bool, center_pos: Vector3, piece_size: Vector3, rot_y: float, is_valid: bool) -> void:
+	if _ground_grid_mesh == null:
+		return
+	if not show_grid:
+		_ground_grid_mesh.visible = false
+		return
+	_ground_grid_mesh.visible = true
+	var cx: float = snappedf(center_pos.x, GROUND_GRID_STEP)
+	var cz: float = snappedf(center_pos.z, GROUND_GRID_STEP)
+	var grid_key: String = "%.1f_%.1f_%.1f_%.1f_%d_%s" % [cx, cz, piece_size.x, piece_size.z, rotation_index, str(is_valid)]
+	if grid_key == _last_grid_key and _ground_grid_mesh.mesh != null:
+		return
+	_last_grid_key = grid_key
+
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
+	var base_col: Color = Color(0.38, 0.88, 0.68) if is_valid else Color(0.95, 0.34, 0.30)
+	var hi_col: Color = Color(0.55, 1.0, 0.72, 0.92) if is_valid else Color(1.0, 0.32, 0.28, 0.92)
+	var span: float = float(GROUND_GRID_HALF_CELLS) * GROUND_GRID_STEP
+	var max_r: float = maxf(1.0, span * 1.15)
+	var y_lift: float = 0.06
+
+	# Terrain-conforming grid lines in X and Z directions
+	for gz: int in range(-GROUND_GRID_HALF_CELLS, GROUND_GRID_HALF_CELLS + 1):
+		var wz: float = cz + float(gz) * GROUND_GRID_STEP
+		for gx: int in range(-GROUND_GRID_HALF_CELLS, GROUND_GRID_HALF_CELLS):
+			var wx0: float = cx + float(gx) * GROUND_GRID_STEP
+			var wx1: float = cx + float(gx + 1) * GROUND_GRID_STEP
+			var y0: float = _sample_ground_y(wx0, wz, center_pos.y) + y_lift
+			var y1: float = _sample_ground_y(wx1, wz, center_pos.y) + y_lift
+			var a0: float = clampf(1.0 - Vector2(wx0 - cx, wz - cz).length() / max_r, 0.05, 1.0) * 0.52
+			var a1: float = clampf(1.0 - Vector2(wx1 - cx, wz - cz).length() / max_r, 0.05, 1.0) * 0.52
+			st.set_color(Color(base_col.r, base_col.g, base_col.b, a0))
+			st.add_vertex(Vector3(wx0, y0, wz))
+			st.set_color(Color(base_col.r, base_col.g, base_col.b, a1))
+			st.add_vertex(Vector3(wx1, y1, wz))
+
+	for gx: int in range(-GROUND_GRID_HALF_CELLS, GROUND_GRID_HALF_CELLS + 1):
+		var wx: float = cx + float(gx) * GROUND_GRID_STEP
+		for gz: int in range(-GROUND_GRID_HALF_CELLS, GROUND_GRID_HALF_CELLS):
+			var wz0: float = cz + float(gz) * GROUND_GRID_STEP
+			var wz1: float = cz + float(gz + 1) * GROUND_GRID_STEP
+			var y0: float = _sample_ground_y(wx, wz0, center_pos.y) + y_lift
+			var y1: float = _sample_ground_y(wx, wz1, center_pos.y) + y_lift
+			var a0: float = clampf(1.0 - Vector2(wx - cx, wz0 - cz).length() / max_r, 0.05, 1.0) * 0.52
+			var a1: float = clampf(1.0 - Vector2(wx - cx, wz1 - cz).length() / max_r, 0.05, 1.0) * 0.52
+			st.set_color(Color(base_col.r, base_col.g, base_col.b, a0))
+			st.add_vertex(Vector3(wx, y0, wz0))
+			st.set_color(Color(base_col.r, base_col.g, base_col.b, a1))
+			st.add_vertex(Vector3(wx, y1, wz1))
+
+	# Bright footprint outline + center locator cross matching the piece size & rotation
+	var hx: float = maxf(0.45, piece_size.x * 0.5)
+	var hz: float = maxf(0.45, piece_size.z * 0.5)
+	var rot_b: Basis = Basis(Vector3.UP, rot_y)
+	var corners: Array[Vector3] = [
+		Vector3(-hx, 0.0, -hz),
+		Vector3(hx, 0.0, -hz),
+		Vector3(hx, 0.0, hz),
+		Vector3(-hx, 0.0, hz),
+	]
+	for i: int in range(4):
+		var c0: Vector3 = center_pos + rot_b * corners[i]
+		var c1: Vector3 = center_pos + rot_b * corners[(i + 1) % 4]
+		c0.y = _sample_ground_y(c0.x, c0.z, center_pos.y) + y_lift + 0.03
+		c1.y = _sample_ground_y(c1.x, c1.z, center_pos.y) + y_lift + 0.03
+		st.set_color(hi_col); st.add_vertex(c0)
+		st.set_color(hi_col); st.add_vertex(c1)
+
+	var cy: float = _sample_ground_y(center_pos.x, center_pos.z, center_pos.y) + y_lift + 0.035
+	st.set_color(hi_col); st.add_vertex(Vector3(center_pos.x - 0.25, cy, center_pos.z))
+	st.set_color(hi_col); st.add_vertex(Vector3(center_pos.x + 0.25, cy, center_pos.z))
+	st.set_color(hi_col); st.add_vertex(Vector3(center_pos.x, cy, center_pos.z - 0.25))
+	st.set_color(hi_col); st.add_vertex(Vector3(center_pos.x, cy, center_pos.z + 0.25))
+
+	_ground_grid_mesh.global_transform = Transform3D.IDENTITY
+	_ground_grid_mesh.mesh = st.commit()
+
 
 func _update_preview_mesh_shape() -> void:
 	if _preview_mesh == null:
@@ -463,3 +609,5 @@ func _restore_saved_buildings() -> void:
 				sp.set_direct_station_level(int(entry["station_level"]))
 			if entry.has("door_open"):
 				sp.set_door_open(bool(entry["door_open"]), false)
+			if entry.has("campfire_name"):
+				sp.set_campfire_name(String(entry["campfire_name"]), false)

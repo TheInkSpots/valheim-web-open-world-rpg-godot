@@ -159,7 +159,7 @@ func _build_ui_overlay() -> void:
 	overlay.add_child(top_bar)
 
 	var ver_lbl: Label = Label.new()
-	ver_lbl.text = "v16.2 WebGL2"
+	ver_lbl.text = "v17 WebGL2"
 	ver_lbl.add_theme_font_size_override("font_size", 11)
 	ver_lbl.modulate = Color(0.82, 0.78, 0.68, 0.85)
 	top_bar.add_child(ver_lbl)

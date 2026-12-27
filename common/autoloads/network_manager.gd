@@ -93,6 +93,7 @@ const _ALLOWED_CLIENT_DELTAS: Array[StringName] = [
 	&"remove_building",
 	&"toggle_door",
 	&"set_fire_lit",
+	&"rename_campfire",
 	&"update_processor",
 	&"update_beehive",
 	&"upgrade_station",

@@ -923,6 +923,8 @@ func _refresh_right_panel() -> void:
 			var sp: int = _player.skill_component.skill_points
 			tb.text = (tr("INV_TAB_SKILLS_SP_FMT") % sp) if sp > 0 else tr("INV_TAB_SKILLS")
 
+	if _tooltip != null:
+		_tooltip.visible = false
 	for ch: Node in _list_vbox.get_children():
 		_list_vbox.remove_child(ch)
 		ch.queue_free()
@@ -987,6 +989,8 @@ func _build_craft_tab() -> void:
 			_selected_recipe = rec
 			refresh()
 		)
+		btn.mouse_entered.connect(_on_recipe_hovered.bind(rec, res))
+		btn.mouse_exited.connect(_on_slot_unhovered)
 		_list_vbox.add_child(btn)
 
 	_detail_panel.visible = true
@@ -1055,6 +1059,8 @@ func _build_upgrade_tab() -> void:
 			_selected_upgrade_idx = b_idx
 			refresh()
 		)
+		btn.mouse_entered.connect(_on_upgrade_hovered.bind(it, sd))
+		btn.mouse_exited.connect(_on_slot_unhovered)
 		_list_vbox.add_child(btn)
 
 	_detail_panel.visible = true
@@ -1420,6 +1426,125 @@ func _on_stack_all_to_chest() -> void:
 				)
 				return
 	refresh()
+
+
+func _format_category_name(cat: ItemData.Category) -> String:
+	match cat:
+		ItemData.Category.MATERIAL: return "Material"
+		ItemData.Category.FOOD: return "Food"
+		ItemData.Category.WEAPON_1H: return "1H Weapon"
+		ItemData.Category.WEAPON_2H: return "2H Weapon"
+		ItemData.Category.BOW: return "Bow"
+		ItemData.Category.CROSSBOW: return "Crossbow"
+		ItemData.Category.STAFF_ELEMENTAL: return "Elemental Staff"
+		ItemData.Category.STAFF_BLOOD: return "Blood Staff"
+		ItemData.Category.SHIELD: return "Shield"
+		ItemData.Category.TOOL: return "Tool"
+		ItemData.Category.ARMOR_HELM: return "Helmet"
+		ItemData.Category.ARMOR_CHEST: return "Chest Armor"
+		ItemData.Category.ARMOR_LEGS: return "Leg Armor"
+		ItemData.Category.ARMOR_CAPE: return "Cape"
+		ItemData.Category.TROPHY: return "Trophy"
+		ItemData.Category.BOSS_KEY: return "Boss Key"
+		ItemData.Category.CONSUMABLE: return "Consumable"
+	return "Item"
+
+
+func _format_damage_type(dtype: int) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	if (dtype & DamageData.DamageType.BLUNT) != 0: parts.append("Blunt")
+	if (dtype & DamageData.DamageType.SLASH) != 0: parts.append("Slash")
+	if (dtype & DamageData.DamageType.PIERCE) != 0: parts.append("Pierce")
+	if (dtype & DamageData.DamageType.FIRE) != 0: parts.append("Fire")
+	if (dtype & DamageData.DamageType.FROST) != 0: parts.append("Frost")
+	if (dtype & DamageData.DamageType.LIGHTNING) != 0: parts.append("Lightning")
+	if (dtype & DamageData.DamageType.POISON) != 0: parts.append("Poison")
+	if (dtype & DamageData.DamageType.SPIRIT) != 0: parts.append("Spirit")
+	return " + ".join(parts) if not parts.is_empty() else "Physical"
+
+
+func build_item_spec_text(it: ItemData, quality: int = 1, rec: RecipeData = null) -> String:
+	if it == null:
+		return ""
+	var lines: PackedStringArray = PackedStringArray()
+	var qty_str: String = (" x%d" % rec.result_amount) if (rec != null and rec.result_amount > 1) else ""
+	var qual_str: String = ("  *%d" % quality) if quality > 1 else ""
+	lines.append("%s%s%s" % [_item_label(it), qty_str, qual_str])
+	lines.append("[%s  |  Tier %d]" % [_format_category_name(it.category), it.tier])
+	if not it.description.is_empty():
+		lines.append(it.description)
+
+	var dmg_mult: float = 1.0 + float(maxi(0, quality - 1)) * 0.2
+	if it.damage > 0.0:
+		lines.append("Damage: %.0f (%s)" % [it.damage * dmg_mult, _format_damage_type(it.damage_type)])
+		lines.append("Speed: %.2fx  |  Range: %.1fm" % [it.attack_speed, it.attack_range])
+	if it.is_weapon_or_tool():
+		var costs: PackedStringArray = PackedStringArray()
+		if it.stamina_cost > 0.0:
+			costs.append("Stamina %.0f" % it.stamina_cost)
+		if it.eitr_cost > 0.0:
+			costs.append("Eitr %.0f" % it.eitr_cost)
+		if not costs.is_empty():
+			lines.append("Use Cost: %s" % " / ".join(costs))
+	var traits: PackedStringArray = PackedStringArray()
+	if it.is_hammer:
+		traits.append("Building Hammer")
+	if it.is_chop_tool:
+		traits.append("Chops Trees")
+	if it.is_pickaxe_tool:
+		traits.append("Mines Stone/Ore")
+	if it.is_ammo:
+		traits.append("Bow Ammo")
+	if it.is_metal_ore:
+		traits.append("Non-Teleportable Ore")
+	if not traits.is_empty():
+		lines.append("Traits: %s" % ", ".join(traits))
+	if it.block_armor > 0.0:
+		lines.append("Block: %.0f  |  Parry: %.1fx" % [it.block_armor * (1.0 + float(maxi(0, quality - 1)) * 0.15), it.parry_bonus])
+	if it.armor_value > 0.0:
+		var fr: String = "  (+Frost Resist)" if it.frost_resist else ""
+		lines.append("Armor: %.0f%s" % [it.armor_value + float(maxi(0, quality - 1)) * 2.0, fr])
+	elif it.frost_resist:
+		lines.append("Resist: Frost Resist")
+	if it.category == ItemData.Category.FOOD:
+		var mins: int = int(round(it.food_duration / 60.0))
+		lines.append("Food: +%d HP  +%d Stam  +%d Eitr" % [int(it.food_health), int(it.food_stamina), int(it.food_eitr)])
+		lines.append("Regen: +%.1f/t  |  Duration: %dm" % [it.food_regen, mins])
+	if it.max_durability > 0.0:
+		var max_d: float = it.max_durability * (1.0 + float(maxi(0, quality - 1)) * 0.25)
+		lines.append("Durability: %.0f  |  Repair: %s" % [max_d, _station_label(it.repair_station)])
+	lines.append("Weight: %.1f  |  Max Stack: %d" % [it.weight, it.max_stack])
+
+	if rec != null:
+		if rec.required_station != &"":
+			lines.append("Station: %s (Lv.%d)" % [_station_label(rec.required_station), rec.required_level])
+		var inv: InventoryComponent = _player.inventory_component if _player != null else null
+		var req_parts: PackedStringArray = PackedStringArray()
+		for mk: StringName in rec.ingredients.keys():
+			var need: int = int(rec.ingredients[mk])
+			var have: int = inv.get_item_count(mk) if inv != null else 0
+			req_parts.append("%s %d/%d" % [_item_label(ItemDatabase.get_item(mk), mk), have, need])
+		if not req_parts.is_empty():
+			lines.append("Needs: %s" % ", ".join(req_parts))
+	return "\n".join(lines)
+
+
+func _on_recipe_hovered(rec: RecipeData, it: ItemData) -> void:
+	if _tooltip == null or it == null:
+		return
+	_tooltip_dur_bar.visible = false
+	_tooltip_lbl.text = build_item_spec_text(it, 1, rec)
+	_tooltip.visible = true
+
+
+func _on_upgrade_hovered(it: ItemData, sd: Dictionary) -> void:
+	if _tooltip == null or it == null:
+		return
+	var cur_q: int = int(sd.get("quality", 1))
+	var next_q: int = mini(InventoryComponent.MAX_QUALITY, cur_q + 1)
+	_tooltip_dur_bar.visible = false
+	_tooltip_lbl.text = "Upgrade Preview (*%d -> *%d):\n%s" % [cur_q, next_q, build_item_spec_text(it, next_q, null)]
+	_tooltip.visible = true
 
 
 func _on_slot_hovered(_node: Control, it: ItemData, sd: Dictionary) -> void:

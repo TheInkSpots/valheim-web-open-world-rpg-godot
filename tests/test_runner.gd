@@ -44,6 +44,7 @@ func _run_all_tests() -> void:
 	await _test_v12_features()
 	await _test_v13_features()
 	await _test_v16_shaders_and_atmosphere()
+	await _test_v17_features()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -3780,6 +3781,107 @@ func _test_v16_shaders_and_atmosphere() -> void:
 		"V16 GMConsole skip_time (+15m), night/day shortcuts, side-by-side cheatsheet (%d rows), & terrain albedo_exposure" % (gm_c._cheatsheet_box.get_child_count() if gm_c._cheatsheet_box != null else 0)
 	)
 	gm_c.queue_free()
+	await get_tree().process_frame
+
+
+func _test_v17_features() -> void:
+	var p: PlayerController = (load("res://features/player/player.tscn") as PackedScene).instantiate() as PlayerController
+	add_child(p)
+	await get_tree().process_frame
+
+	# V17 #1: Hammer BuildMenu shows material names alongside icons
+	var bm: BuildMenu = BuildMenu.new()
+	add_child(bm)
+	bm.bind_player(p)
+	bm.open_menu()
+	await get_tree().process_frame
+	var found_named_mat: bool = false
+	for lbl_node: Node in bm.find_children("*", "Label", true, false):
+		var l: Label = lbl_node as Label
+		if l != null and l.text.contains("Wood") and l.text.contains("x"):
+			found_named_mat = true
+			break
+	_assert(found_named_mat, "V17 #1 BuildMenu displays material names alongside icons (e.g. 'Wood x10')")
+	bm.queue_free()
+
+	# V17 #2: Workbench / Crafting Station shows item spec tooltip on hover
+	var inv_ui: InventoryScreen = InventoryScreen.new()
+	add_child(inv_ui)
+	inv_ui.bind_player(p)
+	inv_ui.open_for_station(&"workbench", "Workbench", null, 2)
+	await get_tree().process_frame
+	var craft_btns: Array[Node] = inv_ui._list_vbox.get_children()
+	var hover_spec_ok: bool = false
+	if not craft_btns.is_empty():
+		var first_btn: Button = craft_btns[0] as Button
+		if first_btn != null:
+			first_btn.mouse_entered.emit()
+			var tip_txt: String = inv_ui._tooltip_lbl.text
+			hover_spec_ok = (
+				inv_ui._tooltip.visible
+				and tip_txt.contains("Tier ")
+				and tip_txt.contains("Weight:")
+				and tip_txt.contains("Needs:")
+				and (tip_txt.contains("Damage:") or tip_txt.contains("Armor:") or tip_txt.contains("Block:") or tip_txt.contains("Durability:") or tip_txt.contains("Traits:"))
+			)
+			first_btn.mouse_exited.emit()
+	_assert(hover_spec_ok, "V17 #2 Workbench recipe hover displays item spec tooltip (Tier/Damage/Armor/Durability/Weight/Needs)")
+	inv_ui.queue_free()
+
+	# V17 #3: BuildSystem ground placement grid snapping & terrain-conforming 3D grid mesh
+	var bs: BuildSystem = BuildSystem.new()
+	add_child(bs)
+	bs.initialize(p, null)
+	var snapped_pt: Vector3 = bs.snap_ground_position(Vector3(3.37, 0.0, -4.72))
+	bs.is_active = true
+	bs.select_piece(&"wood_floor")
+	bs._update_ground_grid_visual(true, snapped_pt, Vector3(2.0, 0.25, 2.0), 0.0, true)
+	var grid_ok: bool = (
+		is_equal_approx(snapped_pt.x, 3.0)
+		and is_equal_approx(snapped_pt.z, -5.0)
+		and bs._ground_grid_mesh != null
+		and bs._ground_grid_mesh.visible
+		and bs._ground_grid_mesh.mesh != null
+		and bs._ground_grid_mat != null
+		and bs._ground_grid_mat.render_priority == 4
+	)
+	_assert(grid_ok, "V17 #3 BuildSystem snaps ground placement to 1m grid & renders ground grid overlay (priority=4)")
+
+	# V17 #4: Campfire naming, persistence, & Campfire-to-Campfire Fast Travel (Teleport)
+	var cf_data: BuildPieceData = ItemDatabase.get_build_piece(&"campfire")
+	var cf_a: BuildPiece = bs.spawn_piece("v17_cf_a", cf_data, Vector3(10.0, 0.0, 10.0), 0.0)
+	var cf_b: BuildPiece = bs.spawn_piece("v17_cf_b", cf_data, Vector3(140.0, 0.0, -85.0), 0.0)
+	var cf_unnamed: BuildPiece = bs.spawn_piece("v17_cf_u", cf_data, Vector3(45.0, 0.0, 20.0), 0.0)
+	await get_tree().process_frame
+
+	var sig_hit: Array[Node] = []
+	var on_cf_sig: Callable = func(node: Node) -> void: sig_hit.append(node)
+	EventBus.campfire_interacted.connect(on_cf_sig)
+	cf_a.interact(p)
+	EventBus.campfire_interacted.disconnect(on_cf_sig)
+
+	var cf_panel: CampfirePanel = CampfirePanel.new()
+	add_child(cf_panel)
+	cf_panel.bind_context(p, null)
+	cf_panel.open_for_campfire(cf_a)
+	cf_panel.save_active_campfire_name("Meadows Base")
+	cf_b.set_campfire_name("Mountain Outpost", false)
+
+	var dests: Array[Dictionary] = cf_panel.get_named_destinations(cf_a.uid)
+	var dest_ok: bool = dests.size() == 1 and String(dests[0]["name"]) == "Mountain Outpost"
+	var ser_ok: bool = String(cf_a.serialize().get("campfire_name", "")) == "Meadows Base"
+	var tp_ok: bool = cf_panel.teleport_to_destination(cf_b.global_position, cf_b.campfire_name)
+	var arrived_ok: bool = p.global_position.distance_to(cf_b.global_position) < 3.5 and not cf_panel.is_open()
+	_assert(
+		sig_hit.size() == 1 and sig_hit[0] == cf_a
+		and dest_ok and ser_ok and tp_ok and arrived_ok,
+		"V17 #4 Campfire [E] opens CampfirePanel, saves name, lists only other named campfires, & teleports player cleanly"
+	)
+
+	cf_panel.queue_free()
+	cf_unnamed.queue_free()
+	bs.queue_free()
+	p.queue_free()
 	await get_tree().process_frame
 
 
