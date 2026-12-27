@@ -82,13 +82,21 @@ var _nocked_tip_mat: StandardMaterial3D = null
 var _xp_fx_root: Node3D = null
 var _xp_fx_light: OmniLight3D = null
 var _xp_fx: Dictionary = {}
+var _held_torch: Node3D = null
+var _held_torch_light: OmniLight3D = null
+var _held_food: MeshInstance3D = null
+var _hitstop_until_usec: int = 0
+var _hitstop_prev_scale: float = 1.0
 
 
 func _ready() -> void:
 	add_to_group(&"players")
 	collision_layer = 4 # Layer 3: Player
 	collision_mask = 1 | 2 | 8 | 64 # Terrain, Building, Enemy, Ship
-	floor_max_angle = deg_to_rad(48.0)
+	floor_max_angle = deg_to_rad(55.0)
+	floor_snap_length = 0.35
+	floor_constant_speed = true
+	floor_stop_on_slope = true
 	if visual_root != null:
 		_visual_rest_pos = visual_root.position
 
@@ -113,8 +121,37 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_restore_hit_stop()
 	if EventBus.player_xp_earned.is_connected(_on_player_xp_earned):
 		EventBus.player_xp_earned.disconnect(_on_player_xp_earned)
+
+
+func _process(_delta: float) -> void:
+	if _hitstop_until_usec > 0 and Time.get_ticks_usec() >= _hitstop_until_usec:
+		_restore_hit_stop()
+	if _held_torch != null and is_instance_valid(_held_torch) and _held_torch.visible and _held_torch_light != null and is_instance_valid(_held_torch_light):
+		var t: float = float(Time.get_ticks_msec()) * 0.001
+		_held_torch_light.light_energy = 2.45 + 0.25 * sin(t * 14.0) + 0.14 * sin(t * 23.0)
+
+
+func trigger_hit_stop(duration_sec: float = 0.045, slow_scale: float = 0.06) -> void:
+	if duration_sec <= 0.0:
+		return
+	if visual_adapter != null:
+		visual_adapter.trigger_hitstop(duration_sec)
+	# Keep multiplayer simulation unscaled; use local animation freeze instead.
+	if NetworkManager.is_multiplayer_active or not is_inside_tree():
+		return
+	if _hitstop_until_usec == 0:
+		_hitstop_prev_scale = Engine.time_scale
+	_hitstop_until_usec = maxi(_hitstop_until_usec, Time.get_ticks_usec() + ceili(duration_sec * 1_000_000.0))
+	Engine.time_scale = minf(Engine.time_scale, maxf(slow_scale, 0.02))
+
+
+func _restore_hit_stop() -> void:
+	if _hitstop_until_usec > 0:
+		Engine.time_scale = _hitstop_prev_scale
+		_hitstop_until_usec = 0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -166,19 +203,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	# Hotbar 1-8
+	# Hotbar 1-8: select / take item out (food is consumed on right-click)
 	for i: int in range(8):
 		var act: StringName = StringName("hotbar_%d" % (i + 1))
 		if event.is_action_pressed(act):
-			var slot: Variant = inventory_component.slots[i]
-			if slot != null:
-				var it: ItemData = ItemDatabase.get_item(slot["id"])
-				if it != null and it.category == ItemData.Category.FOOD:
-					inventory_component.use_slot(i, survival_stats)
-				else:
-					inventory_component.select_hotbar_slot(i)
-			else:
-				inventory_component.select_hotbar_slot(i)
+			inventory_component.select_hotbar_slot(i)
 			get_viewport().set_input_as_handled()
 			return
 
@@ -209,6 +238,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				build_system.call(&"rotate_step", 1)
 			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				build_system.call(&"rotate_step", -1)
+		return
+
+	if event.is_action_pressed(&"block_secondary") and active_item != null and active_item.category == ItemData.Category.FOOD:
+		inventory_component.use_slot(inventory_component.active_hotbar_index, survival_stats)
+		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed(&"attack_primary"):
@@ -903,13 +937,108 @@ static func tick_xp_light_fx(fx: Dictionary, delta: float) -> void:
 
 func _on_equipment_changed() -> void:
 	health_component.armor = inventory_component.get_total_armor()
+	var active_it: ItemData = inventory_component.get_active_hotbar_item()
+	var holding_food: bool = active_it != null and active_it.category == ItemData.Category.FOOD
+	var eq_w: ItemData = inventory_component.get_equipped_weapon_data()
+	var holding_torch: bool = (not holding_food) and eq_w != null and eq_w.id == &"torch"
 	if _right_arm != null:
-		_right_arm.visible = inventory_component.get_equipped_weapon_data() != null
+		_right_arm.visible = holding_food or eq_w != null
 	if _left_shield != null:
 		_left_shield.visible = inventory_component.get_equipped_shield_data() != null
 	if visual_adapter != null and visual_adapter.has_gltf_skeleton():
 		VisualRigAdapter.sync_player_equipment(visual_adapter, inventory_component)
-		visual_adapter.set_weapon_stance(AnimationDriver.stance_for_item(inventory_component.get_equipped_weapon_data()))
+		if holding_food or holding_torch:
+			visual_adapter.equip_socket_path(&"Socket_Hand_R", "")
+		visual_adapter.set_weapon_stance(AnimationDriver.WeaponStance.UNARMED if holding_food else AnimationDriver.stance_for_item(eq_w))
+	_sync_held_torch_and_food(holding_torch, holding_food, active_it)
+
+
+func _get_hand_prop_parent() -> Node3D:
+	if visual_adapter != null and visual_adapter.has_gltf_skeleton():
+		var sock: BoneAttachment3D = visual_adapter.get_socket(&"Socket_Hand_R")
+		if sock != null:
+			return sock
+	return _right_arm if _right_arm != null else visual_root
+
+
+func _sync_held_torch_and_food(holding_torch: bool, holding_food: bool, food_item: ItemData) -> void:
+	var parent_node: Node3D = _get_hand_prop_parent()
+	if parent_node == null:
+		return
+	if holding_torch:
+		if _held_torch == null or not is_instance_valid(_held_torch):
+			_held_torch = PlayerController.create_held_torch_node()
+			_held_torch_light = _held_torch.get_node_or_null("TorchLight") as OmniLight3D
+			parent_node.add_child(_held_torch)
+		_held_torch.visible = true
+	elif _held_torch != null and is_instance_valid(_held_torch):
+		_held_torch.visible = false
+
+	if holding_food and food_item != null:
+		if _held_food == null or not is_instance_valid(_held_food):
+			_held_food = MeshInstance3D.new()
+			_held_food.name = "HeldFoodProp"
+			var fm: SphereMesh = SphereMesh.new()
+			fm.radius = 0.11
+			fm.height = 0.18
+			fm.radial_segments = 10
+			fm.rings = 6
+			_held_food.mesh = fm
+			_held_food.position = Vector3(0.0, 0.04, -0.14)
+			_held_food.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent_node.add_child(_held_food)
+		_held_food.material_override = PixelMaterialLibrary.get_material(food_item.id, food_item.icon_color, 0.75)
+		_held_food.visible = true
+	elif _held_food != null and is_instance_valid(_held_food):
+		_held_food.visible = false
+
+
+static func create_held_torch_node() -> Node3D:
+	var root: Node3D = Node3D.new()
+	root.name = "HeldTorch"
+	root.position = Vector3(0.0, 0.08, -0.14)
+	root.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
+
+	var shaft: MeshInstance3D = MeshInstance3D.new()
+	var cm: CylinderMesh = CylinderMesh.new()
+	cm.top_radius = 0.036
+	cm.bottom_radius = 0.026
+	cm.height = 0.62
+	cm.radial_segments = 8
+	shaft.mesh = cm
+	shaft.position = Vector3(0.0, 0.18, 0.0)
+	shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shaft.material_override = PixelMaterialLibrary.get_material(&"torch_wood", Color(0.42, 0.25, 0.12), 0.9)
+	root.add_child(shaft)
+
+	var flame: MeshInstance3D = MeshInstance3D.new()
+	var fm: SphereMesh = SphereMesh.new()
+	fm.radius = 0.085
+	fm.height = 0.20
+	fm.radial_segments = 8
+	fm.rings = 6
+	flame.mesh = fm
+	flame.position = Vector3(0.0, 0.54, 0.0)
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var fmat: StandardMaterial3D = StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.albedo_color = Color(1.0, 0.78, 0.24)
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.56, 0.14)
+	fmat.emission_energy_multiplier = 2.4
+	flame.material_override = fmat
+	root.add_child(flame)
+
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "TorchLight"
+	light.position = Vector3(0.0, 0.62, 0.0)
+	light.shadow_enabled = false
+	light.light_color = Color(1.0, 0.64, 0.24)
+	light.light_energy = 2.6
+	light.omni_range = 15.0
+	light.omni_attenuation = 1.4
+	root.add_child(light)
+	return root
 
 
 func _on_player_damaged(final_dmg: float, data: DamageData, _tag: StringName) -> void:

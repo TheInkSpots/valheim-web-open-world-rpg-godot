@@ -101,6 +101,7 @@ func eat_food(item: ItemData) -> bool:
 	if item == null or item.category != ItemData.Category.FOOD:
 		return false
 
+	var dname: String = LocaleManager.tr_key_or("ITEM_" + String(item.id).to_upper(), item.display_name)
 	# Check duplicate food rule
 	for i: int in range(food_slots.size()):
 		if food_slots[i].item_id == item.id:
@@ -108,10 +109,10 @@ func eat_food(item: ItemData) -> bool:
 				food_slots[i] = FoodSlotState.from_item(item)
 				_recompute_max_pools()
 				ProceduralAudio.play_sfx(&"eat_food", -7.0)
-				EventBus.notification_posted.emit("Refreshed %s" % item.display_name, Color(0.65, 0.95, 0.55))
+				EventBus.item_notification_posted.emit(tr("NOTIFY_FOOD_REFRESHED_FMT") % dname, Color(0.65, 0.95, 0.55), item.id)
 				_emit_hud_update()
 				return true
-			EventBus.notification_posted.emit("You are already full of %s!" % item.display_name, Color(0.95, 0.72, 0.30))
+			EventBus.item_notification_posted.emit(tr("NOTIFY_FOOD_ALREADY_FULL_FMT") % dname, Color(0.95, 0.72, 0.30), item.id)
 			return false
 
 	if food_slots.size() >= MAX_FOOD_SLOTS:
@@ -126,7 +127,7 @@ func eat_food(item: ItemData) -> bool:
 		if replaceable_idx >= 0:
 			food_slots[replaceable_idx] = FoodSlotState.from_item(item)
 		else:
-			EventBus.notification_posted.emit("All 3 food slots are full! Wait until a food timer blinks (<50%).", Color(0.95, 0.65, 0.28))
+			EventBus.item_notification_posted.emit(tr("NOTIFY_FOOD_SLOTS_FULL"), Color(0.95, 0.65, 0.28), item.id)
 			return false
 	else:
 		food_slots.append(FoodSlotState.from_item(item))
@@ -136,12 +137,13 @@ func eat_food(item: ItemData) -> bool:
 		add_status_effect(&"poison_resist", 300.0)
 	EventBus.task_event_triggered.emit(&"food_eaten", item.id, 1)
 	ProceduralAudio.play_sfx(&"eat_food", -7.0)
-	EventBus.notification_posted.emit("Ate %s (+%d HP, +%d Stam%s)" % [
-		item.display_name,
+	var eitr_part: String = (tr("NOTIFY_FOOD_EITR_FMT") % int(item.food_eitr)) if item.food_eitr > 0.0 else ""
+	EventBus.item_notification_posted.emit(tr("NOTIFY_FOOD_ATE_FMT") % [
+		dname,
 		int(item.food_health),
 		int(item.food_stamina),
-		", +%d Eitr" % int(item.food_eitr) if item.food_eitr > 0.0 else ""
-	], Color(0.62, 0.95, 0.52))
+		eitr_part,
+	], Color(0.62, 0.95, 0.52), item.id)
 	_emit_hud_update()
 	return true
 

@@ -100,6 +100,22 @@ func _exit_tree() -> void:
 	WebPlatformBridge.set_leave_guard(false)
 
 
+func _input(event: InputEvent) -> void:
+	# Handle Tab/toggle_inventory before Godot GUI ui_focus_next consumes Tab inside InventoryScreen.
+	if event.is_action_pressed(&"toggle_inventory") and not event.is_echo():
+		var gm_open: bool = gm_console != null and gm_console.is_open()
+		var pause_open: bool = _pause_layer != null and _pause_layer.is_open()
+		var focus_owner: Control = get_viewport().gui_get_focus_owner()
+		if gm_open or pause_open or focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+		if inventory_screen.visible:
+			inventory_screen.close_screen()
+		else:
+			inventory_screen.open_screen()
+			_set_ui_mode(true)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var is_esc: bool = event.is_action_pressed(&"pause_menu") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and ((event as InputEventKey).keycode == KEY_ESCAPE or (event as InputEventKey).physical_keycode == KEY_ESCAPE))
 	if is_esc:
@@ -139,13 +155,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				build_menu.close_menu()
 			_set_ui_mode(build_menu.visible)
 			get_viewport().set_input_as_handled()
-	if event.is_action_pressed(&"toggle_inventory"):
-		if inventory_screen.visible:
-			inventory_screen.close_screen()
-		else:
-			inventory_screen.open_screen()
-			_set_ui_mode(true)
-		get_viewport().set_input_as_handled()
 
 
 func _setup_env_and_floor() -> void:

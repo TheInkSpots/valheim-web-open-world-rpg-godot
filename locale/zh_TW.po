@@ -3331,3 +3331,91 @@ msgstr "烹調中... (剩餘 %d 秒)"
 #. Cooking Station — Needs a lit Campfire below!
 msgid "INTERACT_COOK_NEED_FIRE"
 msgstr "烤肉架 — 下方需要燃燒的營火！"
+
+#. Torch
+msgid "ITEM_TORCH"
+msgstr "火把"
+
+#. +%d %s
+msgid "NOTIFY_PICKED_UP_FMT"
+msgstr "獲得 +%d %s"
+
+#. Refreshed %s
+msgid "NOTIFY_FOOD_REFRESHED_FMT"
+msgstr "已重新補充 %s"
+
+#. You are already full of %s!
+msgid "NOTIFY_FOOD_ALREADY_FULL_FMT"
+msgstr "你已經吃飽 %s 了！"
+
+#. All 3 food slots are full! Wait until a food timer blinks (<50%).
+msgid "NOTIFY_FOOD_SLOTS_FULL"
+msgstr "3 個食物欄位皆已滿！請等待食物閃爍 (<50%) 再進食。"
+
+#. , +%d Eitr
+msgid "NOTIFY_FOOD_EITR_FMT"
+msgstr "、+%d 魔力"
+
+#. Ate %s (+%d HP, +%d Stam%s)
+msgid "NOTIFY_FOOD_ATE_FMT"
+msgstr "已食用 %s (+%d 生命、+%d 體力%s)"
+
+#. %s broke! Repair it for free at a Crafting Station.
+msgid "NOTIFY_ITEM_BROKE_FMT"
+msgstr "%s 已損壞！請在工作台免費修理。"
+
+#. Upgraded %s to Lv.%d!
+msgid "NOTIFY_ITEM_UPGRADED_FMT"
+msgstr "已將 %s 強化至 ★%d！"
+
+#. Inventory full — make room to unequip!
+msgid "NOTIFY_INV_FULL_UNEQUIP"
+msgstr "背包已滿 — 請清出空間再卸下裝備！"
+
+#. Inventory full — make room before crafting!
+msgid "NOTIFY_INV_FULL_CRAFT"
+msgstr "背包已滿 — 請清出空間再製作！"
+
+#. Inventory full!
+msgid "NOTIFY_INV_FULL"
+msgstr "背包已滿！"
+
+#. Crafted %s x%d
+msgid "NOTIFY_CRAFTED_FMT"
+msgstr "已製作 %s x%d"
+
+#. Requires %s within 20m!
+msgid "NOTIFY_NEED_STATION_FMT"
+msgstr "20 公尺內需要 %s！"
+
+#. Missing materials for %s!
+msgid "NOTIFY_MISSING_MATS_FMT"
+msgstr "缺少製作 %s 所需的材料！"
+
+#. Ships must be placed in deep water!
+msgid "NOTIFY_SHIP_DEEP_WATER"
+msgstr "船隻必須放置在深水區！"
+
+#. Launched %s! Press [E] at the helm to sail.
+msgid "NOTIFY_SHIP_LAUNCHED_FMT"
+msgstr "已下水 %s！在船舵按 [E] 啟航。"
+
+#. Took %s from Cooking Station!
+msgid "NOTIFY_COOK_TOOK_FMT"
+msgstr "從烤肉架取下 %s！"
+
+#. Cooking Station is full (2/2)!
+msgid "NOTIFY_COOK_FULL"
+msgstr "烤肉架已滿 (2/2)！"
+
+#. Cooking %s...
+msgid "NOTIFY_COOK_STARTED_FMT"
+msgstr "正在烤製 %s..."
+
+#. No raw meat to cook!
+msgid "NOTIFY_COOK_NO_MEAT"
+msgstr "背包中沒有生肉可烤！"
+
+#. Collected %dx Honey!
+msgid "NOTIFY_COLLECTED_HONEY_FMT"
+msgstr "採集了 %dx 蜂蜜！"

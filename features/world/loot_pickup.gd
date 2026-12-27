@@ -124,6 +124,9 @@ func interact(player: Node) -> void:
 			if added:
 				_picked_up = true
 				ProceduralAudio.play_sfx(&"pickup", -10.0)
+				var data: ItemData = ItemDatabase.get_item(item_id)
+				var dname: String = LocaleManager.tr_key_or("ITEM_" + String(item_id).to_upper(), data.display_name if data != null else String(item_id))
+				EventBus.item_notification_posted.emit(tr("NOTIFY_PICKED_UP_FMT") % [amount, dname], Color(0.84, 0.96, 0.72), item_id)
 				if not loot_uid.is_empty():
 					NetworkManager.broadcast_world_delta(&"remove_loot", {"uid": loot_uid})
 					var mgr: Node = get_tree().get_first_node_in_group(&"loot_manager")

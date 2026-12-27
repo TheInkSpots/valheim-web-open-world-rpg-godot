@@ -147,7 +147,7 @@ func interact(player: Node) -> void:
 		honey_count = leftover
 	if collected > 0:
 		ProceduralAudio.play_sfx(&"pickup", -7.0)
-		EventBus.notification_posted.emit("Collected %dx Honey!" % collected, Color(0.98, 0.84, 0.28))
+		EventBus.item_notification_posted.emit(tr("NOTIFY_COLLECTED_HONEY_FMT") % collected, Color(0.98, 0.84, 0.28), &"honey")
 	if honey_count < max_honey and _has_open_sky_and_space():
 		state = HiveState.HAPPY
 	_sync_state()

@@ -3331,3 +3331,91 @@ msgstr "Cooking... (%ds left)"
 #. Cooking Station — Needs a lit Campfire below!
 msgid "INTERACT_COOK_NEED_FIRE"
 msgstr "Cooking Station — Needs a lit Campfire below!"
+
+#. Torch
+msgid "ITEM_TORCH"
+msgstr "Torch"
+
+#. +%d %s
+msgid "NOTIFY_PICKED_UP_FMT"
+msgstr "+%d %s"
+
+#. Refreshed %s
+msgid "NOTIFY_FOOD_REFRESHED_FMT"
+msgstr "Refreshed %s"
+
+#. You are already full of %s!
+msgid "NOTIFY_FOOD_ALREADY_FULL_FMT"
+msgstr "You are already full of %s!"
+
+#. All 3 food slots are full! Wait until a food timer blinks (<50%).
+msgid "NOTIFY_FOOD_SLOTS_FULL"
+msgstr "All 3 food slots are full! Wait until a food timer blinks (<50%)."
+
+#. , +%d Eitr
+msgid "NOTIFY_FOOD_EITR_FMT"
+msgstr ", +%d Eitr"
+
+#. Ate %s (+%d HP, +%d Stam%s)
+msgid "NOTIFY_FOOD_ATE_FMT"
+msgstr "Ate %s (+%d HP, +%d Stam%s)"
+
+#. %s broke! Repair it for free at a Crafting Station.
+msgid "NOTIFY_ITEM_BROKE_FMT"
+msgstr "%s broke! Repair it for free at a Crafting Station."
+
+#. Upgraded %s to Lv.%d!
+msgid "NOTIFY_ITEM_UPGRADED_FMT"
+msgstr "Upgraded %s to ★%d!"
+
+#. Inventory full — make room to unequip!
+msgid "NOTIFY_INV_FULL_UNEQUIP"
+msgstr "Inventory full — make room to unequip!"
+
+#. Inventory full — make room before crafting!
+msgid "NOTIFY_INV_FULL_CRAFT"
+msgstr "Inventory full — make room before crafting!"
+
+#. Inventory full!
+msgid "NOTIFY_INV_FULL"
+msgstr "Inventory full!"
+
+#. Crafted %s x%d
+msgid "NOTIFY_CRAFTED_FMT"
+msgstr "Crafted %s x%d"
+
+#. Requires %s within 20m!
+msgid "NOTIFY_NEED_STATION_FMT"
+msgstr "Requires %s within 20m!"
+
+#. Missing materials for %s!
+msgid "NOTIFY_MISSING_MATS_FMT"
+msgstr "Missing materials for %s!"
+
+#. Ships must be placed in deep water!
+msgid "NOTIFY_SHIP_DEEP_WATER"
+msgstr "Ships must be placed in deep water!"
+
+#. Launched %s! Press [E] at the helm to sail.
+msgid "NOTIFY_SHIP_LAUNCHED_FMT"
+msgstr "Launched %s! Press [E] at the helm to sail."
+
+#. Took %s from Cooking Station!
+msgid "NOTIFY_COOK_TOOK_FMT"
+msgstr "Took %s from Cooking Station!"
+
+#. Cooking Station is full (2/2)!
+msgid "NOTIFY_COOK_FULL"
+msgstr "Cooking Station is full (2/2)!"
+
+#. Cooking %s...
+msgid "NOTIFY_COOK_STARTED_FMT"
+msgstr "Cooking %s..."
+
+#. No raw meat to cook!
+msgid "NOTIFY_COOK_NO_MEAT"
+msgstr "No raw meat to cook!"
+
+#. Collected %dx Honey!
+msgid "NOTIFY_COLLECTED_HONEY_FMT"
+msgstr "Collected %dx Honey!"

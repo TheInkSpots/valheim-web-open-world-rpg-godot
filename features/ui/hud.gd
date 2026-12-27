@@ -69,6 +69,11 @@ var _mount_bar: ProgressBar
 var _bow_bar: ProgressBar
 var _reticle_ticks: Array[ColorRect] = []
 var _notif_box: VBoxContainer
+var _notif_queue: Array[Dictionary] = []
+var _active_notifs: Array[Control] = []
+var _icon_match_entries: Array[Dictionary] = []
+var _icon_match_locale: String = ""
+const MAX_VISIBLE_NOTIFS: int = 4
 var _frost_overlay: ColorRect
 var _target_frost_alpha: float = 0.0
 var _sleep_fade_layer: CanvasLayer
@@ -101,6 +106,8 @@ func _exit_tree() -> void:
 		EventBus.language_changed.disconnect(_on_language_changed)
 	if EventBus.player_level_changed.is_connected(_on_player_level_changed):
 		EventBus.player_level_changed.disconnect(_on_player_level_changed)
+	if EventBus.item_notification_posted.is_connected(_on_item_notification_posted):
+		EventBus.item_notification_posted.disconnect(_on_item_notification_posted)
 	if NetworkManager.sleep_votes_updated.is_connected(_on_sleep_votes_updated):
 		NetworkManager.sleep_votes_updated.disconnect(_on_sleep_votes_updated)
 	if NetworkManager.sleep_transition_started.is_connected(_on_sleep_transition_started):
@@ -170,6 +177,7 @@ func _connect_signals() -> void:
 	EventBus.player_status_effects_changed.connect(_on_status_effects_changed)
 	EventBus.interaction_prompt_changed.connect(_on_prompt_changed)
 	EventBus.notification_posted.connect(_on_notification_posted)
+	EventBus.item_notification_posted.connect(_on_item_notification_posted)
 	EventBus.biome_changed.connect(_on_biome_changed)
 	EventBus.boss_encounter_updated.connect(_on_boss_updated)
 	EventBus.build_mode_changed.connect(_on_build_mode_changed)
@@ -670,11 +678,11 @@ func _build_hud_tree() -> void:
 	# --- NOTIFICATIONS FEED (below Boss Bar) ---
 	_notif_box = VBoxContainer.new()
 	_notif_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_notif_box.offset_left = -250
-	_notif_box.offset_top = 122
-	_notif_box.offset_right = 250
-	_notif_box.offset_bottom = 260
-	_notif_box.add_theme_constant_override("separation", 4)
+	_notif_box.offset_left = -240
+	_notif_box.offset_top = 118
+	_notif_box.offset_right = 240
+	_notif_box.offset_bottom = 320
+	_notif_box.add_theme_constant_override("separation", 6)
 	_notif_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_notif_box)
 
@@ -1011,23 +1019,140 @@ func _on_browser_shortcut_blocked(combo_text: String) -> void:
 
 
 func _on_notification_posted(message: String, color: Color) -> void:
+	_enqueue_notification(message, color, &"")
+
+
+func _on_item_notification_posted(message: String, color: Color, icon_id: StringName) -> void:
+	_enqueue_notification(message, color, icon_id)
+
+
+func _enqueue_notification(message: String, color: Color, icon_id: StringName) -> void:
+	if message.is_empty():
+		return
+	if _notif_queue.size() >= 16:
+		_notif_queue.pop_front()
+	_notif_queue.append({"msg": message, "col": color, "icon_id": icon_id})
+	_drain_notif_queue()
+
+
+func _ensure_icon_match_cache() -> void:
+	var cur_loc: String = TranslationServer.get_locale()
+	if not _icon_match_entries.is_empty() and _icon_match_locale == cur_loc:
+		return
+	_icon_match_locale = cur_loc
+	_icon_match_entries.clear()
+	for id_var: Variant in ItemDatabase.items.keys():
+		var iid: StringName = id_var as StringName
+		var it: ItemData = ItemDatabase.items[iid] as ItemData
+		if it == null:
+			continue
+		var en_name: String = it.display_name.to_lower()
+		if en_name.length() >= 3:
+			_icon_match_entries.append({"name": en_name, "id": iid, "is_build": false})
+		var tr_name: String = LocaleManager.tr_key_or("ITEM_" + String(iid).to_upper(), "").to_lower()
+		if tr_name.length() >= 2 and tr_name != en_name:
+			_icon_match_entries.append({"name": tr_name, "id": iid, "is_build": false})
+	for pid_var: Variant in ItemDatabase.build_pieces.keys():
+		var pid: StringName = pid_var as StringName
+		var bp: BuildPieceData = ItemDatabase.build_pieces[pid] as BuildPieceData
+		if bp == null:
+			continue
+		var en_p: String = bp.display_name.to_lower()
+		if en_p.length() >= 3:
+			_icon_match_entries.append({"name": en_p, "id": pid, "is_build": true})
+		var tr_p: String = LocaleManager.tr_key_or("PIECE_" + String(pid).to_upper(), "").to_lower()
+		if tr_p.length() >= 2 and tr_p != en_p:
+			_icon_match_entries.append({"name": tr_p, "id": pid, "is_build": true})
+	_icon_match_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return String(a["name"]).length() > String(b["name"]).length()
+	)
+
+
+func _resolve_notification_icon(icon_id: StringName, message: String) -> Texture2D:
+	if icon_id != &"":
+		if ItemDatabase.get_item(icon_id) != null:
+			return ItemIconLibrary.get_icon_by_id(icon_id)
+		if ItemDatabase.get_build_piece(icon_id) != null:
+			return ItemIconLibrary.get_build_icon(icon_id)
+	_ensure_icon_match_cache()
+	var low_msg: String = message.to_lower()
+	for entry: Dictionary in _icon_match_entries:
+		if low_msg.contains(String(entry["name"])):
+			var eid: StringName = entry["id"] as StringName
+			return ItemIconLibrary.get_build_icon(eid) if bool(entry["is_build"]) else ItemIconLibrary.get_icon_by_id(eid)
+	return null
+
+
+func _drain_notif_queue() -> void:
+	if _notif_box == null or not is_instance_valid(_notif_box):
+		return
+	for i: int in range(_active_notifs.size() - 1, -1, -1):
+		if not is_instance_valid(_active_notifs[i]):
+			_active_notifs.remove_at(i)
+	while _active_notifs.size() < MAX_VISIBLE_NOTIFS and not _notif_queue.is_empty():
+		var entry: Dictionary = _notif_queue.pop_front() as Dictionary
+		_spawn_notification_card(String(entry["msg"]), entry["col"] as Color, entry["icon_id"] as StringName)
+
+
+func _spawn_notification_card(message: String, color: Color, icon_id: StringName) -> void:
 	var pill: PanelContainer = PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.84), color.darkened(0.25), 4, 5, 1))
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.custom_minimum_size = Vector2(280.0, 32.0)
+	pill.add_theme_stylebox_override("panel", _make_nordic_panel_style(Color(0.08, 0.06, 0.04, 0.90), color.darkened(0.20), 6, 6, 1))
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(row)
+
+	var accent: ColorRect = ColorRect.new()
+	accent.custom_minimum_size = Vector2(3.0, 22.0)
+	accent.color = color
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(accent)
+
+	var icon_tex: Texture2D = _resolve_notification_icon(icon_id, message)
+	if icon_tex != null:
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.name = "NotifIcon"
+		icon_rect.texture = icon_tex
+		icon_rect.custom_minimum_size = Vector2(24.0, 24.0)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon_rect)
+
 	var lbl: Label = Label.new()
 	lbl.text = message
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(220.0, 0.0)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.modulate = color
+	lbl.modulate = color.lightened(0.14)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_child(lbl)
+	_apply_text_shadow(lbl)
+	row.add_child(lbl)
+
+	pill.modulate.a = 0.0
 	_notif_box.add_child(pill)
-	if _notif_box.get_child_count() > 4:
-		_notif_box.get_child(0).queue_free()
-	var tw: Tween = create_tween()
-	tw.tween_interval(3.0)
-	tw.tween_property(pill, "modulate:a", 0.0, 0.7)
-	tw.tween_callback(pill.queue_free)
+	_active_notifs.append(pill)
+
+	var tw: Tween = pill.create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.tween_property(pill, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.8)
+	tw.tween_property(pill, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		_active_notifs.erase(pill)
+		if is_instance_valid(pill):
+			pill.queue_free()
+		_drain_notif_queue()
+	)
 
 
 func _on_peers_changed(_peers: Dictionary) -> void:

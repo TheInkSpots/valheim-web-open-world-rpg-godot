@@ -118,6 +118,8 @@ static func stance_for_item(item: ItemData) -> WeaponStance:
 		return WeaponStance.UNARMED
 	if item.is_hammer:
 		return WeaponStance.TOOL_HAMMER
+	if item.id == &"torch":
+		return WeaponStance.TORCH
 	match item.category:
 		ItemData.Category.BOW:
 			return WeaponStance.BOW

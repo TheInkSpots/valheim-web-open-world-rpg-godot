@@ -388,7 +388,8 @@ func _wear_slot_dict(sd: Dictionary, amount: float) -> bool:
 	sd["durability"] = maxf(0.0, cur - amount)
 	if float(sd["durability"]) <= 0.0 and cur > 0.0:
 		var it: ItemData = ItemDatabase.get_item(StringName(sd["id"]))
-		EventBus.notification_posted.emit("%s broke! Repair it for free at a Crafting Station." % (it.display_name if it != null else String(sd["id"])), Color(1.0, 0.42, 0.25))
+		var iname: String = LocaleManager.tr_key_or("ITEM_" + String(sd["id"]).to_upper(), it.display_name if it != null else String(sd["id"]))
+		EventBus.item_notification_posted.emit(tr("NOTIFY_ITEM_BROKE_FMT") % iname, Color(1.0, 0.42, 0.25), StringName(sd["id"]))
 	inventory_changed.emit()
 	return float(sd["durability"]) > 0.0
 
@@ -495,7 +496,8 @@ func _upgrade_slot_dict(sd: Dictionary, station: StringName, station_level: int)
 	sd["durability"] = get_slot_max_durability(sd)
 	inventory_changed.emit()
 	equipment_changed.emit()
-	EventBus.notification_posted.emit("Upgraded %s to ★%d!" % [it.display_name, cur_q + 1], Color(0.98, 0.85, 0.36))
+	var upg_name: String = LocaleManager.tr_key_or("ITEM_" + String(it.id).to_upper(), it.display_name)
+	EventBus.item_notification_posted.emit(tr("NOTIFY_ITEM_UPGRADED_FMT") % [upg_name, cur_q + 1], Color(0.98, 0.85, 0.36), it.id)
 	return true
 
 
@@ -682,7 +684,7 @@ func unequip_slot(slot_type: StringName, target_bag_idx: int = -1) -> bool:
 					free_idx = i
 					break
 			if free_idx < 0:
-				EventBus.notification_posted.emit("Inventory full — make room to unequip!", Color(0.95, 0.50, 0.25))
+				EventBus.notification_posted.emit(tr("NOTIFY_INV_FULL_UNEQUIP"), Color(0.95, 0.50, 0.25))
 				return false
 			slots[free_idx] = eq_d
 			equipped_slots[slot_type] = null
@@ -764,7 +766,8 @@ func use_slot(index: int, stats: SurvivalStatsComponent) -> bool:
 
 	if data.category == ItemData.Category.FOOD:
 		if stats != null and stats.eat_food(data):
-			remove_item(item_id, 1)
+			remove_from_slot(index, 1)
+			equipment_changed.emit()
 			return true
 		return false
 
@@ -826,7 +829,7 @@ func drop_slot(index: int, drop_pos: Vector3) -> bool:
 func craft_recipe(recipe: RecipeData, nearby_stations: Array[StringName], station_level: int = 1) -> bool:
 	if not can_craft(recipe, nearby_stations, station_level):
 		if recipe != null and not can_fit_after_craft(recipe):
-			EventBus.notification_posted.emit("Inventory full — make room before crafting!", Color(0.95, 0.50, 0.25))
+			EventBus.notification_posted.emit(tr("NOTIFY_INV_FULL_CRAFT"), Color(0.95, 0.50, 0.25))
 		return false
 	if not GameConfig.nocost:
 		for mat_id: StringName in recipe.ingredients.keys():
@@ -836,7 +839,8 @@ func craft_recipe(recipe: RecipeData, nearby_stations: Array[StringName], statio
 	ProceduralAudio.play_sfx(&"build_place", -6.0)
 	var res_data: ItemData = ItemDatabase.get_item(recipe.result_item_id)
 	if res_data != null:
-		EventBus.notification_posted.emit("Crafted %s x%d" % [res_data.display_name, recipe.result_amount], Color(0.65, 0.92, 0.58))
+		var rname: String = LocaleManager.tr_key_or("ITEM_" + String(res_data.id).to_upper(), res_data.display_name)
+		EventBus.item_notification_posted.emit(tr("NOTIFY_CRAFTED_FMT") % [rname, recipe.result_amount], Color(0.65, 0.92, 0.58), res_data.id)
 	return true
 
 

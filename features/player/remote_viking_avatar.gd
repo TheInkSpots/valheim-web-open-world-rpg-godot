@@ -46,6 +46,7 @@ var _swing_anim_timer: float = 0.0
 var _has_received_state: bool = false
 var _walk_bob_time: float = 0.0
 var _xp_fx: Dictionary = {}
+var _held_torch: Node3D = null
 
 
 func setup(p_peer_id: int, p_name: String, p_is_host: bool, p_pvp: bool) -> void:
@@ -202,6 +203,17 @@ func _sync_equipped_visuals() -> void:
 		_rig_adapter.equip_socket_path(&"Socket_Hand_R", VisualRigAdapter.resolve_gear_glb_path(w_id) if w_id != &"" else "")
 		_rig_adapter.equip_socket_path(&"Socket_Hand_L", VisualRigAdapter.resolve_gear_glb_path(s_id) if s_id != &"" else "")
 	_rig_adapter.equip_socket_path(&"Socket_Head", VisualRigAdapter.resolve_gear_glb_path(h_id) if h_id != &"" else "")
+	var holding_torch: bool = w_id == &"torch"
+	var hand_parent: Node3D = _rig_adapter.get_socket(&"Socket_Hand_R")
+	if hand_parent == null:
+		hand_parent = _right_arm
+	if holding_torch and hand_parent != null:
+		if _held_torch == null or not is_instance_valid(_held_torch):
+			_held_torch = PlayerController.create_held_torch_node()
+			hand_parent.add_child(_held_torch)
+		_held_torch.visible = true
+	elif _held_torch != null and is_instance_valid(_held_torch):
+		_held_torch.visible = false
 
 
 func _update_bubble_mesh(active: bool) -> void:

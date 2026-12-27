@@ -225,10 +225,12 @@ func try_place_piece(player: PlayerController) -> bool:
 	if data == null:
 		return false
 	if not _check_station_requirement(data, _preview_pos):
-		EventBus.notification_posted.emit("Requires %s within 20m!" % String(data.required_station).capitalize(), Color(0.95, 0.42, 0.25))
+		var st_name: String = LocaleManager.tr_key_or("STATION_" + String(data.required_station).to_upper(), String(data.required_station).replace("_", " ").capitalize())
+		EventBus.item_notification_posted.emit(tr("NOTIFY_NEED_STATION_FMT") % st_name, Color(0.95, 0.42, 0.25), data.required_station)
 		return false
 	if not _has_materials(player.inventory_component, data):
-		EventBus.notification_posted.emit("Missing materials for %s!" % data.display_name, Color(0.95, 0.42, 0.25))
+		var pname: String = LocaleManager.tr_key_or("PIECE_" + String(data.id).to_upper(), data.display_name)
+		EventBus.item_notification_posted.emit(tr("NOTIFY_MISSING_MATS_FMT") % pname, Color(0.95, 0.42, 0.25), data.id)
 		return false
 
 	var rot_y: float = float(rotation_index) * (TAU / float(ROTATION_STEPS))
@@ -236,7 +238,7 @@ func try_place_piece(player: PlayerController) -> bool:
 	if data.is_ship:
 		var ty: float = _world_streamer.get_height_at(_preview_pos.x, _preview_pos.z) if _world_streamer != null else -2.0
 		if ty >= WorldSeedGenerator.SEA_LEVEL - 0.4:
-			EventBus.notification_posted.emit("Ships must be placed in deep water!", Color(0.95, 0.55, 0.25))
+			EventBus.item_notification_posted.emit(tr("NOTIFY_SHIP_DEEP_WATER"), Color(0.95, 0.55, 0.25), data.id)
 			return false
 		_consume_materials(player.inventory_component, data)
 		var ship_uid: String = "ship_%d_%d" % [Time.get_ticks_msec(), randi() % 10000]
@@ -260,7 +262,8 @@ func try_place_piece(player: PlayerController) -> bool:
 			ship.rotation.y = rot_y
 		EventBus.task_event_triggered.emit(&"piece_placed", data.id, 1)
 		ProceduralAudio.play_sfx(&"build_place", -4.0)
-		EventBus.notification_posted.emit("Launched %s! Press [E] at the helm to sail." % data.display_name, Color(0.55, 0.92, 1.0))
+		var ship_name: String = LocaleManager.tr_key_or("PIECE_" + String(data.id).to_upper(), data.display_name)
+		EventBus.item_notification_posted.emit(tr("NOTIFY_SHIP_LAUNCHED_FMT") % ship_name, Color(0.55, 0.92, 1.0), data.id)
 		return true
 
 	_consume_materials(player.inventory_component, data)

@@ -2129,7 +2129,7 @@ func _test_v8_gameplay_fixes() -> void:
 	for ch: Node in ruin_a.get_children():
 		if ch is RuinPart:
 			ruin_parts.append(ch as RuinPart)
-	var parts_meta_ok: bool = ruin_parts.size() == 4
+	var parts_meta_ok: bool = ruin_parts.size() >= 4
 	for rp_item: RuinPart in ruin_parts:
 		if rp_item.collision_layer != 1 or not rp_item.is_in_group(&"world_ruins") or rp_item.is_in_group(&"build_pieces"):
 			parts_meta_ok = false
@@ -2149,7 +2149,7 @@ func _test_v8_gameplay_fixes() -> void:
 	for ch: Node in ruin_b.get_children():
 		if ch is RuinPart:
 			rem_parts += 1
-	_assert(parts_meta_ok and post_wood_bag > pre_wood_bag and removed_saved and rem_parts == 2, "World-generated RuinParts destroy/recycle materials and stay demolished on reload (parts=%d->%d, wood+%d)" % [ruin_parts.size(), rem_parts, post_wood_bag - pre_wood_bag])
+	_assert(parts_meta_ok and post_wood_bag > pre_wood_bag and removed_saved and rem_parts == ruin_parts.size() - 2, "World-generated RuinParts destroy/recycle materials and stay demolished on reload (parts=%d->%d, wood+%d)" % [ruin_parts.size(), rem_parts, post_wood_bag - pre_wood_bag])
 	full_p.queue_free()
 	rec_host.queue_free()
 	rec_bs.queue_free()
@@ -3336,6 +3336,149 @@ func _test_v13_features() -> void:
 	p2_av.queue_free()
 	await get_tree().process_frame
 	_assert(not host_got_p2_xp and host_got_p1_xp and rpc_grant_ok and remote_xp_fx_ok, "V14.3 #2 P2P bot kill routes XP to killer peer (not Host), _rpc_grant_xp grants client XP, & RemoteVikingAvatar plays XP light FX (no_host_p2=%s host_p1=%s rpc=%s fx=%s)" % [str(not host_got_p2_xp), str(host_got_p1_xp), str(rpc_grant_ok), str(remote_xp_fx_ok)])
+
+	# V15 #1: Darker night sky/sun/ambient + Torch item, icon & handheld OmniLight3D
+	var v15_game: Node3D = (load("res://scenes/main_game.tscn") as PackedScene).instantiate() as Node3D
+	add_child(v15_game)
+	await get_tree().process_frame
+	var prev_tod: float = WorldClock.time_of_day
+	WorldClock.time_of_day = 0.5
+	v15_game.call(&"_on_time_updated", 1, 0.5, false)
+	var v15_sun: DirectionalLight3D = v15_game.get(&"sun_light") as DirectionalLight3D
+	var v15_env: WorldEnvironment = v15_game.get(&"world_env") as WorldEnvironment
+	var day_sun: float = v15_sun.light_energy
+	var day_amb: float = v15_env.environment.ambient_light_energy
+	WorldClock.time_of_day = 0.0
+	v15_game.call(&"_on_time_updated", 1, 0.0, true)
+	var night_sun: float = v15_sun.light_energy
+	var night_amb: float = v15_env.environment.ambient_light_energy
+	var night_sky_dark: bool = (v15_env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color.v < 0.12
+	WorldClock.time_of_day = prev_tod
+	var torch_item: ItemData = ItemDatabase.get_item(&"torch")
+	var v15_p: PlayerController = v15_game.get(&"player") as PlayerController
+	v15_p.health_component.revive()
+	v15_p.survival_stats.food_slots.clear()
+	v15_p.inventory_component.slots[2] = {"id": &"torch", "amount": 1, "durability": 100.0, "quality": 1}
+	v15_p.inventory_component.select_hotbar_slot(2)
+	var torch_lit_ok: bool = (
+		torch_item != null
+		and v15_p._held_torch != null
+		and v15_p._held_torch.visible
+		and v15_p._held_torch_light != null
+		and not v15_p._held_torch_light.shadow_enabled
+		and v15_p._held_torch_light.omni_range >= 12.0
+		and v15_p._held_torch_light.light_energy > 1.0
+	)
+	_assert(
+		day_sun > 0.8 and day_amb > 0.5 and night_sun <= 0.08 and night_amb <= 0.08 and night_sky_dark and torch_lit_ok,
+		"V15 #1 Night is dark (sun=%.2f amb=%.2f sky=%s) & handheld Torch illuminates around player (torch=%s)" % [night_sun, night_amb, str(night_sky_dark), str(torch_lit_ok)]
+	)
+
+	# V15 #2: Food hotbar key only takes food out; right-click consumes it
+	v15_p.inventory_component.slots[5] = {"id": &"raspberry", "amount": 3, "durability": 0.0, "quality": 1}
+	v15_p.inventory_component.select_hotbar_slot(0)
+	v15_p.ui_blocking_input = false
+	var ev_hb6: InputEventAction = InputEventAction.new()
+	ev_hb6.action = &"hotbar_6"
+	ev_hb6.pressed = true
+	v15_p._unhandled_input(ev_hb6)
+	var held_not_eaten: bool = (
+		v15_p.inventory_component.active_hotbar_index == 5
+		and int(v15_p.inventory_component.slots[5]["amount"]) == 3
+		and v15_p.survival_stats.food_slots.is_empty()
+		and v15_p._held_food != null and v15_p._held_food.visible
+	)
+	var ev_rmb: InputEventAction = InputEventAction.new()
+	ev_rmb.action = &"block_secondary"
+	ev_rmb.pressed = true
+	v15_p._unhandled_input(ev_rmb)
+	var rmb_eaten: bool = (
+		int(v15_p.inventory_component.slots[5]["amount"]) == 2
+		and v15_p.survival_stats.food_slots.size() == 1
+	)
+	_assert(held_not_eaten and rmb_eaten, "V15 #2 Hotbar key takes food out without eating & right-click eats it (held=%s eaten=%s)" % [str(held_not_eaten), str(rmb_eaten)])
+
+	# V15 #3: Notification UI queue, item icon image, fade-out tween, and multi-language support
+	var v15_hud: GameHUD = v15_game.get(&"hud") as GameHUD
+	v15_hud._notif_queue.clear()
+	for n_card: Control in v15_hud._active_notifs:
+		if is_instance_valid(n_card):
+			n_card.queue_free()
+	v15_hud._active_notifs.clear()
+	await get_tree().process_frame
+	for ni: int in range(6):
+		EventBus.item_notification_posted.emit("Picked up %d Wood" % (ni + 1), Color(0.84, 0.96, 0.72), &"wood")
+	var queue_ok: bool = v15_hud._active_notifs.size() == GameHUD.MAX_VISIBLE_NOTIFS and v15_hud._notif_queue.size() == 2
+	var first_card: Control = v15_hud._active_notifs[0] if not v15_hud._active_notifs.is_empty() else null
+	var icon_node: TextureRect = first_card.find_child("NotifIcon", true, false) as TextureRect if first_card != null else null
+	var icon_ok: bool = icon_node != null and icon_node.texture != null
+	var prev_loc: String = TranslationServer.get_locale()
+	LocaleManager.apply_locale("zh_TW", false)
+	var zh_ok: bool = TranslationServer.translate("ITEM_TORCH") == "火把" and TranslationServer.translate("NOTIFY_COOK_NO_MEAT") != "NOTIFY_COOK_NO_MEAT"
+	LocaleManager.apply_locale(prev_loc, false)
+	_assert(queue_ok and icon_ok and zh_ok, "V15 #3 Notification UI queues overflow (%d active / %d queued), shows item icon (%s), & translates zh_TW (%s)" % [v15_hud._active_notifs.size(), v15_hud._notif_queue.size(), str(icon_ok), str(zh_ok)])
+
+	# V15 #4: World-generated buildings & ruins are taller multi-story landmarks
+	var ruin_host: Node3D = Node3D.new()
+	add_child(ruin_host)
+	var max_h_shack: float = 0.0
+	var max_h_tower: float = 0.0
+	var r_shack: StaticBody3D = POISpawner.build_ruin(ruin_host, {"pos": Vector3.ZERO, "type": &"ruin_meadows_shack", "biome": WorldSeedGenerator.Biome.MEADOWS}, 42, "v15_r1")
+	var r_tower: StaticBody3D = POISpawner.build_ruin(ruin_host, {"pos": Vector3(20.0, 0.0, 0.0), "type": &"ruin_watchtower", "biome": WorldSeedGenerator.Biome.MEADOWS}, 42, "v15_r2")
+	for ch: Node in r_shack.get_children():
+		if ch is Node3D:
+			max_h_shack = maxf(max_h_shack, (ch as Node3D).position.y)
+	for ch: Node in r_tower.get_children():
+		if ch is Node3D:
+			max_h_tower = maxf(max_h_tower, (ch as Node3D).position.y)
+	ruin_host.queue_free()
+	_assert(max_h_shack >= 4.0 and max_h_tower >= 7.0, "V15 #4 World ruins are taller multi-story structures (shack=%.1fm tower=%.1fm)" % [max_h_shack, max_h_tower])
+
+	# V15 #5: Smoother stair/ladder physics (slope angle, snap length, flush ramp top surface)
+	var smooth_p_ok: bool = v15_p.floor_max_angle >= deg_to_rad(54.0) and v15_p.floor_snap_length >= 0.30 and v15_p.floor_constant_speed
+	var flush_stair: BuildPiece = BuildPiece.new()
+	flush_stair.setup("v15_stair", ItemDatabase.get_build_piece(&"wood_stair"))
+	add_child(flush_stair)
+	var ramp_col: CollisionShape3D = null
+	for ch: Node in flush_stair.get_children():
+		if ch is CollisionShape3D:
+			ramp_col = ch as CollisionShape3D
+	var flush_ok: bool = false
+	if ramp_col != null and ramp_col.shape is BoxShape3D:
+		var thick_h: float = (ramp_col.shape as BoxShape3D).size.y * 0.5
+		var top_mid: Vector3 = ramp_col.transform * Vector3(0.0, thick_h, 0.0)
+		flush_ok = absf(top_mid.y - 1.0) < 0.02 and absf(top_mid.z) < 0.02
+	flush_stair.queue_free()
+	_assert(smooth_p_ok and flush_ok, "V15 #5 Stair/ladder movement has smooth slope snap & flush ramp top surface (player=%s flush=%s)" % [str(smooth_p_ok), str(flush_ok)])
+
+	# V15 #6: Melee hit-stop slows time briefly, survives overlapping hits, and restores Engine.time_scale to 1.0
+	var prev_mp: bool = NetworkManager.is_multiplayer_active
+	NetworkManager.is_multiplayer_active = false
+	v15_p.trigger_hit_stop(0.045, 0.06)
+	var slowed_ok: bool = Engine.time_scale < 0.2
+	v15_p.trigger_hit_stop(0.055, 0.04)
+	var overlap_ok: bool = Engine.time_scale <= 0.05
+	v15_p._restore_hit_stop()
+	var restored_ok: bool = is_equal_approx(Engine.time_scale, 1.0)
+	NetworkManager.is_multiplayer_active = prev_mp
+	_assert(slowed_ok and overlap_ok and restored_ok, "V15 #6 Melee hit-stop slows on hit, merges overlapping hits, & restores Engine.time_scale=1.0")
+
+	# V15 #7: Tab opens AND closes inventory even when a button inside InventoryScreen holds focus
+	var v15_inv: InventoryScreen = v15_game.get(&"inventory_screen") as InventoryScreen
+	v15_inv.visible = false
+	var ev_tab: InputEventAction = InputEventAction.new()
+	ev_tab.action = &"toggle_inventory"
+	ev_tab.pressed = true
+	v15_game._input(ev_tab)
+	var tab_opened: bool = v15_inv.visible
+	if v15_inv._pvp_button != null:
+		v15_inv._pvp_button.grab_focus()
+	v15_game._input(ev_tab)
+	var tab_closed: bool = not v15_inv.visible
+	_assert(tab_opened and tab_closed, "V15 #7 Tab opens and closes inventory cleanly (opened=%s closed=%s)" % [str(tab_opened), str(tab_closed)])
+
+	v15_game.queue_free()
+	await get_tree().process_frame
 
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:

@@ -114,14 +114,14 @@ func interact(player: Node) -> void:
 				if inv.add_item(out_id, 1):
 					cook_slots[i] = null
 					var out_it: ItemData = ItemDatabase.get_item(out_id)
-					var out_name: String = out_it.display_name if out_it != null else String(out_id)
+					var out_name: String = LocaleManager.tr_key_or("ITEM_" + String(out_id).to_upper(), out_it.display_name if out_it != null else String(out_id))
 					ProceduralAudio.play_sfx(&"pickup", -7.0)
 					if st == &"cooked":
 						EventBus.task_event_triggered.emit(&"food_cooked", out_id, 1)
-					EventBus.notification_posted.emit("Took %s from Cooking Station!" % out_name, Color(0.68, 0.96, 0.65) if st == &"cooked" else Color(0.75, 0.72, 0.68))
+					EventBus.item_notification_posted.emit(tr("NOTIFY_COOK_TOOK_FMT") % out_name, Color(0.68, 0.96, 0.65) if st == &"cooked" else Color(0.75, 0.72, 0.68), out_id)
 					_sync_cooking_state()
 				else:
-					EventBus.notification_posted.emit("Inventory full!", Color(0.95, 0.50, 0.25))
+					EventBus.notification_posted.emit(tr("NOTIFY_INV_FULL"), Color(0.95, 0.50, 0.25))
 				return
 
 	# Priority 2: hang first available raw meat over a lit fire
@@ -130,7 +130,7 @@ func interact(player: Node) -> void:
 		return
 	var empty_idx: int = _find_empty_slot()
 	if empty_idx < 0:
-		EventBus.notification_posted.emit("Cooking Station is full (2/2)!", Color(0.95, 0.72, 0.30))
+		EventBus.notification_posted.emit(tr("NOTIFY_COOK_FULL"), Color(0.95, 0.72, 0.30))
 		return
 	for raw_var: Variant in RAW_TO_COOKED.keys():
 		var raw_id: StringName = raw_var as StringName
@@ -139,11 +139,12 @@ func interact(player: Node) -> void:
 			cook_slots[empty_idx] = {"raw_id": raw_id, "elapsed": 0.0, "state": &"raw"}
 			last_world_time = WorldClock.get_total_world_seconds()
 			var raw_it: ItemData = ItemDatabase.get_item(raw_id)
+			var raw_name: String = LocaleManager.tr_key_or("ITEM_" + String(raw_id).to_upper(), raw_it.display_name if raw_it != null else String(raw_id))
 			ProceduralAudio.play_sfx(&"ui_click", -8.0)
-			EventBus.notification_posted.emit("Cooking %s..." % (raw_it.display_name if raw_it != null else String(raw_id)), Color(0.98, 0.80, 0.40))
+			EventBus.item_notification_posted.emit(tr("NOTIFY_COOK_STARTED_FMT") % raw_name, Color(0.98, 0.80, 0.40), raw_id)
 			_sync_cooking_state()
 			return
-	EventBus.notification_posted.emit("No raw meat to cook!", Color(0.95, 0.62, 0.28))
+	EventBus.notification_posted.emit(tr("NOTIFY_COOK_NO_MEAT"), Color(0.95, 0.62, 0.28))
 
 
 func try_hang_meat(raw_id: StringName) -> bool:

@@ -37,50 +37,78 @@ static func build_ruin(chunk_node: Node3D, lm: Dictionary, world_seed: int, chun
 
 	match rtype:
 		&"ruin_meadows_shack":
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(-2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(2.0, 0.0, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(0.0, 0.0, -2.0), 0.0, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_roof", Vector3(0.0, 2.0, -1.0), 0.0, Vector3(1.1, 1.0, 0.8), Vector3(2.2, 0.35, 1.6), Color(0.62, 0.52, 0.28))
+			# Two-story timber Viking longhouse cabin (~5.6m tall)
+			for floor_y: float in [0.0, 2.0]:
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(-2.0, floor_y, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(2.0, floor_y, 0.0), PI * 0.5, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(0.0, floor_y, -2.0), 0.0, Vector3.ONE, Vector3(2.0, 2.0, 0.25), Color(0.48, 0.34, 0.20))
+			for px: float in [-2.0, 2.0]:
+				for pz: float in [-2.0, 2.0]:
+					_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_pole_4m", Vector3(px, 0.0, pz), 0.0, Vector3(1.0, 1.1, 1.0), Vector3(0.30, 4.4, 0.30), Color(0.42, 0.28, 0.16))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_roof_45", Vector3(0.0, 4.0, -1.0), 0.0, Vector3(2.2, 1.0, 1.1), Vector3(4.2, 1.8, 2.2), Color(0.62, 0.52, 0.28))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_roof_45", Vector3(0.0, 4.0, 1.0), PI, Vector3(2.2, 1.0, 1.1), Vector3(4.2, 1.8, 2.2), Color(0.62, 0.52, 0.28))
 		&"ruin_standing_stones", &"stone_circle":
 			for i: int in range(6):
 				var ang: float = float(i) * (TAU / 6.0)
-				_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(cos(ang) * 4.2, 1.15, sin(ang) * 4.2), Vector3(0.85, 2.5, 0.55), Color(0.44, 0.46, 0.50), &"ruin_monolith", ang)
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 0.25, 0.0), Vector3(2.2, 0.5, 1.4), Color(0.42, 0.44, 0.46), &"ruin_slab")
+				var mh: float = 4.6 + float(i % 2) * 1.2
+				_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(cos(ang) * 4.4, mh * 0.5, sin(ang) * 4.4), Vector3(0.95, mh, 0.65), Color(0.44, 0.46, 0.50), &"ruin_monolith", ang)
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 5.2, -3.8), Vector3(4.4, 0.75, 0.95), Color(0.42, 0.44, 0.48), &"ruin_monolith")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 0.35, 0.0), Vector3(2.4, 0.7, 1.6), Color(0.42, 0.44, 0.46), &"ruin_slab")
 		&"ruin_watchtower", &"watchtower_ruin":
-			for ox: float in [-1.6, 1.6]:
-				for oz: float in [-1.6, 1.6]:
-					_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(ox, 0.0, oz), 0.0 if absf(oz) > absf(ox) else PI * 0.5, Vector3(0.85, 1.2, 0.85), Vector3(1.8, 2.2, 0.55), Color(0.50, 0.52, 0.55))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_post", Vector3(-1.4, 2.2, -1.4), 0.0, Vector3(1.0, 1.2, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_post", Vector3(1.4, 2.2, 1.4), 0.0, Vector3(1.0, 1.0, 1.0), Vector3(0.3, 2.0, 0.3), Color(0.42, 0.28, 0.16))
+			# 3-tier stone & timber watchtower (~8.2m tall)
+			for tier_y: float in [0.0, 2.2]:
+				for ox: float in [-1.6, 1.6]:
+					for oz: float in [-1.6, 1.6]:
+						_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(ox, tier_y, oz), 0.0 if absf(oz) > absf(ox) else PI * 0.5, Vector3(0.85, 1.2, 0.85), Vector3(1.8, 2.2, 0.55), Color(0.50, 0.52, 0.55))
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 4.5, 0.0), Vector3(4.4, 0.30, 4.4), Color(0.44, 0.30, 0.16), &"ruin_deck")
+			for px: float in [-1.7, 1.7]:
+				for pz: float in [-1.7, 1.7]:
+					_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_post", Vector3(px, 4.6, pz), 0.0, Vector3(1.1, 1.4, 1.1), Vector3(0.32, 2.8, 0.32), Color(0.42, 0.28, 0.16))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_roof_45", Vector3(0.0, 7.2, 0.0), 0.0, Vector3(2.0, 1.0, 1.4), Vector3(4.2, 1.4, 4.2), Color(0.58, 0.48, 0.26))
 		&"ruin_bf_stone_tower":
+			# Two-tier hexagonal Black Forest stone tower (~8.0m tall)
 			for i: int in range(6):
 				var ang: float = float(i) * (TAU / 6.0)
-				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(cos(ang) * 2.2, 0.0, sin(ang) * 2.2), -ang + PI * 0.5, Vector3(0.9, 1.8, 0.9), Vector3(1.9, 3.6, 0.55), Color(0.42, 0.44, 0.48))
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(cos(ang) * 2.4, 0.0, sin(ang) * 2.4), -ang + PI * 0.5, Vector3(0.95, 1.85, 0.95), Vector3(2.0, 3.7, 0.60), Color(0.42, 0.44, 0.48))
+				if i != 0:
+					_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(cos(ang) * 2.3, 3.6, sin(ang) * 2.3), -ang + PI * 0.5, Vector3(0.92, 1.75, 0.92), Vector3(1.9, 3.5, 0.55), Color(0.40, 0.42, 0.46))
+				_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(cos(ang) * 2.3, 7.4, sin(ang) * 2.3), Vector3(0.95, 1.1, 0.60), Color(0.38, 0.40, 0.45), &"ruin_monolith", -ang + PI * 0.5)
 		&"ruin_bf_bridge_outpost":
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(-2.6, 1.1, 0.0), Vector3(1.4, 2.4, 3.2), Color(0.42, 0.43, 0.46), &"ruin_abut")
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(2.6, 1.1, 0.0), Vector3(1.4, 2.4, 3.2), Color(0.42, 0.43, 0.46), &"ruin_abut")
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 1.9, 0.0), Vector3(4.0, 0.35, 2.6), Color(0.46, 0.32, 0.18), &"ruin_deck")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(-2.6, 2.4, 0.0), Vector3(1.5, 4.8, 3.2), Color(0.42, 0.43, 0.46), &"ruin_abut")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(2.6, 2.4, 0.0), Vector3(1.5, 4.8, 3.2), Color(0.42, 0.43, 0.46), &"ruin_abut")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 2.4, 0.0), Vector3(4.2, 0.35, 2.8), Color(0.46, 0.32, 0.18), &"ruin_deck")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 5.1, 0.0), Vector3(6.8, 0.85, 1.2), Color(0.40, 0.42, 0.46), &"ruin_abut")
 		&"ruin_shipwreck":
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 0.65, 0.0), Vector3(2.6, 1.1, 6.4), Color(0.42, 0.28, 0.16), &"ruin_hull", 0.0, 0.22)
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 2.4, -0.4), Vector3(0.28, 3.8, 0.28), Color(0.38, 0.24, 0.14), &"ruin_mast", 0.0, -0.28)
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 0.90, 0.0), Vector3(2.8, 1.6, 7.0), Color(0.42, 0.28, 0.16), &"ruin_hull", 0.0, 0.20)
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 3.8, -0.4), Vector3(0.34, 6.8, 0.34), Color(0.38, 0.24, 0.14), &"ruin_mast", 0.0, -0.22)
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.6, 5.6, -0.4), Vector3(3.6, 0.22, 0.22), Color(0.40, 0.26, 0.15), &"ruin_mast", 0.0, 0.18)
 		&"ruin_swamp_shack":
-			for sx: float in [-1.6, 1.6]:
-				for sz: float in [-1.6, 1.6]:
-					_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(sx, 0.85, sz), Vector3(0.28, 1.7, 0.28), Color(0.28, 0.24, 0.18), &"ruin_stilt")
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 1.7, 0.0), Vector3(3.8, 0.24, 3.8), Color(0.30, 0.26, 0.20), &"ruin_swamp_floor")
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(0.0, 1.8, -1.7), 0.0, Vector3.ONE, Vector3(2.2, 2.0, 0.25), Color(0.28, 0.26, 0.20))
+			for sx: float in [-1.8, 1.8]:
+				for sz: float in [-1.8, 1.8]:
+					_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(sx, 1.2, sz), Vector3(0.32, 2.4, 0.32), Color(0.28, 0.24, 0.18), &"ruin_stilt")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 2.4, 0.0), Vector3(4.2, 0.26, 4.2), Color(0.30, 0.26, 0.20), &"ruin_swamp_floor")
+			for wall_y: float in [2.5, 4.4]:
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(0.0, wall_y, -1.8), 0.0, Vector3(1.2, 1.0, 1.0), Vector3(2.4, 2.0, 0.25), Color(0.28, 0.26, 0.20))
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_wall", Vector3(-1.8, wall_y, 0.0), PI * 0.5, Vector3(1.1, 1.0, 1.0), Vector3(2.2, 2.0, 0.25), Color(0.28, 0.26, 0.20))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"wood_roof_45", Vector3(0.0, 6.2, -0.6), 0.0, Vector3(2.0, 1.0, 1.2), Vector3(4.0, 1.4, 2.8), Color(0.32, 0.30, 0.22))
 		&"ruin_mountain_keep":
-			for ox: float in [-2.2, 2.2]:
-				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(ox, 0.0, 0.0), PI * 0.5, Vector3(1.1, 1.4, 1.0), Vector3(2.4, 2.8, 0.6), Color(0.56, 0.58, 0.62))
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(0.0, 0.0, -2.2), 0.0, Vector3(1.8, 1.6, 1.0), Vector3(3.6, 3.2, 0.6), Color(0.56, 0.58, 0.62))
-			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 2.2, -2.4), Vector3(1.1, 4.4, 1.1), Color(0.48, 0.50, 0.56), &"ruin_chimney")
+			# Multi-story fortified stone keep (~8.6m chimney/turret)
+			for tier_y: float in [0.0, 2.8]:
+				for ox: float in [-2.3, 2.3]:
+					_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(ox, tier_y, 0.0), PI * 0.5, Vector3(1.15, 1.45, 1.0), Vector3(2.5, 2.9, 0.65), Color(0.56, 0.58, 0.62))
+				_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(0.0, tier_y, -2.3), 0.0, Vector3(1.9, 1.55, 1.0), Vector3(3.8, 3.1, 0.65), Color(0.56, 0.58, 0.62))
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 4.3, -2.5), Vector3(1.35, 8.6, 1.35), Color(0.48, 0.50, 0.56), &"ruin_chimney")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(-2.4, 3.6, -2.4), Vector3(1.1, 7.2, 1.1), Color(0.52, 0.54, 0.58), &"ruin_pillar")
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(2.4, 3.6, -2.4), Vector3(1.1, 7.2, 1.1), Color(0.52, 0.54, 0.58), &"ruin_pillar")
 			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"campfire", Vector3(0.0, 0.0, -0.5), 0.0, Vector3.ONE, Vector3(1.0, 0.4, 1.0), Color(0.48, 0.40, 0.34))
 		&"ruin_plains_pillar_camp":
 			for i: int in range(4):
 				var ang: float = float(i) * (TAU / 4.0) + 0.4
-				_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(cos(ang) * 4.5, 2.6, sin(ang) * 4.5), Vector3(1.1, 5.2, 1.1), Color(0.58, 0.54, 0.42), &"ruin_pillar", ang)
+				_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(cos(ang) * 4.5, 4.25, sin(ang) * 4.5), Vector3(1.25, 8.5, 1.25), Color(0.58, 0.54, 0.42), &"ruin_pillar", ang)
+			_add_destructible_box_part(chunk_node, root, chunk_key, rtype, part_idx, Vector3(0.0, 8.75, 0.0), Vector3(6.8, 0.85, 1.4), Color(0.55, 0.51, 0.40), &"ruin_pillar", 0.4)
 		_:
-			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(0.0, 0.0, -2.0), 0.0, Vector3.ONE, Vector3(2.0, 2.0, 0.55), Color(0.50, 0.52, 0.55))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(0.0, 0.0, -2.0), 0.0, Vector3(1.1, 1.2, 1.0), Vector3(2.2, 2.4, 0.55), Color(0.50, 0.52, 0.55))
+			_spawn_piece_mesh(chunk_node, root, chunk_key, rtype, part_idx, &"stone_wall", Vector3(0.0, 2.2, -2.0), 0.0, Vector3(1.0, 1.1, 1.0), Vector3(2.0, 2.2, 0.55), Color(0.48, 0.50, 0.54))
 
 	if is_snowy:
 		PixelMaterialLibrary.apply_snow_overlay(root, 22.0, 1.0)
@@ -92,7 +120,7 @@ static func build_ruin(chunk_node: Node3D, lm: Dictionary, world_seed: int, chun
 	var lt_path: String = cfg.loot_table_path if cfg != null else "res://data/loot_tables/ruin_meadows_shack.tres"
 	var roll_seed: int = hash("%d:%s" % [world_seed, chest_uid])
 	chest.setup_ruin_chest(chest_uid, chest_name, lt_path, roll_seed)
-	chest.position = Vector3(0.0, 1.85 if rtype == &"ruin_swamp_shack" else 0.0, -0.8)
+	chest.position = Vector3(0.0, 2.55 if rtype == &"ruin_swamp_shack" else 0.0, -0.8)
 	root.add_child(chest)
 
 	# 2 breakable material crates (skipped if already smashed in SaveManager)

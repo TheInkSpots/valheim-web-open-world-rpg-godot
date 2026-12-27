@@ -120,6 +120,19 @@ func _process(delta: float) -> void:
 			_broadcast_ship_snapshot()
 
 
+func _input(event: InputEvent) -> void:
+	# Handle Tab/toggle_inventory before Godot GUI ui_focus_next consumes Tab inside InventoryScreen.
+	if event.is_action_pressed(&"toggle_inventory") and not event.is_echo():
+		var gm_open: bool = gm_console != null and gm_console.is_open()
+		var social_open: bool = social_panel != null and social_panel.is_open()
+		var pause_open: bool = _pause_layer != null and _pause_layer.is_open()
+		var focus_owner: Control = get_viewport().gui_get_focus_owner()
+		if gm_open or social_open or pause_open or focus_owner is LineEdit or focus_owner is TextEdit:
+			return
+		_toggle_inventory()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
 		var top_kc: Key = (event as InputEventKey).physical_keycode
@@ -148,10 +161,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event.is_action_pressed(&"toggle_inventory"):
-		_toggle_inventory()
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"toggle_map"):
+	if event.is_action_pressed(&"toggle_map"):
 		_toggle_map()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
@@ -441,9 +451,18 @@ func _on_time_updated(_day: int, norm_time: float, is_night: bool) -> void:
 	var elev: float = WorldClock.get_sun_elevation_rad()
 	sun_light.rotation.x = -maxf(0.18, absf(elev))
 	sun_light.rotation.y = norm_time * TAU
-	sun_light.light_energy = 0.35 if is_night else lerpf(0.7, 1.35, clampf(sin(elev), 0.0, 1.0))
-	sun_light.light_color = Color(0.55, 0.68, 0.96) if is_night else Color(1.0, 0.94, 0.82)
-	world_env.environment.ambient_light_energy = 0.28 if is_night else 0.68
+	# Smooth twilight factor: 0.0 at deep night, 1.0 in full daylight.
+	var day_t: float = 0.0 if is_night else clampf((sin(elev) + 0.08) / 0.36, 0.0, 1.0)
+	sun_light.light_energy = lerpf(0.05, lerpf(0.70, 1.35, clampf(sin(elev), 0.0, 1.0)), day_t)
+	sun_light.light_color = Color(0.22, 0.30, 0.52).lerp(Color(1.0, 0.94, 0.82), day_t)
+	var env: Environment = world_env.environment
+	env.ambient_light_energy = lerpf(0.05, 0.68, day_t)
+	env.fog_light_color = Color(0.03, 0.05, 0.09).lerp(Color(0.66, 0.75, 0.82), day_t)
+	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+		var sm: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial
+		sm.sky_top_color = Color(0.015, 0.025, 0.06).lerp(Color(0.24, 0.44, 0.72), day_t)
+		sm.sky_horizon_color = Color(0.035, 0.055, 0.11).lerp(Color(0.68, 0.76, 0.84), day_t)
+		sm.ground_horizon_color = Color(0.02, 0.03, 0.05).lerp(Color(0.45, 0.52, 0.46), day_t)
 
 
 func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:

@@ -374,6 +374,8 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 	var hit_nodes: Dictionary = {}
 	var hit_any_enemy: bool = false
 	var hit_any_resource: bool = false
+	var hit_crit: bool = false
+	var hit_enemies: Array[EnemyBase] = []
 	var player_sneaking: bool = bool(owner_body.get(&"is_sneaking"))
 
 	for res: Dictionary in results:
@@ -403,8 +405,12 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 				applied_dmg.source_name = dmg_data.source_name
 			col.call(&"receive_damage", applied_dmg, owner_body)
 			if col is EnemyBase:
-				last_attacked_enemy = col as Node3D
+				var eb: EnemyBase = col as EnemyBase
+				last_attacked_enemy = eb
 				last_attacked_time = Time.get_ticks_msec() * 0.001
+				hit_enemies.append(eb)
+				if applied_dmg.is_crit or (eb.health != null and eb.health.is_staggered()):
+					hit_crit = true
 			hit_any_enemy = true
 		elif col.has_method(&"take_damage"):
 			var res_dmg: DamageData = dmg_data
@@ -424,8 +430,14 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 		skills.gain_xp(skill_id, 1.5, stats.is_rested())
 		inventory.damage_equipped_weapon(1.5)
 		ProceduralAudio.play_sfx(&"hit_flesh", -6.0)
-		if (is_secondary or _combo_step == 3) and owner_body is PlayerController and (owner_body as PlayerController).visual_adapter != null:
-			(owner_body as PlayerController).visual_adapter.trigger_hitstop(0.055)
+		var heavy_hit: bool = is_secondary or _combo_step == 3 or hit_crit
+		var stop_dur: float = 0.075 if heavy_hit else 0.045
+		var stop_scale: float = 0.04 if heavy_hit else 0.06
+		if owner_body is PlayerController:
+			(owner_body as PlayerController).trigger_hit_stop(stop_dur, stop_scale)
+		for eb: EnemyBase in hit_enemies:
+			if is_instance_valid(eb) and eb._visual_adapter != null:
+				eb._visual_adapter.trigger_hitstop(stop_dur)
 	elif hit_any_resource:
 		inventory.damage_equipped_weapon(2.0)
 		if is_chop:

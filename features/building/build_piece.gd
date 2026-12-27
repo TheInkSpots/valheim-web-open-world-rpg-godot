@@ -623,14 +623,17 @@ func _build_geometry() -> void:
 		_door_leaf_col.position = Vector3(0.0, sz.y * 0.5, 0.0)
 		add_child(_door_leaf_col)
 	elif piece_data != null and piece_data.is_stair:
-		# Smooth sloped ramp rising from +Z (y=0) to -Z (y=sz.y) so CharacterBody3D walks up cleanly.
+		# Flush sloped ramp whose top surface meets (0, 0, +sz.z/2) and (0, sz.y, -sz.z/2) with zero step lip.
 		var scol: CollisionShape3D = CollisionShape3D.new()
 		var sbs: BoxShape3D = BoxShape3D.new()
-		var slope_len: float = sqrt(sz.y * sz.y + sz.z * sz.z)
-		sbs.size = Vector3(sz.x, 0.20, slope_len)
+		var ang: float = atan2(sz.y, sz.z)
+		var thick: float = 0.16
+		var slope_len: float = sqrt(sz.y * sz.y + sz.z * sz.z) + 0.06
+		var ramp_normal: Vector3 = Vector3(0.0, cos(ang), sin(ang))
+		sbs.size = Vector3(sz.x, thick, slope_len)
 		scol.shape = sbs
-		scol.position = Vector3(0.0, sz.y * 0.5, 0.0)
-		scol.rotation.x = atan2(sz.y, sz.z)
+		scol.position = Vector3(0.0, sz.y * 0.5, 0.0) - ramp_normal * (thick * 0.5)
+		scol.rotation.x = ang
 		add_child(scol)
 	elif piece_data != null and not is_zero_approx(piece_data.beam_pitch_deg) and piece_data.beam_length > 0.0:
 		var bcol: CollisionShape3D = CollisionShape3D.new()

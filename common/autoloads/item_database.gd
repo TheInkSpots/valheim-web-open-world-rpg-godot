@@ -36,7 +36,7 @@ func _assign_item_metadata() -> void:
 		&"boar_jerky": "🍖", &"deer_stew": "🍲", &"wolf_skewer": "🍢",
 		&"queens_jam": "🫙", &"sausages": "🌭", &"lox_meat_pie": "🥧",
 		&"cloudberry": "🫐", &"seeker_aspic": "🍮", &"stuffed_mushroom": "🍄", &"poison_resist_mead": "🧪",
-		&"hammer": "🔨", &"stone_axe": "🪓", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
+		&"hammer": "🔨", &"torch": "🔥", &"stone_axe": "🪓", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
 		&"antler_pickaxe": "⛏️", &"bronze_sword": "⚔️", &"bronze_axe": "🪓", &"bronze_atgeir": "🔱",
 		&"iron_mace": "🔨", &"silver_sword": "⚔️", &"blackmetal_sword": "⚔️", &"crude_bow": "🏹",
 		&"finewood_bow": "🏹", &"arbalest": "🏹", &"staff_of_embers": "🔥", &"staff_of_frost": "❄️",
@@ -323,6 +323,7 @@ func _populate_items() -> void:
 
 	# --- TOOLS & WEAPONS ---
 	_weapon(&"hammer", "Hammer", ItemData.Category.TOOL, 8.0, DamageData.DamageType.BLUNT, &"clubs", 6.0, 1.0, 2.4, Color(0.72, 0.55, 0.38), 1, 0.0, false, false, true)
+	_weapon(&"torch", "Torch", ItemData.Category.TOOL, 6.0, DamageData.DamageType.FIRE | DamageData.DamageType.BLUNT, &"clubs", 6.0, 1.15, 2.3, Color(1.0, 0.62, 0.18), 1)
 	_weapon(&"stone_axe", "Stone Axe", ItemData.Category.WEAPON_1H, 16.0, DamageData.DamageType.SLASH, &"axes", 8.0, 1.0, 2.5, Color(0.65, 0.66, 0.68), 1, 0.0, true, false)
 	_weapon(&"club", "Wooden Club", ItemData.Category.WEAPON_1H, 14.0, DamageData.DamageType.BLUNT, &"clubs", 7.0, 1.1, 2.4, Color(0.58, 0.40, 0.22), 1)
 	_weapon(&"flint_spear", "Flint Spear", ItemData.Category.WEAPON_1H, 22.0, DamageData.DamageType.PIERCE, &"spears", 8.0, 1.25, 2.7, Color(0.78, 0.76, 0.70), 1)
@@ -390,6 +391,7 @@ func _add_recipe(id: StringName, res_id: StringName, amt: int, station: StringNa
 
 func _populate_recipes() -> void:
 	_add_recipe(&"rec_hammer", &"hammer", 1, &"", {&"wood": 3, &"stone": 2}, &"wood")
+	_add_recipe(&"rec_torch", &"torch", 1, &"", {&"wood": 1, &"resin": 1}, &"wood")
 	_add_recipe(&"rec_stone_axe", &"stone_axe", 1, &"", {&"wood": 5, &"stone": 4}, &"wood")
 	_add_recipe(&"rec_club", &"club", 1, &"", {&"wood": 6}, &"wood")
 	_add_recipe(&"rec_flint_spear", &"flint_spear", 1, &"workbench", {&"wood": 5, &"flint": 6, &"leather_scraps": 2}, &"flint")
