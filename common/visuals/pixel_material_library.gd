@@ -291,6 +291,7 @@ static func get_hologram_material(valid: bool, support_color: Color) -> Standard
 		return _material_cache[cache_key] as StandardMaterial3D
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.render_priority = 5
 	var col: Color = support_color if valid else Color(0.95, 0.15, 0.15)
 	col.a = 0.52
 	mat.albedo_color = col

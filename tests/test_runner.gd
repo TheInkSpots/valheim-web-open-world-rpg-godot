@@ -3739,14 +3739,18 @@ func _test_v16_shaders_and_atmosphere() -> void:
 	add_child(motes)
 	await get_tree().process_frame
 	motes.apply_biome_theme(int(WorldSeedGenerator.Biome.ASHLANDS))
+	var post_mat: ShaderMaterial = post_quad.material_override as ShaderMaterial
+	var holo_mat: StandardMaterial3D = PixelMaterialLibrary.get_hologram_material(true, Color(0.28, 0.88, 0.56))
 	var post_ok: bool = (
 		post_quad.mesh is QuadMesh
 		and is_equal_approx(post_quad.extra_cull_margin, 16384.0)
-		and post_quad.material_override is ShaderMaterial
+		and post_mat != null
+		and post_mat.render_priority < 0
+		and post_mat.render_priority < holo_mat.render_priority
 		and motes.emitting
 		and motes.amount == 48
 	)
-	_assert(post_ok, "V16 Layer 6 CameraAtmospherePost (extra_cull_margin=16384) & AmbientMotesParticles initialize cleanly")
+	_assert(post_ok, "V16 Layer 6 CameraAtmospherePost (extra_cull_margin=16384, priority=%d < holo=%d) & AmbientMotesParticles initialize cleanly" % [post_mat.render_priority if post_mat != null else 0, holo_mat.render_priority])
 	post_quad.queue_free()
 	motes.queue_free()
 

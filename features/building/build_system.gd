@@ -38,6 +38,9 @@ func initialize(player: PlayerController, streamer: WorldStreamer) -> void:
 		NetworkManager.remote_world_delta_received.connect(_on_remote_world_delta)
 	_build_preview_node()
 	_restore_saved_buildings()
+	var cur_item: ItemData = _player.inventory_component.get_active_hotbar_item()
+	if cur_item != null and cur_item.is_hammer:
+		_on_hotbar_changed(_player.inventory_component.active_hotbar_index, cur_item)
 
 
 func reload_saved_buildings() -> void:
@@ -397,6 +400,7 @@ func _build_preview_node() -> void:
 	_preview_mesh.visible = false
 	_preview_material = StandardMaterial3D.new()
 	_preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_preview_material.render_priority = 5
 	_preview_material.emission_enabled = true
 	_preview_material.emission_energy_multiplier = 0.8
 	_preview_material.cull_mode = BaseMaterial3D.CULL_DISABLED

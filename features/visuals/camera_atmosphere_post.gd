@@ -62,7 +62,8 @@ func _ensure_quad() -> void:
 	if _post_mat == null:
 		_post_mat = ShaderMaterial.new()
 		_post_mat.shader = POST_SHADER
-		_post_mat.render_priority = 120
+		# Draw first in transparent pass (after opaque screen/depth copy, BEFORE water, flames, particles & build holograms)
+		_post_mat.render_priority = -120
 	material_override = _post_mat
 	visible = post_enabled
 	_sync_params()
