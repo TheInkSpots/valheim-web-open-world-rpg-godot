@@ -87,6 +87,7 @@ var _held_torch_light: OmniLight3D = null
 var _held_food: MeshInstance3D = null
 var _hitstop_until_usec: int = 0
 var _hitstop_prev_scale: float = 1.0
+var atmosphere_post: CameraAtmospherePost = null
 
 
 func _ready() -> void:
@@ -113,6 +114,11 @@ func _ready() -> void:
 	EventBus.player_xp_earned.connect(_on_player_xp_earned)
 
 	_build_viking_mesh()
+	if camera != null and camera.get_node_or_null("CameraAtmospherePost") == null:
+		atmosphere_post = CameraAtmospherePost.new()
+		atmosphere_post.name = "CameraAtmospherePost"
+		camera.add_child(atmosphere_post)
+	PixelMaterialLibrary.sync_player_position(global_position)
 
 	# F6-safe fallback if launched in isolation
 	if inventory_component.get_item_count(&"stone_axe") == 0 and SaveManager.player_state.is_empty():
@@ -259,6 +265,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_xp_light_fx(delta)
+	PixelMaterialLibrary.sync_player_position(global_position)
 	if health_component.is_dead:
 		return
 

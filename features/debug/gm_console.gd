@@ -14,6 +14,8 @@ var _enemy_spawner: EnemySpawner = null
 var _task_tracker: TaskTracker = null
 var _root: Control = null
 var _panel: PanelContainer = null
+var _cheatsheet_panel: PanelContainer = null
+var _cheatsheet_box: VBoxContainer = null
 var _log_rtl: RichTextLabel = null
 var _input: LineEdit = null
 ## command_name (String) -> {"handler": Callable(parts: PackedStringArray) -> String, "usage": String, "desc": String}
@@ -127,8 +129,11 @@ func _register_default_commands() -> void:
 	register_command("nocost", _cmd_nocost, "nocost [on|off]", "Toggle nocost building/crafting")
 	register_command("bots", _cmd_bots, "bots [on|off]", "Toggle enemy bot spawning")
 	register_command("set_wind", _cmd_set_wind, "set_wind <0..1>", "Override wind strength along look direction")
-	register_command("weather", _cmd_weather, "weather <name>", "Get or set weather")
-	register_command("time", _cmd_time, "time <0..1>", "Get or set normalized time of day")
+	register_command("weather", _cmd_weather, "weather <name>", "Get or set weather (clear|rain|fog|thunderstorm|snowstorm)")
+	register_command("time", _cmd_time, "time <0..1|+15m|day|night|dusk|dawn>", "Get, set, or offset time of day")
+	register_command("skip_time", _cmd_skip_time, "skip_time [mins=15]", "Skip world time forward (default +15 mins)")
+	register_command("night", _cmd_night, "night", "Jump straight to moonlit night (0.85)")
+	register_command("day", _cmd_day, "day", "Jump straight to midday sunlight (0.35)")
 	register_command("skip_queues", _cmd_skip_queues, "skip_queues <sec>", "Fast-forward processors, hives & taming")
 	register_command("task_reset", _cmd_task_reset, "task_reset", "Reset guided task tracker")
 	register_command("task_done", _cmd_task_done, "task_done <id>", "Mark task complete")
@@ -261,12 +266,76 @@ func _cmd_weather(parts: PackedStringArray) -> String:
 	return "Current weather: %s" % WorldClock.get_weather_name()
 
 
+func _parse_duration_seconds(raw_token: String, default_minutes: float = 15.0) -> float:
+	var tok: String = raw_token.strip_edges().to_lower()
+	if tok.begins_with("+"):
+		tok = tok.substr(1)
+	if tok.is_empty():
+		return default_minutes * 60.0
+	if tok.ends_with("min") or tok.ends_with("mins"):
+		var num_s: String = tok.trim_suffix("mins").trim_suffix("min")
+		return maxf(0.0, float(num_s) * 60.0) if num_s.is_valid_float() else default_minutes * 60.0
+	if tok.ends_with("m"):
+		var num_s: String = tok.trim_suffix("m")
+		return maxf(0.0, float(num_s) * 60.0) if num_s.is_valid_float() else default_minutes * 60.0
+	if tok.ends_with("h"):
+		var num_s: String = tok.trim_suffix("h")
+		return maxf(0.0, float(num_s) * 3600.0) if num_s.is_valid_float() else default_minutes * 60.0
+	if tok.ends_with("s"):
+		var num_s: String = tok.trim_suffix("s")
+		return maxf(0.0, float(num_s)) if num_s.is_valid_float() else default_minutes * 60.0
+	if tok.is_valid_float():
+		return maxf(0.0, float(tok) * 60.0)
+	return default_minutes * 60.0
+
+
+func _format_clock_status() -> String:
+	var phase: String = "NIGHT" if WorldClock.is_night() else "DAY"
+	var mins: float = WorldClock.time_of_day * (WorldClock.DAY_DURATION_SECONDS / 60.0)
+	return "Time: %.2f (%.1f/30m, Day %d, %s)" % [WorldClock.time_of_day, mins, WorldClock.day_number, phase]
+
+
 func _cmd_time(parts: PackedStringArray) -> String:
 	if parts.size() >= 2:
-		WorldClock.time_of_day = clampf(float(parts[1]), 0.0, 0.999)
+		var arg: String = parts[1].strip_edges().to_lower()
+		if arg.begins_with("+") or arg.ends_with("m") or arg.ends_with("min") or arg.ends_with("mins") or arg.ends_with("h") or arg.ends_with("s"):
+			var sec: float = _parse_duration_seconds(arg, 15.0)
+			WorldClock.skip_seconds(sec)
+			return "Skipped +%.1fm -> %s" % [sec / 60.0, _format_clock_status()]
+		match arg:
+			"dawn":
+				WorldClock.time_of_day = 0.04
+			"morning":
+				WorldClock.time_of_day = 0.22
+			"day", "noon":
+				WorldClock.time_of_day = 0.35
+			"dusk", "sunset", "golden":
+				WorldClock.time_of_day = 0.66
+			"night", "midnight":
+				WorldClock.time_of_day = 0.85
+			_:
+				WorldClock.time_of_day = clampf(float(arg), 0.0, 0.999)
 		WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
-		return "Time set to %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
-	return "Time: %.2f (Day %d)" % [WorldClock.time_of_day, WorldClock.day_number]
+		return "Time set -> %s" % _format_clock_status()
+	return _format_clock_status()
+
+
+func _cmd_skip_time(parts: PackedStringArray) -> String:
+	var sec: float = _parse_duration_seconds(parts[1], 15.0) if parts.size() >= 2 else 900.0
+	WorldClock.skip_seconds(sec)
+	return "Skipped +%.1fm (+%.0fs) -> %s" % [sec / 60.0, sec, _format_clock_status()]
+
+
+func _cmd_night(_parts: PackedStringArray) -> String:
+	WorldClock.time_of_day = 0.85
+	WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+	return "Jumped to night -> %s" % _format_clock_status()
+
+
+func _cmd_day(_parts: PackedStringArray) -> String:
+	WorldClock.time_of_day = 0.35
+	WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+	return "Jumped to day -> %s" % _format_clock_status()
 
 
 func _cmd_skip_queues(parts: PackedStringArray) -> String:
@@ -485,26 +554,56 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_root)
 
+	var split: HBoxContainer = HBoxContainer.new()
+	split.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	split.offset_left = 18
+	split.offset_top = 18
+	split.offset_right = -18
+	split.offset_bottom = 356
+	split.add_theme_constant_override("separation", 10)
+	_root.add_child(split)
+
+	# Left: Main GM Console
 	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_panel.offset_left = 18
-	_panel.offset_top = 18
-	_panel.offset_right = -18
-	_panel.offset_bottom = 290
+	_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_panel.size_flags_stretch_ratio = 1.45
 	_panel.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.04, 0.06, 0.09, 0.94), Color(0.95, 0.78, 0.34, 0.92), 6, 10, 2))
-	_root.add_child(_panel)
+	split.add_child(_panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	_panel.add_child(vb)
 
 	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 6)
 	vb.add_child(hdr)
 	var lbl: Label = Label.new()
 	lbl.text = "GM DEBUG CONSOLE  [~ / F5]"
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.modulate = Color(0.98, 0.84, 0.44)
 	hdr.add_child(lbl)
+
+	var skip15_btn: Button = Button.new()
+	skip15_btn.text = "+15m"
+	skip15_btn.tooltip_text = "Skip world time +15 minutes (half day)"
+	skip15_btn.pressed.connect(func() -> void: execute_command("skip_time 15"))
+	hdr.add_child(skip15_btn)
+
+	var dusk_btn: Button = Button.new()
+	dusk_btn.text = "Dusk"
+	dusk_btn.pressed.connect(func() -> void: execute_command("time dusk"))
+	hdr.add_child(dusk_btn)
+
+	var night_btn: Button = Button.new()
+	night_btn.text = "Night"
+	night_btn.pressed.connect(func() -> void: execute_command("night"))
+	hdr.add_child(night_btn)
+
+	var day_btn: Button = Button.new()
+	day_btn.text = "Day"
+	day_btn.pressed.connect(func() -> void: execute_command("day"))
+	hdr.add_child(day_btn)
+
 	var close_btn: Button = Button.new()
 	close_btn.text = "Close"
 	close_btn.pressed.connect(close_console)
@@ -514,13 +613,122 @@ func _build_ui() -> void:
 	_log_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_log_rtl.scroll_following = true
 	_log_rtl.add_theme_font_size_override("normal_font_size", 12)
-	_log_rtl.text = "Type 'help' or 'run_smoke_tests'.\n"
+	_log_rtl.text = "Type 'help', 'skip_time 15', 'night', 'day', or click any command in the cheatsheet ->\n"
 	vb.add_child(_log_rtl)
 
 	_input = LineEdit.new()
-	_input.placeholder_text = "e.g. wood=100 | give iron 20 | lang zh_TW | save_as Base1 | run_smoke_tests"
+	_input.placeholder_text = "e.g. skip_time 15 | night | day | weather fog | wood=100 | godmode"
 	_input.text_submitted.connect(func(txt: String) -> void:
 		_input.text = ""
 		execute_command(txt)
 	)
 	vb.add_child(_input)
+
+	# Right: Side-by-side Command Cheatsheet Panel
+	_cheatsheet_panel = PanelContainer.new()
+	_cheatsheet_panel.name = "CommandCheatsheetPanel"
+	_cheatsheet_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cheatsheet_panel.size_flags_stretch_ratio = 1.0
+	_cheatsheet_panel.custom_minimum_size = Vector2(360, 0)
+	_cheatsheet_panel.add_theme_stylebox_override("panel", UiStyle.panel(Color(0.05, 0.07, 0.11, 0.94), Color(0.55, 0.72, 0.92, 0.85), 6, 10, 2))
+	split.add_child(_cheatsheet_panel)
+
+	var cs_root: VBoxContainer = VBoxContainer.new()
+	cs_root.add_theme_constant_override("separation", 4)
+	_cheatsheet_panel.add_child(cs_root)
+
+	var cs_hdr: Label = Label.new()
+	cs_hdr.text = "COMMAND CHEATSHEET  [Click to Fill]"
+	cs_hdr.modulate = Color(0.72, 0.86, 1.0)
+	cs_hdr.add_theme_font_size_override("font_size", 13)
+	cs_root.add_child(cs_hdr)
+
+	var cs_scroll: ScrollContainer = ScrollContainer.new()
+	cs_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cs_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cs_root.add_child(cs_scroll)
+
+	_cheatsheet_box = VBoxContainer.new()
+	_cheatsheet_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cheatsheet_box.add_theme_constant_override("separation", 3)
+	cs_scroll.add_child(_cheatsheet_box)
+
+	_populate_cheatsheet()
+
+
+func _populate_cheatsheet() -> void:
+	if _cheatsheet_box == null:
+		return
+	for ch: Node in _cheatsheet_box.get_children():
+		ch.queue_free()
+
+	var sections: Array[Dictionary] = [
+		{
+			"title": "-- TIME & ATMOSPHERE --",
+			"items": [
+				["skip_time 15", "skip_time [mins]", "Skip +15 mins (half day)"],
+				["night", "night", "Jump to moonlit night (0.85)"],
+				["day", "day", "Jump to midday sun (0.35)"],
+				["time dusk", "time <0..1|+15m|dawn|dusk|night>", "Set or offset clock"],
+				["weather fog", "weather <clear|rain|fog|thunderstorm|snowstorm>", "Change weather"],
+				["set_wind 0.8", "set_wind <0..1>", "Set wind along look dir"],
+			],
+		},
+		{
+			"title": "-- ITEMS & GEAR --",
+			"items": [
+				["wood=100", "<material>=<n>", "Quick-give material stack"],
+				["give torch 1", "give <id> [n]", "Give item by id or name"],
+				["repair_all", "repair_all", "Repair all gear & bag items"],
+			],
+		},
+		{
+			"title": "-- PLAYER & CHEATS --",
+			"items": [
+				["godmode", "godmode [on|off]", "Toggle invincibility"],
+				["nocost", "nocost [on|off]", "Free build & crafting"],
+				["set_skill swords 50", "set_skill <name> <0-100>", "Set skill level"],
+				["add_xp 500", "add_xp <n>", "Grant character XP"],
+				["add_sp 5", "add_sp <n>", "Grant skill points"],
+			],
+		},
+		{
+			"title": "-- WORLD & SYSTEM --",
+			"items": [
+				["spawn greydwarf 1", "spawn <enemy|boss> [stars]", "Spawn creature ahead"],
+				["bots", "bots [on|off]", "Toggle wild bot spawns"],
+				["skip_queues 120", "skip_queues <sec>", "Fast-forward smelters/hives"],
+				["task_done ", "task_done <id> / task_reset", "Complete or reset tasks"],
+				["lang zh_TW", "lang [en|zh_TW]", "Switch UI language"],
+				["save_as TestWorld", "save_as <name>", "Save world snapshot"],
+				["run_smoke_tests", "run_smoke_tests", "Run internal validation"],
+			],
+		},
+	]
+
+	for sec: Dictionary in sections:
+		var sec_lbl: Label = Label.new()
+		sec_lbl.text = String(sec["title"])
+		sec_lbl.modulate = Color(0.96, 0.82, 0.44)
+		sec_lbl.add_theme_font_size_override("font_size", 11)
+		_cheatsheet_box.add_child(sec_lbl)
+		var items: Array = sec["items"] as Array
+		for row_var: Variant in items:
+			var row: Array = row_var as Array
+			var sample_cmd: String = String(row[0])
+			var usage_txt: String = String(row[1])
+			var desc_txt: String = String(row[2])
+			var btn: Button = Button.new()
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.flat = true
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.add_theme_font_size_override("font_size", 11)
+			btn.text = "%s  -  %s" % [usage_txt, desc_txt]
+			btn.tooltip_text = "Click to fill: %s" % sample_cmd
+			btn.pressed.connect(func() -> void:
+				if _input != null:
+					_input.text = sample_cmd
+					_input.grab_focus()
+					_input.caret_column = _input.text.length()
+			)
+			_cheatsheet_box.add_child(btn)

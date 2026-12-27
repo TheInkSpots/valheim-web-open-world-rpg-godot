@@ -5,6 +5,6 @@
 [resource]
 script = ExtResource("1_lt")
 table_id = &"ruin_bf_stone_tower"
-min_rolls = 3
-max_rolls = 5
-entries = Array[Dictionary]([{"item_id": &"coins", "max_qty": 35, "min_qty": 10, "weight": 3.0}, {"item_id": &"amber_pearl", "max_qty": 3, "min_qty": 1, "weight": 2.0}, {"item_id": &"ruby", "max_qty": 2, "min_qty": 1, "weight": 1.2}, {"item_id": &"copper_ore", "max_qty": 4, "min_qty": 2, "weight": 2.0}, {"item_id": &"tin_ore", "max_qty": 4, "min_qty": 2, "weight": 1.8}, {"item_id": &"ancient_seed", "max_qty": 2, "min_qty": 1, "weight": 1.5}])
+min_rolls = 4
+max_rolls = 7
+entries = Array[Dictionary]([{"item_id": &"coins", "max_qty": 45, "min_qty": 12, "weight": 2.8}, {"item_id": &"amber_pearl", "max_qty": 4, "min_qty": 1, "weight": 2.1}, {"item_id": &"ruby", "max_qty": 2, "min_qty": 1, "weight": 1.5}, {"item_id": &"copper_ore", "max_qty": 5, "min_qty": 2, "weight": 2.2}, {"item_id": &"tin_ore", "max_qty": 5, "min_qty": 2, "weight": 2.0}, {"item_id": &"bronze", "max_qty": 3, "min_qty": 1, "weight": 1.4}, {"item_id": &"ancient_seed", "max_qty": 2, "min_qty": 1, "weight": 1.7}, {"item_id": &"core_wood", "max_qty": 12, "min_qty": 4, "weight": 2.0}, {"item_id": &"blueberry", "max_qty": 8, "min_qty": 3, "weight": 2.0}, {"item_id": &"deer_stew", "max_qty": 3, "min_qty": 1, "weight": 1.8}, {"item_id": &"surtling_core", "max_qty": 2, "min_qty": 1, "weight": 1.2}, {"item_id": &"flint_arrow", "max_qty": 18, "min_qty": 6, "weight": 2.1}, {"item_id": &"bronze_sword", "max_qty": 1, "min_qty": 1, "weight": 0.6}])

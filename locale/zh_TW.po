@@ -3419,3 +3419,11 @@ msgstr "背包中沒有生肉可烤！"
 #. Collected %dx Honey!
 msgid "NOTIFY_COLLECTED_HONEY_FMT"
 msgstr "採集了 %dx 蜂蜜！"
+
+#. This rock spot is mined out — try mining nearby!
+msgid "NOTIFY_ROCK_DEPLETED"
+msgstr "此處岩石已開採殆盡 — 請換旁邊的岩石繼續開採！"
+
+#. Stone Pickaxe
+msgid "ITEM_STONE_PICKAXE"
+msgstr "石鎬"

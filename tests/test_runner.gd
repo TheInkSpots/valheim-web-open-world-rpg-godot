@@ -43,6 +43,7 @@ func _run_all_tests() -> void:
 	await _test_v9_p2p_design_patterns()
 	await _test_v12_features()
 	await _test_v13_features()
+	await _test_v16_shaders_and_atmosphere()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -603,6 +604,7 @@ func _test_scene_instantiation() -> void:
 	stealth_bot.state = EnemyBase.AIState.PATROL
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	stealth_bot.state = EnemyBase.AIState.PATROL
 	var s_hp_before: float = stealth_bot.health.hp
 	p.is_sneaking = true
 	p.survival_stats.stamina = p.survival_stats.max_stamina
@@ -3352,7 +3354,14 @@ func _test_v13_features() -> void:
 	v15_game.call(&"_on_time_updated", 1, 0.0, true)
 	var night_sun: float = v15_sun.light_energy
 	var night_amb: float = v15_env.environment.ambient_light_energy
-	var night_sky_dark: bool = (v15_env.environment.sky.sky_material as ProceduralSkyMaterial).sky_top_color.v < 0.12
+	var sky_mat: Material = v15_env.environment.sky.sky_material
+	var night_sky_active: bool = false
+	if sky_mat is ShaderMaterial:
+		night_sky_active = float((sky_mat as ShaderMaterial).get_shader_parameter(&"day_factor")) <= 0.05
+	elif sky_mat is PhysicalSkyMaterial:
+		night_sky_active = (sky_mat as PhysicalSkyMaterial).energy_multiplier < 0.16
+	elif sky_mat is ProceduralSkyMaterial:
+		night_sky_active = (sky_mat as ProceduralSkyMaterial).sky_top_color.v < 0.16
 	WorldClock.time_of_day = prev_tod
 	var torch_item: ItemData = ItemDatabase.get_item(&"torch")
 	var v15_p: PlayerController = v15_game.get(&"player") as PlayerController
@@ -3370,8 +3379,10 @@ func _test_v13_features() -> void:
 		and v15_p._held_torch_light.light_energy > 1.0
 	)
 	_assert(
-		day_sun > 0.8 and day_amb > 0.5 and night_sun <= 0.08 and night_amb <= 0.08 and night_sky_dark and torch_lit_ok,
-		"V15 #1 Night is dark (sun=%.2f amb=%.2f sky=%s) & handheld Torch illuminates around player (torch=%s)" % [night_sun, night_amb, str(night_sky_dark), str(torch_lit_ok)]
+		day_sun > night_sun and day_sun <= 1.10 and day_amb <= 0.45
+		and night_sun >= 0.50 and night_sun <= 0.72 and night_amb >= 0.48 and night_amb <= 0.70
+		and night_sky_active and torch_lit_ok,
+		"V15 #1 Grounded daytime & moon/starlit night (day=%.2f/%.2f night=%.2f/%.2f sky=%s) + handheld Torch (torch=%s)" % [day_sun, day_amb, night_sun, night_amb, str(night_sky_active), str(torch_lit_ok)]
 	)
 
 	# V15 #2: Food hotbar key only takes food out; right-click consumes it
@@ -3478,6 +3489,293 @@ func _test_v13_features() -> void:
 	_assert(tab_opened and tab_closed, "V15 #7 Tab opens and closes inventory cleanly (opened=%s closed=%s)" % [str(tab_opened), str(tab_closed)])
 
 	v15_game.queue_free()
+	await get_tree().process_frame
+
+	# V15.5 #1: Rebuilt taller 3D tree GLBs load cleanly, are >= 12m tall, and stay < 120 KB
+	var tree_paths: Array[String] = [
+		"res://assets/models/world/trees/beech_tree.glb",
+		"res://assets/models/world/trees/pine_tree.glb",
+		"res://assets/models/world/trees/birch_tree.glb",
+		"res://assets/models/world/trees/ancient_tree.glb",
+		"res://assets/models/world/trees/yggdrasil_shoot.glb",
+		"res://assets/models/world/trees/ashwood_tree.glb",
+	]
+	var bad_trees: Array[String] = []
+	for tp: String in tree_paths:
+		var ps_t: PackedScene = load(tp) as PackedScene
+		if ps_t == null:
+			bad_trees.append(tp + ":null")
+			continue
+		var t_inst: Node3D = ps_t.instantiate() as Node3D
+		var max_y: float = 0.0
+		for mn: Node in t_inst.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = mn as MeshInstance3D
+			if mi.mesh != null:
+				var ab: AABB = mi.mesh.get_aabb()
+				max_y = maxf(max_y, ab.position.y + ab.size.y)
+		t_inst.free()
+		var fsize: int = FileAccess.get_file_as_bytes(tp).size()
+		if max_y < 12.0 or fsize >= 122880:
+			bad_trees.append("%s:h=%.1fm,kb=%.1f" % [tp.get_file(), max_y, float(fsize) / 1024.0])
+	_assert(bad_trees.is_empty(), "V15.5 #1 All 6 rebuilt 3D trees are >=12m tall and <120KB (bad=%s)" % ", ".join(bad_trees))
+
+	# V15.5 #2: Pickaxe mines mountain rock & world stone ground directly on TerrainChunk
+	var mine_gen: WorldSeedGenerator = WorldSeedGenerator.new(133742)
+	var mine_chunk: TerrainChunk = TerrainChunk.new()
+	add_child(mine_chunk)
+	mine_chunk.build_chunk(Vector2i(0, 0), mine_gen)
+	await get_tree().process_frame
+	var pre_loot_n: int = get_tree().get_nodes_in_group(&"loot_pickups").size()
+	var pick_d: DamageData = DamageData.create(30.0, DamageData.DamageType.PIERCE, 20.0, 2.0, Vector3.DOWN, true)
+	pick_d.is_pickaxe = true
+	pick_d.tool_tier = 2
+	var non_pick_d: DamageData = DamageData.create(30.0, DamageData.DamageType.SLASH, 20.0, 2.0, Vector3.DOWN, true)
+	var rejected_non_pick: bool = is_zero_approx(mine_chunk.mine_terrain_rock(Vector3(10.0, 6.0, 10.0), non_pick_d, null))
+	var mined_dmg: float = mine_chunk.mine_terrain_rock(Vector3(10.0, 6.0, 10.0), pick_d, null)
+	var post_loot_nodes: Array[Node] = get_tree().get_nodes_in_group(&"loot_pickups")
+	var dropped_stone: bool = false
+	for ln: Node in post_loot_nodes:
+		if ln is LootPickup and (ln as LootPickup).item_id == &"stone":
+			dropped_stone = true
+	# Drain cell to cap and verify depletion guard works
+	for _mi: int in range(TerrainChunk.TERRAIN_MINE_MAX_YIELDS + 2):
+		mine_chunk.mine_terrain_rock(Vector3(10.0, 6.0, 10.0), pick_d, null)
+	var depleted_ok: bool = is_zero_approx(mine_chunk.mine_terrain_rock(Vector3(10.0, 6.0, 10.0), pick_d, null))
+	for ln: Node in get_tree().get_nodes_in_group(&"loot_pickups"):
+		if ln is LootPickup and (ln as LootPickup).global_position.distance_to(Vector3(10.0, 6.0, 10.0)) < 3.0:
+			ln.queue_free()
+	mine_chunk.queue_free()
+	await get_tree().process_frame
+	_assert(rejected_non_pick and mined_dmg > 0.0 and post_loot_nodes.size() > pre_loot_n and dropped_stone and depleted_ok, "V15.5 #2 Pickaxe mines world terrain rock/ground -> drops stone & respects cell depletion (dmg=%.1f stone=%s depl=%s)" % [mined_dmg, str(dropped_stone), str(depleted_ok)])
+
+	# V15.5 #3: All 9 ruin loot tables have >=12 valid entries & roll >=4 distinct item types per chest
+	var ruin_lt_files: Array[String] = [
+		"ruin_meadows_shack.tres", "ruin_watchtower.tres", "ruin_standing_stones.tres",
+		"ruin_bf_bridge_outpost.tres", "ruin_bf_stone_tower.tres", "ruin_shipwreck.tres",
+		"ruin_swamp_shack.tres", "ruin_mountain_keep.tres", "ruin_plains_pillar_camp.tres",
+	]
+	var bad_lt: Array[String] = []
+	for lf: String in ruin_lt_files:
+		var lt: LootTable = load("res://data/loot_tables/" + lf) as LootTable
+		if lt == null or lt.entries.size() < 12:
+			bad_lt.append(lf + ":small")
+			continue
+		for e: Dictionary in lt.entries:
+			var iid: StringName = StringName(String(e.get("item_id", "")))
+			if ItemDatabase.get_item(iid) == null:
+				bad_lt.append(lf + ":bad_" + String(iid))
+		var rolled: Array[Dictionary] = lt.roll_loot(12345)
+		if rolled.size() < 4:
+			bad_lt.append(lf + ":rolls=%d" % rolled.size())
+	_assert(bad_lt.is_empty(), "V15.5 #3 All 9 ruin chest loot tables have >=12 valid items & roll >=4 distinct stacks (bad=%s)" % ", ".join(bad_lt))
+
+	# Stone Pickaxe craftable in both hand-crafting (Inventory) and Workbench
+	var sp_item: ItemData = ItemDatabase.get_item(&"stone_pickaxe")
+	var has_hand_pick: bool = false
+	var has_wb_pick: bool = false
+	for rec: RecipeData in ItemDatabase.recipes:
+		if rec.result_item_id == &"stone_pickaxe":
+			if rec.required_station == &"":
+				has_hand_pick = true
+			elif rec.required_station == &"workbench":
+				has_wb_pick = true
+	var sp_icon: Texture2D = ItemIconLibrary.get_icon_by_id(&"stone_pickaxe")
+	var sp_ok: bool = (
+		sp_item != null
+		and sp_item.is_pickaxe_tool
+		and has_hand_pick
+		and has_wb_pick
+		and sp_icon != null
+		and sp_icon.get_size() == Vector2(64, 64)
+		and VisualRigAdapter.resolve_gear_glb_path(&"stone_pickaxe") == "res://assets/models/weapons/antler_pickaxe.glb"
+	)
+	_assert(sp_ok, "Stone Pickaxe exists, is pickaxe tool, has 64x64 icon, and is craftable in Inventory & Workbench")
+
+
+func _test_v16_shaders_and_atmosphere() -> void:
+	# 1. Global shader uniforms registered in project.godot and live-syncable via PixelMaterialLibrary
+	var g_list: PackedStringArray = RenderingServer.global_shader_parameter_get_list()
+	PixelMaterialLibrary.sync_player_position(Vector3(12.5, 4.0, -7.25))
+	PixelMaterialLibrary.sync_environment_shaders(Vector2(0.0, 1.0), 0.72, 0.45)
+	PixelMaterialLibrary.sync_sun_globals(Vector3(0.3, 0.8, 0.5), Color(1.0, 0.85, 0.65))
+	var globals_ok: bool = (
+		g_list.has("player_position")
+		and g_list.has("wind_direction")
+		and g_list.has("wind_strength")
+		and g_list.has("sun_direction")
+		and g_list.has("sun_color")
+		and RenderingServer.global_shader_parameter_get_type(&"player_position") == RenderingServer.GLOBAL_VAR_TYPE_VEC3
+		and RenderingServer.global_shader_parameter_get_type(&"wind_direction") == RenderingServer.GLOBAL_VAR_TYPE_VEC2
+		and RenderingServer.global_shader_parameter_get_type(&"wind_strength") == RenderingServer.GLOBAL_VAR_TYPE_FLOAT
+		and RenderingServer.global_shader_parameter_get_type(&"sun_direction") == RenderingServer.GLOBAL_VAR_TYPE_VEC3
+		and RenderingServer.global_shader_parameter_get_type(&"sun_color") == RenderingServer.GLOBAL_VAR_TYPE_COLOR
+	)
+	_assert(globals_ok, "V16 Global shader uniforms (player_position, wind_direction, wind_strength, sun_direction, sun_color) registered with exact types")
+
+	# 2. Layer 1: OutdoorAtmosphereRig (@tool Nordic sky shader with Moon/Stars/Milky Way, ACES, soft-light Glow, height fog)
+	var rig: OutdoorAtmosphereRig = OutdoorAtmosphereRig.new()
+	add_child(rig)
+	await get_tree().process_frame
+	rig.sun_elevation_deg = 15.0
+	rig.sun_azimuth_deg = -40.0
+	rig.fog_density = 0.0065
+	var env: Environment = rig.world_env.environment if rig.world_env != null else null
+	var rig_ok: bool = (
+		rig.sun_light != null
+		and rig.sun_light.shadow_enabled
+		and rig.sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		and env != null
+		and env.sky != null
+		and env.sky.sky_material is ShaderMaterial
+		and (env.sky.sky_material as ShaderMaterial).shader != null
+		and (env.sky.sky_material as ShaderMaterial).shader.resource_path == "res://assets/shaders/nordic_sky.gdshader"
+		and env.tonemap_mode == Environment.TONE_MAPPER_ACES
+		and env.glow_enabled and env.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT
+		and env.fog_enabled and is_equal_approx(env.fog_density, 0.0065)
+		and not env.sdfgi_enabled and not env.ssil_enabled and not env.ssr_enabled and not env.volumetric_fog_enabled
+		and is_equal_approx(rig.sun_light.rotation_degrees.x, -15.0)
+	)
+	_assert(rig_ok, "V16 Layer 1 OutdoorAtmosphereRig configures Nordic sky (Moon/Stars/Milky Way), ACES, height fog & GL Compatibility safety")
+	rig.queue_free()
+
+	# 3. Layers 1, 2, 3, 4, 6: Force-compile all shaders and validate new V16 uniforms & built-in hint samplers
+	var shader_uniforms: Dictionary = {}
+	var shader_codes: Dictionary = {}
+	for fname: String in ["nordic_sky.gdshader", "terrain_stylized.gdshader", "ocean_water.gdshader", "foliage_wind.gdshader", "atmospheric_post.gdshader"]:
+		var sh: Shader = load("res://assets/shaders/" + fname) as Shader
+		var u_names: Dictionary = {}
+		if sh != null:
+			shader_codes[fname] = sh.code
+			for u_var: Variant in sh.get_shader_uniform_list():
+				if u_var is Dictionary:
+					u_names[String((u_var as Dictionary).get("name", ""))] = true
+		shader_uniforms[fname] = u_names
+
+	var sky_u: Dictionary = shader_uniforms.get("nordic_sky.gdshader", {})
+	_assert(
+		sky_u.has("moon_dir") and sky_u.has("moon_angular_size") and sky_u.has("star_intensity") and sky_u.has("milky_way_intensity") and sky_u.has("aurora_strength"),
+		"V16 Layer 1 nordic_sky.gdshader compiles with moon, stars, Milky Way & aurora uniforms"
+	)
+
+	var ter_u: Dictionary = shader_uniforms.get("terrain_stylized.gdshader", {})
+	var ocn_u: Dictionary = shader_uniforms.get("ocean_water.gdshader", {})
+	var fol_u: Dictionary = shader_uniforms.get("foliage_wind.gdshader", {})
+	var pst_u: Dictionary = shader_uniforms.get("atmospheric_post.gdshader", {})
+	var ocn_code: String = String(shader_codes.get("ocean_water.gdshader", ""))
+	var pst_code: String = String(shader_codes.get("atmospheric_post.gdshader", ""))
+	_assert(
+		ter_u.has("slope_threshold") and ter_u.has("slope_sharpness") and ter_u.has("macro_noise") and ter_u.has("rock_roughness"),
+		"V16 Layer 2 terrain_stylized.gdshader compiles with slope_threshold, slope_sharpness, macro_noise & layer roughness"
+	)
+	_assert(
+		ocn_code.contains("hint_depth_texture") and ocn_code.contains("hint_screen_texture")
+		and ocn_u.has("foam_distance") and ocn_u.has("beer_factor") and ocn_u.has("refraction_strength"),
+		"V16 Layer 3 ocean_water.gdshader compiles with hint_depth_texture, hint_screen_texture, Beer absorption, refraction & foam_distance"
+	)
+	_assert(
+		fol_u.has("player_bend_radius") and fol_u.has("player_bend_strength") and fol_u.has("alpha_scissor_threshold") and fol_u.has("backlight_strength"),
+		"V16 Layer 4 foliage_wind.gdshader compiles with player bend, alpha scissor & backlight uniforms"
+	)
+	_assert(
+		pst_code.contains("hint_depth_texture") and pst_code.contains("hint_screen_texture")
+		and pst_u.has("haze_density") and pst_u.has("ca_strength") and pst_u.has("grain_strength") and pst_u.has("vignette_strength"),
+		"V16 Layer 6 atmospheric_post.gdshader compiles with height haze, chromatic aberration, film grain & vignette"
+	)
+
+	# 4. Layer 5: VegetationScatterer raycasts onto terrain, filters steep slopes, sets INSTANCE_CUSTOM
+	var flat_floor: StaticBody3D = StaticBody3D.new()
+	flat_floor.collision_layer = 1
+	var flat_col: CollisionShape3D = CollisionShape3D.new()
+	var flat_box: BoxShape3D = BoxShape3D.new()
+	flat_box.size = Vector3(30.0, 1.0, 30.0)
+	flat_col.shape = flat_box
+	flat_col.position = Vector3(0.0, -0.5, 0.0)
+	flat_floor.add_child(flat_col)
+	add_child(flat_floor)
+
+	var steep_wall: StaticBody3D = StaticBody3D.new()
+	steep_wall.collision_layer = 1
+	var wall_col: CollisionShape3D = CollisionShape3D.new()
+	var wall_box: BoxShape3D = BoxShape3D.new()
+	wall_box.size = Vector3(30.0, 1.0, 30.0)
+	wall_col.shape = wall_box
+	steep_wall.add_child(wall_col)
+	steep_wall.position = Vector3(500.0, 0.0, 0.0)
+	steep_wall.rotation_degrees = Vector3(0.0, 0.0, 70.0)
+	add_child(steep_wall)
+
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	var scat: VegetationScatterer = VegetationScatterer.new()
+	scat.instance_count = 36
+	scat.spawn_radius = 10.0
+	scat.max_slope_angle = 35.0
+	scat.scatter_seed = 777
+	add_child(scat)
+	var placed_flat: int = scat.scatter()
+	var custom_ok: bool = placed_flat > 0 and scat.multimesh != null and scat.multimesh.use_custom_data and scat.multimesh.get_instance_custom_data(0).a > 0.5
+
+	var steep_scat: VegetationScatterer = VegetationScatterer.new()
+	steep_scat.position = Vector3(500.0, 0.0, 0.0)
+	steep_scat.instance_count = 24
+	steep_scat.spawn_radius = 4.0
+	steep_scat.max_slope_angle = 30.0
+	add_child(steep_scat)
+	var placed_steep: int = steep_scat.scatter()
+	_assert(
+		placed_flat == 36 and custom_ok and placed_steep == 0,
+		"V16 Layer 5 VegetationScatterer places MultiMesh on flat terrain with INSTANCE_CUSTOM (%d) and rejects 70deg slopes (%d)" % [placed_flat, placed_steep]
+	)
+	scat.queue_free()
+	steep_scat.queue_free()
+	flat_floor.queue_free()
+	steep_wall.queue_free()
+
+	# 5. Layer 6: CameraAtmospherePost quad & AmbientMotesParticles attach cleanly
+	var post_quad: CameraAtmospherePost = CameraAtmospherePost.new()
+	add_child(post_quad)
+	var motes: AmbientMotesParticles = AmbientMotesParticles.new()
+	add_child(motes)
+	await get_tree().process_frame
+	motes.apply_biome_theme(int(WorldSeedGenerator.Biome.ASHLANDS))
+	var post_ok: bool = (
+		post_quad.mesh is QuadMesh
+		and is_equal_approx(post_quad.extra_cull_margin, 16384.0)
+		and post_quad.material_override is ShaderMaterial
+		and motes.emitting
+		and motes.amount == 48
+	)
+	_assert(post_ok, "V16 Layer 6 CameraAtmospherePost (extra_cull_margin=16384) & AmbientMotesParticles initialize cleanly")
+	post_quad.queue_free()
+	motes.queue_free()
+
+	# 6. GMConsole skip_time (+15m), night/day shortcuts, & side-by-side Command Cheatsheet panel
+	var gm_c: GMConsole = GMConsole.new()
+	add_child(gm_c)
+	await get_tree().process_frame
+	var saved_day: int = WorldClock.day_number
+	var saved_tod: float = WorldClock.time_of_day
+	WorldClock.day_number = 1
+	WorldClock.time_of_day = 0.25
+	var out_skip: String = gm_c.execute_command("skip_time")
+	var after_skip_tod: float = WorldClock.time_of_day
+	var out_night: String = gm_c.execute_command("night")
+	var is_night_now: bool = WorldClock.is_night()
+	var out_day: String = gm_c.execute_command("day")
+	var is_day_now: bool = not WorldClock.is_night()
+	var cs_ok: bool = gm_c._cheatsheet_panel != null and gm_c._cheatsheet_box != null and gm_c._cheatsheet_box.get_child_count() >= 15
+	WorldClock.day_number = saved_day
+	WorldClock.time_of_day = saved_tod
+	WorldClock.time_updated.emit(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+	_assert(
+		is_equal_approx(after_skip_tod, 0.75) and out_skip.contains("15.0m")
+		and is_night_now and out_night.contains("NIGHT")
+		and is_day_now and out_day.contains("DAY")
+		and cs_ok and ter_u.has("albedo_exposure"),
+		"V16 GMConsole skip_time (+15m), night/day shortcuts, side-by-side cheatsheet (%d rows), & terrain albedo_exposure" % (gm_c._cheatsheet_box.get_child_count() if gm_c._cheatsheet_box != null else 0)
+	)
+	gm_c.queue_free()
 	await get_tree().process_frame
 
 

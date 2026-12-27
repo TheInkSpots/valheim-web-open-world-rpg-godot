@@ -20,7 +20,9 @@ from common_rig_utils import (
 )
 from build_world_props import (
     add_foliage_cluster,
+    add_hanging_moss_curtain,
     add_leaf_blade,
+    add_leaf_bough_spray,
     add_roots,
     add_tapered_branch,
 )
@@ -37,127 +39,143 @@ def _export(rel_path, name, build_fn, mats_spec):
 
 
 def _build_ancient_tree(bm):
-    add_roots(bm, 5, 1.05, 1.35, 0.34, mat_index=0, seed=2)
+    # Tall gnarled swamp patriarch (~12.6m tall) with wide roots, twisted limbs & hanging moss curtains
+    add_roots(bm, 6, 1.85, 2.25, 0.44, mat_index=0, seed=2)
     add_tapered_branch(
         bm,
-        [(0.0, 0.0, -0.16), (0.18, 0.08, 1.1), (-0.12, 0.22, 2.6), (0.34, 0.14, 4.1), (0.58, 0.24, 5.1)],
-        [0.62, 0.44, 0.38, 0.28, 0.16],
+        [
+            (0.0, 0.0, -0.28),
+            (0.28, 0.14, 2.0),
+            (-0.22, 0.36, 4.6),
+            (0.45, 0.22, 7.2),
+            (0.82, 0.38, 9.6),
+        ],
+        [0.82, 0.58, 0.48, 0.34, 0.18],
         segs=7,
         mat_index=0,
     )
     limbs = [
-        ([(0.08, 0.16, 3.0), (0.95, 0.55, 3.85), (1.58, 0.80, 4.10)], [0.22, 0.13, 0.06]),
-        ([(-0.08, 0.18, 3.1), (-0.92, -0.45, 3.90), (-1.45, -0.78, 3.72)], [0.21, 0.12, 0.06]),
-        ([(0.20, 0.12, 3.7), (-0.52, 0.88, 4.45), (-0.92, 1.35, 4.25)], [0.18, 0.11, 0.05]),
-        ([(0.32, 0.10, 4.0), (0.84, -0.78, 4.55), (1.24, -1.25, 4.22)], [0.16, 0.10, 0.05]),
+        ([(0.12, 0.24, 5.2), (1.65, 0.92, 6.8), (3.15, 1.55, 7.6)], [0.28, 0.17, 0.08]),
+        ([(-0.14, 0.28, 5.5), (-1.75, -0.82, 7.0), (-3.05, -1.45, 7.2)], [0.27, 0.16, 0.08]),
+        ([(0.28, 0.20, 6.5), (-0.95, 1.68, 8.0), (-1.85, 2.75, 8.2)], [0.24, 0.14, 0.07]),
+        ([(0.48, 0.16, 7.2), (1.48, -1.48, 8.5), (2.45, -2.55, 8.4)], [0.22, 0.13, 0.06]),
+        ([(0.65, 0.30, 8.4), (-0.45, -1.10, 9.8), (-0.95, -1.95, 10.6)], [0.18, 0.10, 0.05]),
     ]
-    for pts, rads in limbs:
+    for idx_l, (pts, rads) in enumerate(limbs):
         add_tapered_branch(bm, pts, rads, segs=5, mat_index=0)
-    clumps = [
-        ((0.62, 0.24, 5.35), 1.32, 1.24, 0.84, 1),
-        ((1.45, 0.72, 4.30), 0.96, 0.88, 0.72, 2),
-        ((-1.28, -0.68, 4.02), 1.02, 0.94, 0.76, 3),
-        ((-0.78, 1.24, 4.48), 0.92, 0.96, 0.70, 4),
-        ((1.08, -1.12, 4.40), 0.88, 0.88, 0.68, 5),
-        # Hanging moss drapes
-        ((1.55, 0.82, 3.60), 0.42, 0.42, 0.82, 6),
-        ((-1.42, -0.76, 3.28), 0.44, 0.40, 0.88, 7),
-        ((-0.90, 1.32, 3.72), 0.38, 0.38, 0.76, 8),
-        ((0.0, 0.05, 4.45), 1.15, 1.08, 0.78, 9),
-    ]
-    for c, rx, ry, rz, sd in clumps:
-        add_foliage_cluster(bm, c, rx, ry, rz, subdivisions=1, roughness=0.28, seed=sd, mat_index=1)
+        tip = pts[-1]
+        add_leaf_bough_spray(bm, (tip[0], tip[1], tip[2] + 0.45), 2.15, 1.35, frond_count=6, seed=10 + idx_l, mat_index=1, droop=0.28)
+        add_hanging_moss_curtain(bm, (tip[0] * 0.88, tip[1] * 0.88, tip[2] - 0.15), 2.35, 0.65, seed=20 + idx_l, mat_index=1)
+        mid = pts[1]
+        add_hanging_moss_curtain(bm, (mid[0], mid[1], mid[2] - 0.20), 1.90, 0.55, seed=30 + idx_l, mat_index=1)
+    for pos, rad, hgt, sd in (
+        ((0.82, 0.38, 10.2), 2.65, 1.65, 41),
+        ((0.25, 0.15, 11.4), 1.95, 1.40, 42),
+        ((0.95, 0.50, 12.1), 1.25, 1.00, 43),
+    ):
+        add_leaf_bough_spray(bm, pos, rad, hgt, frond_count=6, seed=sd, mat_index=1, droop=0.26)
 
 
 def _build_birch_tree(bm):
-    add_roots(bm, 4, 0.65, 0.78, 0.20, mat_index=0, seed=4)
+    # Tall slender white-bark birch (~13.8m tall) with graceful twin-forked limbs & airy golden-lime sprays
+    add_roots(bm, 5, 1.05, 1.25, 0.25, mat_index=0, seed=4)
     add_tapered_branch(
         bm,
-        [(0.0, 0.0, -0.14), (-0.06, 0.04, 1.3), (0.08, -0.04, 2.9), (-0.05, 0.06, 4.5), (0.04, 0.02, 5.9)],
-        [0.34, 0.25, 0.20, 0.14, 0.07],
+        [
+            (0.0, 0.0, -0.22),
+            (-0.08, 0.06, 2.2),
+            (0.12, -0.06, 4.8),
+            (-0.08, 0.10, 7.6),
+            (0.06, 0.04, 10.2),
+            (0.02, -0.02, 12.2),
+        ],
+        [0.44, 0.32, 0.26, 0.19, 0.12, 0.05],
         segs=6,
         mat_index=0,
     )
     limbs = [
-        ([(0.04, -0.02, 3.6), (0.68, 0.36, 4.45), (1.08, 0.54, 5.15)], [0.12, 0.07, 0.03]),
-        ([(-0.02, 0.03, 3.9), (-0.64, -0.34, 4.75), (-1.02, -0.52, 5.38)], [0.11, 0.07, 0.03]),
-        ([(0.0, 0.04, 4.3), (-0.28, 0.62, 5.05), (-0.42, 0.96, 5.65)], [0.10, 0.06, 0.03]),
-        ([(0.02, -0.02, 4.1), (0.36, -0.58, 4.88), (0.62, -0.92, 5.45)], [0.10, 0.06, 0.03]),
+        ([(0.06, -0.04, 5.8), (1.15, 0.62, 7.4), (2.05, 1.05, 8.9)], [0.16, 0.09, 0.04]),
+        ([(-0.04, 0.06, 6.4), (-1.10, -0.58, 8.1), (-1.95, -0.98, 9.5)], [0.15, 0.09, 0.04]),
+        ([(0.0, 0.08, 7.2), (-0.52, 1.12, 8.8), (-0.95, 1.95, 10.3)], [0.14, 0.08, 0.04]),
+        ([(0.04, -0.04, 7.8), (0.68, -1.08, 9.3), (1.28, -1.85, 10.8)], [0.13, 0.08, 0.035]),
+        ([(0.04, 0.02, 9.0), (0.85, 0.82, 10.6), (1.35, 1.32, 11.9)], [0.11, 0.06, 0.03]),
+        ([(-0.02, 0.04, 9.5), (-0.82, 0.55, 11.0), (-1.28, 0.88, 12.2)], [0.10, 0.06, 0.03]),
     ]
-    for pts, rads in limbs:
+    for idx_l, (pts, rads) in enumerate(limbs):
         add_tapered_branch(bm, pts, rads, segs=5, mat_index=0)
-    clumps = [
-        ((0.0, 0.0, 5.55), 1.05, 0.98, 0.82, 1, 1),
-        ((0.92, 0.44, 5.05), 0.78, 0.74, 0.62, 2, 1),
-        ((-0.90, -0.44, 5.28), 0.80, 0.76, 0.64, 3, 1),
-        ((-0.38, 0.86, 5.52), 0.72, 0.76, 0.60, 4, 1),
-        ((0.55, -0.82, 5.32), 0.74, 0.72, 0.60, 5, 1),
-        ((0.05, 0.04, 6.55), 0.96, 0.92, 0.80, 6, 2),
-        ((0.02, -0.04, 7.28), 0.62, 0.58, 0.54, 7, 2),
-        ((1.12, 0.56, 5.48), 0.66, 0.62, 0.52, 8, 2),
-        ((-1.08, -0.54, 5.72), 0.68, 0.62, 0.54, 9, 2),
-        ((-0.44, 1.02, 5.95), 0.62, 0.66, 0.52, 10, 2),
-        ((0.68, -0.96, 5.75), 0.62, 0.60, 0.52, 11, 2),
-        ((0.56, 0.52, 6.18), 0.68, 0.64, 0.56, 12, 2),
-    ]
-    for c, rx, ry, rz, sd, mi in clumps:
-        add_foliage_cluster(bm, c, rx, ry, rz, subdivisions=1, roughness=0.25, seed=sd, mat_index=mi)
+        tip = pts[-1]
+        mid = pts[1]
+        add_leaf_bough_spray(bm, (mid[0], mid[1], mid[2] + 0.45), 1.45, 1.15, frond_count=5, seed=10 + idx_l, mat_index=1, droop=0.14)
+        add_leaf_bough_spray(bm, (tip[0], tip[1], tip[2] + 0.35), 1.65, 1.25, frond_count=6, seed=30 + idx_l, mat_index=2, droop=0.12)
+    for pos, rad, hgt, mi, sd in (
+        ((0.02, 0.0, 11.2), 1.95, 1.50, 1, 61),
+        ((0.06, 0.04, 12.5), 1.55, 1.30, 2, 62),
+        ((0.0, -0.04, 13.4), 1.00, 0.90, 2, 63),
+    ):
+        add_leaf_bough_spray(bm, pos, rad, hgt, frond_count=6, seed=sd, mat_index=mi, droop=0.10)
 
 
 def _build_yggdrasil_shoot(bm):
-    add_roots(bm, 5, 0.95, 1.15, 0.25, mat_index=0, seed=5)
-    # Gently spiraling world-tree trunk
+    # Majestic spiraling world-tree shoot (~14.8m tall) with sweeping candelabra limbs & luminous crown
+    add_roots(bm, 6, 1.65, 1.95, 0.36, mat_index=0, seed=5)
     pts = []
     rads = []
-    for i in range(7):
-        t = i / 6.0
-        ang = t * math.pi * 1.15
-        rad_spiral = 0.22 * math.sin(t * math.pi)
-        pts.append((math.cos(ang) * rad_spiral, math.sin(ang) * rad_spiral, -0.14 + t * 5.8))
-        rads.append(0.42 * (1.0 - t * 0.65))
-    add_tapered_branch(bm, pts, rads, segs=6, mat_index=0)
-    for ang, z0 in ((0.4, 3.6), (2.5, 4.0), (4.6, 4.3)):
+    for i in range(9):
+        t = i / 8.0
+        ang = t * math.pi * 1.35
+        rad_spiral = 0.38 * math.sin(t * math.pi)
+        pts.append((math.cos(ang) * rad_spiral, math.sin(ang) * rad_spiral, -0.25 + t * 11.8))
+        rads.append(0.58 * (1.0 - t * 0.72))
+    add_tapered_branch(bm, pts, rads, segs=7, mat_index=0)
+    for idx_b, (ang, z0, reach, rise) in enumerate((
+        (0.3, 6.2, 2.8, 3.2),
+        (1.6, 6.9, 2.6, 3.3),
+        (2.8, 7.5, 2.7, 3.1),
+        (4.1, 8.2, 2.5, 3.0),
+        (5.3, 8.9, 2.2, 2.8),
+    )):
         dx, dy = math.cos(ang), math.sin(ang)
-        add_tapered_branch(
-            bm,
-            [(dx * 0.12, dy * 0.12, z0), (dx * 0.85, dy * 0.85, z0 + 0.85), (dx * 1.38, dy * 1.38, z0 + 1.45)],
-            [0.16, 0.10, 0.05],
-            segs=5,
-            mat_index=0,
-        )
-        add_foliage_cluster(bm, (dx * 1.32, dy * 1.32, z0 + 1.55), 0.92, 0.88, 0.68, subdivisions=1, roughness=0.24, seed=int(z0 * 10), mat_index=1)
-    add_foliage_cluster(bm, (0.0, 0.0, 5.95), 1.35, 1.28, 0.88, subdivisions=1, roughness=0.24, seed=17, mat_index=1)
-    add_foliage_cluster(bm, (0.15, -0.12, 6.72), 0.82, 0.78, 0.62, subdivisions=1, roughness=0.22, seed=19, mat_index=2)
+        p0 = (dx * 0.18, dy * 0.18, z0)
+        p1 = (dx * reach * 0.58, dy * reach * 0.58, z0 + rise * 0.52)
+        p2 = (dx * reach, dy * reach, z0 + rise)
+        add_tapered_branch(bm, [p0, p1, p2], [0.22, 0.13, 0.06], segs=5, mat_index=0)
+        add_leaf_bough_spray(bm, (p2[0], p2[1], p2[2] + 0.35), 1.95, 1.35, frond_count=6, seed=10 + idx_b, mat_index=1, droop=0.14)
+    add_leaf_bough_spray(bm, (0.0, 0.0, 12.2), 2.55, 1.65, frond_count=7, seed=17, mat_index=1, droop=0.12)
+    add_leaf_bough_spray(bm, (0.12, -0.10, 13.8), 1.65, 1.35, frond_count=6, seed=19, mat_index=2, droop=0.08)
 
 
 def _build_ashwood_tree(bm):
-    add_roots(bm, 4, 0.92, 1.18, 0.28, mat_index=0, seed=6)
+    # Tall scorched volcanic Ashwood tree (~12.4m tall) with jagged branches, ember seams & ash-leaf crowns
+    add_roots(bm, 5, 1.55, 1.85, 0.36, mat_index=0, seed=6)
     add_tapered_branch(
         bm,
-        [(0.0, 0.0, -0.14), (-0.12, 0.08, 1.2), (0.16, -0.10, 2.5), (-0.14, 0.14, 3.9), (0.08, 0.04, 5.1)],
-        [0.44, 0.34, 0.26, 0.19, 0.09],
+        [
+            (0.0, 0.0, -0.25),
+            (-0.18, 0.12, 2.1),
+            (0.24, -0.16, 4.6),
+            (-0.20, 0.22, 7.2),
+            (0.12, 0.06, 9.8),
+            (-0.04, 0.08, 11.4),
+        ],
+        [0.60, 0.45, 0.35, 0.25, 0.15, 0.07],
         segs=6,
         mat_index=0,
     )
     limbs = [
-        ([(0.06, -0.06, 3.2), (0.76, 0.36, 4.05), (1.35, 0.52, 4.78)], [0.16, 0.10, 0.04]),
-        ([(-0.08, 0.10, 3.5), (-0.72, -0.34, 4.25), (-1.28, -0.58, 4.92)], [0.15, 0.09, 0.04]),
-        ([(0.0, 0.06, 4.1), (-0.34, 0.68, 4.75), (-0.54, 1.12, 5.38)], [0.12, 0.07, 0.03]),
-        ([(0.04, -0.04, 3.8), (0.48, -0.62, 4.48), (0.78, -0.98, 5.05)], [0.12, 0.07, 0.03]),
+        ([(0.10, -0.08, 5.4), (1.35, 0.65, 7.1), (2.55, 1.05, 8.6)], [0.21, 0.13, 0.05]),
+        ([(-0.12, 0.16, 6.0), (-1.38, -0.62, 7.6), (-2.48, -1.12, 9.1)], [0.20, 0.12, 0.05]),
+        ([(0.0, 0.12, 7.0), (-0.68, 1.35, 8.6), (-1.18, 2.25, 10.1)], [0.17, 0.10, 0.04]),
+        ([(0.08, -0.08, 7.4), (0.95, -1.25, 9.0), (1.65, -2.10, 10.4)], [0.17, 0.10, 0.04]),
+        ([(0.08, 0.04, 8.8), (0.65, 0.85, 10.4), (1.05, 1.38, 11.6)], [0.13, 0.07, 0.03]),
     ]
-    for pts, rads in limbs:
+    for idx_l, (pts, rads) in enumerate(limbs):
         add_tapered_branch(bm, pts, rads, segs=5, mat_index=0)
-    # Glowing ember seams nestled at forks
-    for ex, ey, ez in ((0.32, 0.16, 3.55), (-0.30, -0.14, 3.82), (0.10, 0.12, 4.42)):
-        add_foliage_cluster(bm, (ex, ey, ez), 0.18, 0.16, 0.22, subdivisions=0, roughness=0.25, seed=int(ez * 10), mat_index=1)
-    # Sparse charred ember-tinged ash crown clusters
-    for c, rx, ry, rz, sd in (
-        ((1.28, 0.50, 4.88), 0.68, 0.62, 0.42, 21),
-        ((-1.22, -0.56, 5.02), 0.66, 0.60, 0.40, 22),
-        ((-0.48, 1.06, 5.42), 0.58, 0.54, 0.36, 23),
-        ((0.12, 0.05, 5.35), 0.72, 0.68, 0.44, 24),
-    ):
-        add_foliage_cluster(bm, c, rx, ry, rz, subdivisions=1, roughness=0.30, seed=sd, mat_index=2)
+        tip = pts[-1]
+        add_leaf_bough_spray(bm, (tip[0], tip[1], tip[2] + 0.25), 1.55, 1.05, frond_count=5, seed=20 + idx_l, mat_index=2, droop=0.20)
+    # Glowing ember cracks nestled at trunk forks
+    for ex, ey, ez in ((0.42, 0.22, 6.0), (-0.40, -0.18, 6.7), (0.18, 0.20, 8.0), (-0.12, -0.14, 9.4)):
+        add_foliage_cluster(bm, (ex, ey, ez), 0.22, 0.20, 0.30, subdivisions=0, roughness=0.25, seed=int(ez * 10), mat_index=1)
+    add_leaf_bough_spray(bm, (0.04, 0.06, 11.7), 1.75, 1.15, frond_count=6, seed=29, mat_index=2, droop=0.18)
 
 
 def _build_berry_bush(bm):

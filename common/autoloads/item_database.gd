@@ -36,7 +36,7 @@ func _assign_item_metadata() -> void:
 		&"boar_jerky": "🍖", &"deer_stew": "🍲", &"wolf_skewer": "🍢",
 		&"queens_jam": "🫙", &"sausages": "🌭", &"lox_meat_pie": "🥧",
 		&"cloudberry": "🫐", &"seeker_aspic": "🍮", &"stuffed_mushroom": "🍄", &"poison_resist_mead": "🧪",
-		&"hammer": "🔨", &"torch": "🔥", &"stone_axe": "🪓", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
+		&"hammer": "🔨", &"torch": "🔥", &"stone_axe": "🪓", &"stone_pickaxe": "⛏️", &"club": "🏏", &"flint_spear": "🔱", &"flint_knife": "🗡️",
 		&"antler_pickaxe": "⛏️", &"bronze_sword": "⚔️", &"bronze_axe": "🪓", &"bronze_atgeir": "🔱",
 		&"iron_mace": "🔨", &"silver_sword": "⚔️", &"blackmetal_sword": "⚔️", &"crude_bow": "🏹",
 		&"finewood_bow": "🏹", &"arbalest": "🏹", &"staff_of_embers": "🔥", &"staff_of_frost": "❄️",
@@ -325,6 +325,7 @@ func _populate_items() -> void:
 	_weapon(&"hammer", "Hammer", ItemData.Category.TOOL, 8.0, DamageData.DamageType.BLUNT, &"clubs", 6.0, 1.0, 2.4, Color(0.72, 0.55, 0.38), 1, 0.0, false, false, true)
 	_weapon(&"torch", "Torch", ItemData.Category.TOOL, 6.0, DamageData.DamageType.FIRE | DamageData.DamageType.BLUNT, &"clubs", 6.0, 1.15, 2.3, Color(1.0, 0.62, 0.18), 1)
 	_weapon(&"stone_axe", "Stone Axe", ItemData.Category.WEAPON_1H, 16.0, DamageData.DamageType.SLASH, &"axes", 8.0, 1.0, 2.5, Color(0.65, 0.66, 0.68), 1, 0.0, true, false)
+	_weapon(&"stone_pickaxe", "Stone Pickaxe", ItemData.Category.TOOL, 12.0, DamageData.DamageType.PIERCE, &"pickaxes", 9.0, 0.95, 2.5, Color(0.62, 0.64, 0.68), 1, 0.0, false, true)
 	_weapon(&"club", "Wooden Club", ItemData.Category.WEAPON_1H, 14.0, DamageData.DamageType.BLUNT, &"clubs", 7.0, 1.1, 2.4, Color(0.58, 0.40, 0.22), 1)
 	_weapon(&"flint_spear", "Flint Spear", ItemData.Category.WEAPON_1H, 22.0, DamageData.DamageType.PIERCE, &"spears", 8.0, 1.25, 2.7, Color(0.78, 0.76, 0.70), 1)
 	_weapon(&"flint_knife", "Flint Knife", ItemData.Category.WEAPON_1H, 15.0, DamageData.DamageType.SLASH, &"knives", 5.0, 1.5, 2.1, Color(0.80, 0.80, 0.78), 1)
@@ -430,6 +431,8 @@ func _populate_recipes() -> void:
 	_add_recipe(&"rec_wisplight", &"wisplight", 1, &"artisan_table", {&"torn_spirit": 1, &"silver": 1}, &"torn_spirit")
 	_add_recipe(&"rec_butcher_knife", &"butcher_knife", 1, &"forge", {&"tin": 4, &"wood": 2}, &"tin")
 	_add_recipe(&"rec_lox_saddle", &"lox_saddle", 1, &"workbench", {&"leather_scraps": 10, &"linen_thread": 20, &"black_metal": 15}, &"linen_thread")
+	_add_recipe(&"rec_stone_pickaxe", &"stone_pickaxe", 1, &"", {&"wood": 4, &"stone": 5}, &"wood")
+	_add_recipe(&"rec_stone_pickaxe_wb", &"stone_pickaxe", 1, &"workbench", {&"wood": 4, &"stone": 5}, &"wood")
 	_add_recipe(&"rec_dead_raiser", &"dead_raiser", 1, &"black_forge", {&"yggdrasil_wood": 10, &"withered_bone": 10, &"refined_eitr": 16}, &"refined_eitr")
 
 

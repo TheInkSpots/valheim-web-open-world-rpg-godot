@@ -426,6 +426,34 @@ func _perform_melee_attack(weapon: ItemData, _aim_origin: Vector3, aim_dir: Vect
 			if dealt > 0.0:
 				hit_any_resource = true
 
+	if is_pick and not hit_any_enemy and not hit_any_resource:
+		var terrain_chunk: TerrainChunk = null
+		var terrain_hit_pos: Vector3 = hit_center
+		var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			chest_pos,
+			chest_pos + forward * (reach + 1.35),
+			1 # Layer 1: Terrain
+		)
+		rq.exclude = [owner_body.get_rid()]
+		var rhit: Dictionary = space.intersect_ray(rq)
+		if not rhit.is_empty():
+			var rcol: Object = rhit.get("collider")
+			if rcol is Node and (rcol as Node).get_parent() is TerrainChunk:
+				terrain_chunk = (rcol as Node).get_parent() as TerrainChunk
+				terrain_hit_pos = rhit["position"] as Vector3
+		if terrain_chunk == null:
+			for res: Dictionary in results:
+				var col_t: Object = res.get("collider")
+				if col_t is Node and (col_t as Node).get_parent() is TerrainChunk:
+					terrain_chunk = (col_t as Node).get_parent() as TerrainChunk
+					break
+		if terrain_chunk != null:
+			var mine_dmg: DamageData = DamageData.create(final_dmg * skills.get_damage_multiplier(&"pickaxes"), dmg_type, dmg_data.stagger_damage, dmg_data.knockback_force, forward, true)
+			mine_dmg.is_pickaxe = true
+			mine_dmg.tool_tier = dmg_data.tool_tier
+			if terrain_chunk.mine_terrain_rock(terrain_hit_pos, mine_dmg, owner_body) > 0.0:
+				hit_any_resource = true
+
 	if hit_any_enemy:
 		skills.gain_xp(skill_id, 1.5, stats.is_rested())
 		inventory.damage_equipped_weapon(1.5)

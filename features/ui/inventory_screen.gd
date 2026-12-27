@@ -947,7 +947,7 @@ func _build_craft_tab() -> void:
 			continue
 		if _station_filter == &"" and not inv.discovered_recipes.has(rec.id):
 			# Always keep starter hand recipes visible so new players are never stuck
-			if not (rec.result_item_id in [&"hammer", &"stone_axe", &"club", &"torch"]):
+			if not (rec.result_item_id in [&"hammer", &"stone_axe", &"stone_pickaxe", &"club", &"torch"]):
 				continue
 		matching.append(rec)
 

@@ -15,6 +15,8 @@ var enemy_spawner: EnemySpawner
 var build_system: BuildSystem
 var sun_light: DirectionalLight3D
 var world_env: WorldEnvironment
+var atmosphere_rig: OutdoorAtmosphereRig
+var ambient_motes: AmbientMotesParticles
 
 var hud: GameHUD
 var inventory_screen: InventoryScreen
@@ -182,34 +184,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _setup_lighting_and_atmosphere() -> void:
-	sun_light = DirectionalLight3D.new()
-	sun_light.name = "SunLight"
-	sun_light.shadow_enabled = true
-	# WebGL 2.0 optimization: limit cascaded shadow splits to 2
-	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun_light.directional_shadow_max_distance = 110.0
-	sun_light.light_energy = 1.25
-	sun_light.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
-	add_child(sun_light)
-
-	world_env = WorldEnvironment.new()
-	world_env.name = "WorldEnvironment"
-	var env: Environment = Environment.new()
-	var sky: Sky = Sky.new()
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.24, 0.44, 0.72)
-	sky_mat.sky_horizon_color = Color(0.68, 0.76, 0.84)
-	sky_mat.ground_horizon_color = Color(0.45, 0.52, 0.46)
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.65
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.66, 0.75, 0.82)
-	env.fog_density = 0.0045
-	world_env.environment = env
-	add_child(world_env)
+	atmosphere_rig = OutdoorAtmosphereRig.new()
+	atmosphere_rig.name = "OutdoorAtmosphereRig"
+	atmosphere_rig.sun_elevation_deg = 32.0
+	atmosphere_rig.sun_azimuth_deg = -35.0
+	atmosphere_rig.shadow_splits = 2 # WebGL 2.0 CSM budget
+	atmosphere_rig.shadow_max_distance = 110.0
+	atmosphere_rig.fog_density = 0.0045
+	add_child(atmosphere_rig)
+	sun_light = atmosphere_rig.sun_light
+	world_env = atmosphere_rig.world_env
 
 
 func _setup_world_and_systems() -> void:
@@ -237,6 +221,10 @@ func _setup_world_and_systems() -> void:
 	_apply_player_persistence(origin_y)
 
 	ocean_plane.follow_target = player
+
+	ambient_motes = AmbientMotesParticles.new()
+	ambient_motes.follow_target = player
+	add_child(ambient_motes)
 
 	build_system = BuildSystem.new()
 	build_system.name = "BuildSystem"
@@ -446,46 +434,29 @@ func _on_pointer_lock_changed(locked: bool) -> void:
 
 
 func _on_time_updated(_day: int, norm_time: float, is_night: bool) -> void:
-	if sun_light == null or world_env == null:
+	if atmosphere_rig == null:
 		return
 	var elev: float = WorldClock.get_sun_elevation_rad()
-	sun_light.rotation.x = -maxf(0.18, absf(elev))
-	sun_light.rotation.y = norm_time * TAU
-	# Smooth twilight factor: 0.0 at deep night, 1.0 in full daylight.
-	var day_t: float = 0.0 if is_night else clampf((sin(elev) + 0.08) / 0.36, 0.0, 1.0)
-	sun_light.light_energy = lerpf(0.05, lerpf(0.70, 1.35, clampf(sin(elev), 0.0, 1.0)), day_t)
-	sun_light.light_color = Color(0.22, 0.30, 0.52).lerp(Color(1.0, 0.94, 0.82), day_t)
-	var env: Environment = world_env.environment
-	env.ambient_light_energy = lerpf(0.05, 0.68, day_t)
-	env.fog_light_color = Color(0.03, 0.05, 0.09).lerp(Color(0.66, 0.75, 0.82), day_t)
-	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-		var sm: ProceduralSkyMaterial = env.sky.sky_material as ProceduralSkyMaterial
-		sm.sky_top_color = Color(0.015, 0.025, 0.06).lerp(Color(0.24, 0.44, 0.72), day_t)
-		sm.sky_horizon_color = Color(0.035, 0.055, 0.11).lerp(Color(0.68, 0.76, 0.84), day_t)
-		sm.ground_horizon_color = Color(0.02, 0.03, 0.05).lerp(Color(0.45, 0.52, 0.46), day_t)
+	atmosphere_rig.apply_time_of_day(norm_time, elev, is_night)
 
 
 func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:
-	if world_env == null:
+	if atmosphere_rig == null:
 		return
-	var base_density: float = 0.0042
-	match new_weather:
-		WorldClock.WeatherState.FOG:
-			base_density = 0.018
-		WorldClock.WeatherState.THUNDERSTORM:
-			base_density = 0.011
-		WorldClock.WeatherState.RAIN, WorldClock.WeatherState.SNOWSTORM:
-			base_density = 0.0085
+	var biome_id: int = -1
+	var has_wisp: bool = false
 	if world_streamer != null and player != null:
-		if world_streamer.get_biome_at(player.global_position.x, player.global_position.z) == WorldSeedGenerator.Biome.MISTLANDS:
-			base_density = 0.008 if player.inventory_component.has_item(&"wisplight", 1) else 0.045
-	world_env.environment.fog_density = base_density
+		biome_id = int(world_streamer.get_biome_at(player.global_position.x, player.global_position.z))
+		has_wisp = player.inventory_component.has_item(&"wisplight", 1)
+	atmosphere_rig.apply_weather(new_weather, biome_id, has_wisp)
 	var wet: float = 1.0 if new_weather in [WorldClock.WeatherState.RAIN, WorldClock.WeatherState.THUNDERSTORM] else 0.0
 	PixelMaterialLibrary.sync_environment_shaders(WorldClock.wind_direction, WorldClock.wind_strength, wet)
 
 
-func _on_biome_changed(_biome_id: int, _biome_name: String) -> void:
+func _on_biome_changed(biome_id: int, _biome_name: String) -> void:
 	_on_weather_changed(WorldClock.current_weather)
+	if ambient_motes != null:
+		ambient_motes.apply_biome_theme(biome_id)
 
 
 func _on_crafting_station_interacted(station_id: StringName, station_name: String, station_node: Node, station_level: int) -> void:

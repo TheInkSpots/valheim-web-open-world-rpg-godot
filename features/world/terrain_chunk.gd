@@ -6,6 +6,8 @@ extends Node3D
 
 const CHUNK_SIZE: float = 64.0
 const SUBDIVISIONS: int = 20 # 3.2m grid resolution -> crisp rivers/cliffs, 800 tris/chunk
+const TERRAIN_MINE_HP: float = 24.0
+const TERRAIN_MINE_MAX_YIELDS: int = 5
 
 static var _prop_scene_cache: Dictionary = {} # String -> PackedScene or null
 static var _grass_tuft_mesh: ArrayMesh = null
@@ -15,6 +17,7 @@ var chunk_key: String = "0,0"
 var _generator: WorldSeedGenerator
 var _harvestables: Dictionary = {} # uid -> HarvestableNode
 var _prop_specs: Dictionary = {} # uid -> {"pos": Vector3, "rot_y": float, "biome": Biome, "roll": float}
+var _mined_cells: Dictionary = {} # Vector2i -> {"dmg": float, "yields": int}
 var _landmark_local_pos: Vector2 = Vector2(-9999.0, -9999.0)
 
 
@@ -188,12 +191,107 @@ func _generate_terrain_mesh() -> void:
 
 	var body: StaticBody3D = StaticBody3D.new()
 	body.name = "TerrainCollision"
+	body.add_to_group(&"terrain_ground")
 	body.collision_layer = 1 # Layer 1: Terrain
 	body.collision_mask = 0
 	var col_shape: CollisionShape3D = CollisionShape3D.new()
 	col_shape.shape = array_mesh.create_trimesh_shape()
 	body.add_child(col_shape)
 	add_child(body)
+
+
+func mine_terrain_rock(world_hit_pos: Vector3, dmg: DamageData, _miner: Node = null) -> float:
+	if dmg == null or not dmg.is_pickaxe or dmg.amount <= 0.0 or _generator == null:
+		return 0.0
+	var h: float = _generator.get_height(world_hit_pos.x, world_hit_pos.z)
+	if h < -0.35:
+		return 0.0
+	var step: float = 2.0
+	var slope: float = Vector2(
+		_generator.get_height(world_hit_pos.x + step, world_hit_pos.z) - _generator.get_height(world_hit_pos.x - step, world_hit_pos.z),
+		_generator.get_height(world_hit_pos.x, world_hit_pos.z + step) - _generator.get_height(world_hit_pos.x, world_hit_pos.z - step)
+	).length() / (2.0 * step)
+	var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(world_hit_pos.x, world_hit_pos.z, h)
+	var cell: Vector2i = Vector2i(floori(world_hit_pos.x * 0.5), floori(world_hit_pos.z * 0.5))
+	var st: Dictionary = _mined_cells.get(cell, {"dmg": 0.0, "yields": 0}) as Dictionary
+	if int(st["yields"]) >= TERRAIN_MINE_MAX_YIELDS:
+		EventBus.notification_posted.emit(tr("NOTIFY_ROCK_DEPLETED"), Color(0.85, 0.78, 0.62))
+		return 0.0
+
+	st["dmg"] = float(st["dmg"]) + dmg.amount
+	_mined_cells[cell] = st
+	var tree: SceneTree = get_tree()
+	if tree != null and tree.current_scene != null:
+		DamagePopup3D.spawn(tree.current_scene, world_hit_pos + Vector3(0.0, 0.35, 0.0), "%d" % int(round(dmg.amount)), &"normal")
+		_spawn_rock_chip_fx(tree.current_scene, world_hit_pos)
+	ProceduralAudio.play_sfx_3d(&"mine_rock", world_hit_pos, -5.0)
+
+	while float(st["dmg"]) >= TERRAIN_MINE_HP and int(st["yields"]) < TERRAIN_MINE_MAX_YIELDS:
+		st["dmg"] = float(st["dmg"]) - TERRAIN_MINE_HP
+		st["yields"] = int(st["yields"]) + 1
+		var is_mountain_or_cliff: bool = biome == WorldSeedGenerator.Biome.MOUNTAINS or slope >= 0.35
+		var stone_amt: int = 2 if is_mountain_or_cliff else randi_range(1, 2)
+		if tree != null:
+			var drop_pos: Vector3 = world_hit_pos + Vector3(randf_range(-0.4, 0.4), 0.55, randf_range(-0.4, 0.4))
+			LootPickup.spawn_synced(tree, &"stone", stone_amt, drop_pos, "", true)
+			var bonus_id: StringName = _roll_terrain_bonus_mineral(biome, h, slope, dmg.tool_tier)
+			if bonus_id != &"":
+				var bpos: Vector3 = world_hit_pos + Vector3(randf_range(-0.45, 0.45), 0.65, randf_range(-0.45, 0.45))
+				LootPickup.spawn_synced(tree, bonus_id, 1, bpos, "", true)
+		EventBus.task_event_triggered.emit(&"node_harvested", &"stone", stone_amt)
+	return dmg.amount
+
+
+func _roll_terrain_bonus_mineral(biome: WorldSeedGenerator.Biome, h: float, slope: float, tool_tier: int) -> StringName:
+	var r: float = randf()
+	match biome:
+		WorldSeedGenerator.Biome.MOUNTAINS:
+			if (h >= 24.0 or tool_tier >= 2) and r < 0.20:
+				return &"silver_ore"
+			if r < 0.52:
+				return &"obsidian"
+		WorldSeedGenerator.Biome.BLACK_FOREST:
+			if r < 0.26:
+				return &"copper_ore"
+			if r < 0.46:
+				return &"flint"
+		WorldSeedGenerator.Biome.SWAMPS:
+			if r < 0.20:
+				return &"iron_scrap"
+		WorldSeedGenerator.Biome.MISTLANDS:
+			if r < 0.34:
+				return &"black_marble"
+		WorldSeedGenerator.Biome.ASHLANDS:
+			if r < 0.22:
+				return &"flametal_ore"
+		WorldSeedGenerator.Biome.DEEP_NORTH:
+			if r < 0.24:
+				return &"silver_ore"
+		_:
+			if (h < 4.5 or slope >= 0.35) and r < 0.28:
+				return &"flint"
+	return &""
+
+
+func _spawn_rock_chip_fx(host: Node, hit_pos: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var mat: Material = PixelMaterialLibrary.get_material(&"stone_chip", Color(0.50, 0.52, 0.55), 0.92)
+	for i: int in range(3):
+		var chip: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = Vector3(0.11, 0.09, 0.11)
+		chip.mesh = bm
+		chip.material_override = mat
+		chip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(chip)
+		chip.global_position = hit_pos + Vector3(0.0, 0.12, 0.0)
+		var ang: float = float(i) * (TAU / 3.0) + randf_range(-0.4, 0.4)
+		var end_pos: Vector3 = hit_pos + Vector3(cos(ang) * 0.65, 0.38 + randf_range(0.0, 0.25), sin(ang) * 0.65)
+		var tw: Tween = chip.create_tween().set_parallel(true)
+		tw.tween_property(chip, "global_position", end_pos, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chip, "scale", Vector3.ONE * 0.05, 0.28)
+		tw.chain().tween_callback(chip.queue_free)
 
 
 static func _get_cached_prop_scene(path: String) -> PackedScene:
@@ -279,15 +377,15 @@ static func _get_grass_tuft_mesh() -> ArrayMesh:
 		var col_base: Color = Color(0.72, 0.78, 0.70)
 		var col_mid: Color = Color(0.92, 0.96, 0.88)
 		var col_tip: Color = Color(1.0, 1.0, 0.94)
-		st.set_color(col_base); st.add_vertex(b_l)
-		st.set_color(col_base); st.add_vertex(b_r)
-		st.set_color(col_mid); st.add_vertex(m_r)
-		st.set_color(col_base); st.add_vertex(b_l)
-		st.set_color(col_mid); st.add_vertex(m_r)
-		st.set_color(col_mid); st.add_vertex(m_l)
-		st.set_color(col_mid); st.add_vertex(m_l)
-		st.set_color(col_mid); st.add_vertex(m_r)
-		st.set_color(col_tip); st.add_vertex(tip)
+		st.set_uv(Vector2(0.0, 0.0)); st.set_color(col_base); st.add_vertex(b_l)
+		st.set_uv(Vector2(1.0, 0.0)); st.set_color(col_base); st.add_vertex(b_r)
+		st.set_uv(Vector2(1.0, 0.55)); st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_uv(Vector2(0.0, 0.0)); st.set_color(col_base); st.add_vertex(b_l)
+		st.set_uv(Vector2(1.0, 0.55)); st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_uv(Vector2(0.0, 0.55)); st.set_color(col_mid); st.add_vertex(m_l)
+		st.set_uv(Vector2(0.0, 0.55)); st.set_color(col_mid); st.add_vertex(m_l)
+		st.set_uv(Vector2(1.0, 0.55)); st.set_color(col_mid); st.add_vertex(m_r)
+		st.set_uv(Vector2(0.5, 1.0)); st.set_color(col_tip); st.add_vertex(tip)
 	st.generate_normals()
 	_grass_tuft_mesh = st.commit()
 	return _grass_tuft_mesh
@@ -302,6 +400,7 @@ func _populate_multimesh_grass() -> void:
 	var origin_z: float = float(chunk_coords.y) * CHUNK_SIZE
 	var transforms: Array[Transform3D] = []
 	var tuft_colors: Array[Color] = []
+	var tuft_custom: Array[Color] = []
 
 	for _i: int in range(84):
 		var lx: float = rng.randf_range(1.0, CHUNK_SIZE - 1.0)
@@ -316,10 +415,19 @@ func _populate_multimesh_grass() -> void:
 		var biome: WorldSeedGenerator.Biome = _generator.get_biome_at_height(wx, wz, h)
 		if biome in [WorldSeedGenerator.Biome.OCEAN, WorldSeedGenerator.Biome.MOUNTAINS, WorldSeedGenerator.Biome.DEEP_NORTH]:
 			continue
+		# Skip steep rock cliffs and partially align tuft to terrain normal
+		var hx: float = _generator.get_height(wx + 1.0, wz)
+		var hz: float = _generator.get_height(wx, wz + 1.0)
+		var surf_n: Vector3 = Vector3(h - hx, 1.0, h - hz).normalized()
+		if surf_n.y < 0.74:
+			continue
+		var up_dir: Vector3 = Vector3.UP.slerp(surf_n, 0.4).normalized()
+		var align_b: Basis = VegetationScatterer._basis_from_up(up_dir)
 		var s: float = rng.randf_range(0.75, 1.45)
-		var basis: Basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(s, s, s))
+		var basis: Basis = (align_b * Basis(Vector3.UP, rng.randf_range(0.0, TAU))).scaled(Vector3(s, s, s))
 		transforms.append(Transform3D(basis, Vector3(lx, h - 0.04, lz)))
 		tuft_colors.append(WorldSeedGenerator.get_biome_color(biome).lightened(0.14))
+		tuft_custom.append(Color(rng.randf(), rng.randf(), inverse_lerp(0.75, 1.45, s), 1.0))
 
 	if transforms.is_empty():
 		return
@@ -327,11 +435,13 @@ func _populate_multimesh_grass() -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = true
 	mm.mesh = _get_grass_tuft_mesh()
 	mm.instance_count = transforms.size()
 	for i: int in range(transforms.size()):
 		mm.set_instance_transform(i, transforms[i])
 		mm.set_instance_color(i, tuft_colors[i])
+		mm.set_instance_custom_data(i, tuft_custom[i])
 
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = "GrassMultiMesh"

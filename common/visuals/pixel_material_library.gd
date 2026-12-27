@@ -10,7 +10,33 @@ static var _foliage_shader: Shader = null
 static var _terrain_shader: Shader = null
 static var _snow_overlay_shader: Shader = null
 static var _char_pbr_shader: Shader = null
+static var _atmospheric_post_shader: Shader = null
 static var _terrain_tex_cache: Dictionary = {} # String -> Texture2D or null
+static var _macro_noise_tex: ImageTexture = null
+
+
+static func get_atmospheric_post_shader() -> Shader:
+	if _atmospheric_post_shader == null:
+		_atmospheric_post_shader = load("res://assets/shaders/atmospheric_post.gdshader") as Shader
+	return _atmospheric_post_shader
+
+
+static func get_macro_noise_texture() -> ImageTexture:
+	if _macro_noise_tex != null:
+		return _macro_noise_tex
+	const N_SIZE: int = 128
+	var noise: FastNoiseLite = FastNoiseLite.new()
+	noise.seed = 9041
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 4
+	noise.frequency = 0.04
+	var img: Image = noise.get_seamless_image(N_SIZE, N_SIZE, false, false, 0.2)
+	if img == null:
+		img = Image.create(N_SIZE, N_SIZE, false, Image.FORMAT_L8)
+		img.fill(Color(0.5, 0.5, 0.5, 1.0))
+	_macro_noise_tex = ImageTexture.create_from_image(img)
+	return _macro_noise_tex
 
 
 static func load_terrain_tex(filename: String) -> Texture2D:
@@ -56,6 +82,9 @@ static func get_terrain_material() -> Material:
 		sm.set_shader_parameter(&"sea_level", WorldSeedGenerator.SEA_LEVEL)
 		sm.set_shader_parameter(&"rain_wetness", 0.0)
 		sm.set_shader_parameter(&"uv_scale", 0.14)
+		sm.set_shader_parameter(&"slope_threshold", 0.66)
+		sm.set_shader_parameter(&"slope_sharpness", 6.5)
+		sm.set_shader_parameter(&"macro_noise", get_macro_noise_texture())
 		for pair: Array in [
 			[&"grass_albedo", "grass_albedo.png"],
 			[&"grass_normal", "grass_normal.png"],
@@ -96,7 +125,11 @@ static func get_grass_shader_material() -> ShaderMaterial:
 	sm.set_shader_parameter(&"sway_height", 0.62)
 	sm.set_shader_parameter(&"sway_amp", 0.14)
 	sm.set_shader_parameter(&"flutter_amp", 0.05)
-	sm.set_shader_parameter(&"backlight_strength", 0.35)
+	sm.set_shader_parameter(&"backlight_strength", 0.38)
+	sm.set_shader_parameter(&"player_bend_radius", 1.75)
+	sm.set_shader_parameter(&"player_bend_strength", 0.65)
+	sm.set_shader_parameter(&"use_uv_wind_mask", true)
+	sm.set_shader_parameter(&"alpha_scissor_enabled", false)
 	_material_cache[&"grass_wind"] = sm
 	_wind_materials.append(sm)
 	return sm
@@ -146,18 +179,24 @@ static func apply_foliage_shader(root_node: Node, is_tree: bool, tint: Color = C
 					sm.set_shader_parameter(&"sway_amp", 0.05)
 					sm.set_shader_parameter(&"flutter_amp", 0.0)
 					sm.set_shader_parameter(&"backlight_strength", 0.0)
+					sm.set_shader_parameter(&"player_bend_strength", 0.0)
 				elif is_tree:
 					sm.set_shader_parameter(&"sway_start_y", 1.6)
 					sm.set_shader_parameter(&"sway_height", 6.5)
 					sm.set_shader_parameter(&"sway_amp", 0.15)
 					sm.set_shader_parameter(&"flutter_amp", 0.05)
 					sm.set_shader_parameter(&"backlight_strength", 0.35)
+					sm.set_shader_parameter(&"player_bend_strength", 0.0)
 				else:
 					sm.set_shader_parameter(&"sway_start_y", 0.05)
 					sm.set_shader_parameter(&"sway_height", 1.1)
 					sm.set_shader_parameter(&"sway_amp", 0.10)
 					sm.set_shader_parameter(&"flutter_amp", 0.04)
 					sm.set_shader_parameter(&"backlight_strength", 0.30)
+					sm.set_shader_parameter(&"player_bend_radius", 1.6)
+					sm.set_shader_parameter(&"player_bend_strength", 0.42)
+				sm.set_shader_parameter(&"use_uv_wind_mask", false)
+				sm.set_shader_parameter(&"alpha_scissor_enabled", false)
 				_material_cache[cache_key] = sm
 				_wind_materials.append(sm)
 			mi.set_surface_override_material(s, sm)
@@ -195,14 +234,33 @@ static func apply_snow_overlay(root_node: Node, snow_line_y: float = 26.0, snow_
 			mi.set_surface_override_material(s, sm)
 
 
+static func _set_global_param_safe(param_name: StringName, value: Variant) -> void:
+	RenderingServer.global_shader_parameter_set(param_name, value)
+
+
+static func sync_player_position(world_pos: Vector3) -> void:
+	_set_global_param_safe(&"player_position", world_pos)
+
+
+static func sync_sun_globals(sun_dir: Vector3, sun_col: Color) -> void:
+	var dir_n: Vector3 = sun_dir.normalized() if sun_dir.length_squared() > 0.0001 else Vector3(0.45, 0.68, 0.57)
+	_set_global_param_safe(&"sun_direction", dir_n)
+	_set_global_param_safe(&"sun_color", sun_col)
+
+
 static func sync_environment_shaders(wind_dir: Vector2, wind_strength: float, rain_wetness: float) -> void:
+	var wd: Vector2 = wind_dir.normalized() if wind_dir.length_squared() > 0.0001 else Vector2(0.7071, 0.7071)
+	var ws: float = clampf(wind_strength, 0.0, 2.0)
+	_set_global_param_safe(&"wind_direction", wd)
+	_set_global_param_safe(&"wind_strength", ws)
 	var tm: Material = _material_cache.get(&"terrain", null) as Material
 	if tm is ShaderMaterial:
 		(tm as ShaderMaterial).set_shader_parameter(&"rain_wetness", clampf(rain_wetness, 0.0, 1.0))
 	for sm: ShaderMaterial in _wind_materials:
 		if sm != null and is_instance_valid(sm):
-			sm.set_shader_parameter(&"wind_dir", wind_dir)
-			sm.set_shader_parameter(&"wind_strength", wind_strength)
+			sm.set_shader_parameter(&"wind_dir", wd)
+			sm.set_shader_parameter(&"wind_strength", ws)
+			sm.set_shader_parameter(&"wind_strength_local", ws)
 
 
 static func get_material(key: StringName, base_color: Color, roughness: float = 0.85, emission: Color = Color.BLACK, alpha_scissor: bool = false) -> StandardMaterial3D:

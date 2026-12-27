@@ -3419,3 +3419,11 @@ msgstr "No raw meat to cook!"
 #. Collected %dx Honey!
 msgid "NOTIFY_COLLECTED_HONEY_FMT"
 msgstr "Collected %dx Honey!"
+
+#. This rock spot is mined out — try mining nearby!
+msgid "NOTIFY_ROCK_DEPLETED"
+msgstr "This rock spot is mined out — try mining nearby!"
+
+#. Stone Pickaxe
+msgid "ITEM_STONE_PICKAXE"
+msgstr "Stone Pickaxe"

@@ -5,6 +5,6 @@
 [resource]
 script = ExtResource("1_lt")
 table_id = &"ruin_bf_bridge_outpost"
-min_rolls = 3
-max_rolls = 5
-entries = Array[Dictionary]([{"item_id": &"core_wood", "max_qty": 10, "min_qty": 4, "weight": 3.0}, {"item_id": &"fine_wood", "max_qty": 6, "min_qty": 2, "weight": 2.2}, {"item_id": &"flint", "max_qty": 8, "min_qty": 3, "weight": 2.5}, {"item_id": &"bronze_nails", "max_qty": 12, "min_qty": 4, "weight": 1.4}])
+min_rolls = 4
+max_rolls = 7
+entries = Array[Dictionary]([{"item_id": &"core_wood", "max_qty": 12, "min_qty": 4, "weight": 2.6}, {"item_id": &"fine_wood", "max_qty": 8, "min_qty": 2, "weight": 2.2}, {"item_id": &"flint", "max_qty": 10, "min_qty": 3, "weight": 2.2}, {"item_id": &"bronze_nails", "max_qty": 16, "min_qty": 5, "weight": 2.0}, {"item_id": &"resin", "max_qty": 10, "min_qty": 3, "weight": 2.0}, {"item_id": &"coins", "max_qty": 40, "min_qty": 10, "weight": 2.5}, {"item_id": &"blueberry", "max_qty": 8, "min_qty": 3, "weight": 2.1}, {"item_id": &"carrot", "max_qty": 6, "min_qty": 2, "weight": 2.0}, {"item_id": &"queens_jam", "max_qty": 3, "min_qty": 1, "weight": 1.8}, {"item_id": &"deer_stew", "max_qty": 2, "min_qty": 1, "weight": 1.6}, {"item_id": &"flint_arrow", "max_qty": 18, "min_qty": 6, "weight": 2.2}, {"item_id": &"torch", "max_qty": 1, "min_qty": 1, "weight": 1.2}, {"item_id": &"bronze_buckler", "max_qty": 1, "min_qty": 1, "weight": 0.6}])

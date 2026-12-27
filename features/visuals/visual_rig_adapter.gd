@@ -170,6 +170,8 @@ static func resolve_gear_glb_path(item_id: StringName) -> String:
 	match item_id:
 		&"stone_axe":
 			return "res://assets/models/weapons/weapon_axe.glb"
+		&"stone_pickaxe":
+			return "res://assets/models/weapons/antler_pickaxe.glb"
 		&"wood_shield":
 			return "res://assets/models/weapons/shield_round.glb"
 		&"leather_helm":

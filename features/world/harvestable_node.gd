@@ -92,10 +92,10 @@ func _build_visual(accent: Color) -> void:
 	match kind:
 		NodeKind.TREE:
 			var cyl_shape: CylinderShape3D = CylinderShape3D.new()
-			cyl_shape.radius = 0.45
-			cyl_shape.height = 5.5
+			cyl_shape.radius = 0.50
+			cyl_shape.height = 8.5
 			col_shape.shape = cyl_shape
-			col_shape.position.y = 2.75
+			col_shape.position.y = 4.25
 
 			var tree_glb: String = "res://assets/models/world/trees/beech_tree.glb"
 			if display_name.contains("Pine") or display_name.contains("Fir"):

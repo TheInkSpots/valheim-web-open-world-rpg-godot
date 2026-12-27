@@ -623,3 +623,26 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_s3tc_bptc=true
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/multi_bounce_occlusion/enabled=true
+
+[shader_globals]
+
+player_position={
+"type": "vec3",
+"value": Vector3(0, -1000, 0)
+}
+wind_direction={
+"type": "vec2",
+"value": Vector2(0.7071, 0.7071)
+}
+wind_strength={
+"type": "float",
+"value": 0.55
+}
+sun_direction={
+"type": "vec3",
+"value": Vector3(0.45, 0.68, 0.57)
+}
+sun_color={
+"type": "color",
+"value": Color(1, 0.92, 0.78, 1)
+}

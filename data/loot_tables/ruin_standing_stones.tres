@@ -5,6 +5,6 @@
 [resource]
 script = ExtResource("1_lt")
 table_id = &"ruin_standing_stones"
-min_rolls = 2
-max_rolls = 4
-entries = Array[Dictionary]([{"item_id": &"amber", "max_qty": 3, "min_qty": 1, "weight": 2.5}, {"item_id": &"flint", "max_qty": 6, "min_qty": 2, "weight": 3.0}, {"item_id": &"leather_scraps", "max_qty": 5, "min_qty": 2, "weight": 2.5}, {"item_id": &"coins", "max_qty": 24, "min_qty": 6, "weight": 2.0}])
+min_rolls = 4
+max_rolls = 6
+entries = Array[Dictionary]([{"item_id": &"amber", "max_qty": 4, "min_qty": 1, "weight": 2.6}, {"item_id": &"amber_pearl", "max_qty": 3, "min_qty": 1, "weight": 1.8}, {"item_id": &"coins", "max_qty": 32, "min_qty": 8, "weight": 2.5}, {"item_id": &"flint", "max_qty": 8, "min_qty": 3, "weight": 2.4}, {"item_id": &"leather_scraps", "max_qty": 6, "min_qty": 2, "weight": 2.1}, {"item_id": &"deer_hide", "max_qty": 5, "min_qty": 2, "weight": 2.0}, {"item_id": &"resin", "max_qty": 8, "min_qty": 3, "weight": 2.0}, {"item_id": &"honey", "max_qty": 4, "min_qty": 1, "weight": 1.9}, {"item_id": &"blueberry", "max_qty": 6, "min_qty": 2, "weight": 1.8}, {"item_id": &"red_mushroom", "max_qty": 6, "min_qty": 2, "weight": 1.8}, {"item_id": &"flint_spear", "max_qty": 1, "min_qty": 1, "weight": 0.7}, {"item_id": &"leather_helm", "max_qty": 1, "min_qty": 1, "weight": 0.7}])

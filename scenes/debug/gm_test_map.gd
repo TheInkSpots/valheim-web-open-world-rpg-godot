@@ -22,6 +22,7 @@ class GMInteractProp extends StaticBody3D:
 
 
 var player: PlayerController
+var atmosphere_rig: OutdoorAtmosphereRig
 var build_system: BuildSystem
 var enemy_spawner: EnemySpawner
 var hud: GameHUD
@@ -63,6 +64,15 @@ func _ready() -> void:
 	_build_zone_f_water_and_biomes()
 	_build_zone_g_ranch_blood_and_rigs()
 	_build_zone_h_v7_wing()
+
+	WorldClock.time_updated.connect(_on_time_updated)
+	WorldClock.weather_changed.connect(_on_weather_changed)
+	WorldClock.wind_changed.connect(func(w_dir: Vector2, w_str: float) -> void:
+		var wet: float = 1.0 if WorldClock.is_raining_or_storm() else 0.0
+		PixelMaterialLibrary.sync_environment_shaders(w_dir, w_str, wet)
+	)
+	_on_time_updated(WorldClock.day_number, WorldClock.time_of_day, WorldClock.is_night())
+	_on_weather_changed(WorldClock.current_weather)
 
 	EventBus.crafting_station_interacted.connect(func(sid: StringName, sname: String, snode: Node, slv: int) -> void:
 		inventory_screen.open_for_station(sid, sname, snode as BuildPiece, slv)
@@ -158,22 +168,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _setup_env_and_floor() -> void:
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_energy = 1.3
-	add_child(sun)
+	atmosphere_rig = OutdoorAtmosphereRig.new()
+	atmosphere_rig.name = "OutdoorAtmosphereRig"
+	atmosphere_rig.sun_elevation_deg = 42.0
+	atmosphere_rig.sun_azimuth_deg = -32.0
+	atmosphere_rig.shadow_splits = 2
+	atmosphere_rig.fog_density = 0.0022
+	atmosphere_rig.fog_height_density = 0.008
+	add_child(atmosphere_rig)
 
-	var we: WorldEnvironment = WorldEnvironment.new()
-	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.68, 0.80)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.85, 0.88, 0.92)
-	env.ambient_light_energy = 0.72
-	we.environment = env
-	add_child(we)
+
+func _on_time_updated(_day: int, norm_time: float, is_night: bool) -> void:
+	if atmosphere_rig != null:
+		atmosphere_rig.apply_time_of_day(norm_time, WorldClock.get_sun_elevation_rad(), is_night)
+
+
+func _on_weather_changed(new_weather: WorldClock.WeatherState) -> void:
+	if atmosphere_rig != null:
+		atmosphere_rig.apply_weather(new_weather)
+	var wet: float = 1.0 if new_weather in [WorldClock.WeatherState.RAIN, WorldClock.WeatherState.THUNDERSTORM] else 0.0
+	PixelMaterialLibrary.sync_environment_shaders(WorldClock.wind_direction, WorldClock.wind_strength, wet)
 
 	# 120m x 120m high-contrast flat grid ground
 	var floor_body: StaticBody3D = StaticBody3D.new()
@@ -791,6 +805,22 @@ func _build_zone_h_v7_wing() -> void:
 	drop_pool.material_override = PixelMaterialLibrary.get_material(&"gm_drop_water", Color(0.12, 0.48, 0.78, 0.78))
 	add_child(drop_pool)
 	_make_sign(base + Vector3(6.0, 1.8, 17.5), "Water Drop Pool")
+
+	# 5. Live MultiMesh VegetationScatterer showcase (interactive player-bend grass patch)
+	var scatterer: VegetationScatterer = VegetationScatterer.new()
+	scatterer.name = "ZoneHGrassScatterer"
+	scatterer.position = base + Vector3(-11.0, 0.0, 15.0)
+	scatterer.instance_count = 140
+	scatterer.spawn_radius = 6.5
+	scatterer.max_slope_angle = 35.0
+	scatterer.scatter_seed = 4816
+	add_child(scatterer)
+	scatterer.call_deferred(&"scatter")
+	_make_sign(base + Vector3(-11.0, 2.2, 15.0), "Interactive Grass Patch")
+
+	var motes: AmbientMotesParticles = AmbientMotesParticles.new()
+	motes.follow_target = player
+	add_child(motes)
 
 
 func _make_sign(pos: Vector3, text_str: String) -> void:

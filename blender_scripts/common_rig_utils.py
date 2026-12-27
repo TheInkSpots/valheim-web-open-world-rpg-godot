@@ -15,7 +15,7 @@ import bpy
 import bmesh
 from mathutils import Vector, Matrix, Euler
 
-PROJECT_ROOT = "/Users/momo1971/valheim-web-open-world-rpg-godot"
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS_ROOT = os.path.join(PROJECT_ROOT, "assets", "models")
 
 

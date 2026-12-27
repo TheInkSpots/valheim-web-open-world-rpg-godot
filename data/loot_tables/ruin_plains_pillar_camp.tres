@@ -5,6 +5,6 @@
 [resource]
 script = ExtResource("1_lt")
 table_id = &"ruin_plains_pillar_camp"
-min_rolls = 3
-max_rolls = 6
-entries = Array[Dictionary]([{"item_id": &"black_metal_scrap", "max_qty": 8, "min_qty": 3, "weight": 3.0}, {"item_id": &"needle", "max_qty": 6, "min_qty": 2, "weight": 2.2}, {"item_id": &"coins", "max_qty": 90, "min_qty": 25, "weight": 2.8}, {"item_id": &"barley", "max_qty": 8, "min_qty": 3, "weight": 2.5}, {"item_id": &"flax", "max_qty": 8, "min_qty": 3, "weight": 2.5}])
+min_rolls = 4
+max_rolls = 7
+entries = Array[Dictionary]([{"item_id": &"black_metal_scrap", "max_qty": 8, "min_qty": 3, "weight": 2.6}, {"item_id": &"needle", "max_qty": 8, "min_qty": 2, "weight": 2.2}, {"item_id": &"coins", "max_qty": 100, "min_qty": 30, "weight": 2.6}, {"item_id": &"ruby", "max_qty": 4, "min_qty": 1, "weight": 1.9}, {"item_id": &"barley", "max_qty": 10, "min_qty": 3, "weight": 2.3}, {"item_id": &"barley_flour", "max_qty": 6, "min_qty": 2, "weight": 1.9}, {"item_id": &"flax", "max_qty": 10, "min_qty": 3, "weight": 2.3}, {"item_id": &"linen_thread", "max_qty": 6, "min_qty": 2, "weight": 1.8}, {"item_id": &"cloudberry", "max_qty": 10, "min_qty": 4, "weight": 2.2}, {"item_id": &"lox_meat_pie", "max_qty": 2, "min_qty": 1, "weight": 1.5}, {"item_id": &"cooked_lox_meat", "max_qty": 3, "min_qty": 1, "weight": 1.7}, {"item_id": &"frost_arrow", "max_qty": 20, "min_qty": 6, "weight": 2.0}, {"item_id": &"fine_wood", "max_qty": 10, "min_qty": 4, "weight": 1.8}])
