@@ -688,6 +688,54 @@ msgstr ""
 msgid "LOADING_TITLE"
 msgstr ""
 
+#. JOINING MULTIPLAYER WORLD
+msgid "LOADING_JOIN_TITLE"
+msgstr ""
+
+#. Connecting to Host in '%s' (NAT/ICE handshake)... (%ds)
+msgid "LOADING_JOIN_STAGE_P2P_FMT"
+msgstr ""
+
+#. Connected to Host! Syncing world data...
+msgid "LOADING_JOIN_STAGE_SYNC"
+msgstr ""
+
+#. World synced! Entering Midgard...
+msgid "LOADING_JOIN_STAGE_ENTER"
+msgstr ""
+
+#. Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host.
+msgid "NET_ERR_NAT_BLOCKED"
+msgstr ""
+
+#. P2P connection timed out (NAT/firewall blocked direct connection to Host). Try having the other player host.
+msgid "NET_ERR_P2P_TIMEOUT"
+msgstr ""
+
+#. Connection to server timed out. Returning to main menu.
+msgid "NET_ERR_WS_TIMEOUT"
+msgstr ""
+
+#. Connected to Host, but world data sync timed out. Returning to main menu.
+msgid "NET_ERR_WORLD_SYNC_TIMEOUT"
+msgstr ""
+
+#. Disconnected from Host. Returned to main menu.
+msgid "NET_ERR_HOST_DISCONNECTED"
+msgstr ""
+
+#. Lost P2P connection to Host (network/NAT error). Returned to main menu.
+msgid "NET_ERR_HOST_LOST_NAT"
+msgstr ""
+
+#. Signaling connection lost before P2P handshake completed.
+msgid "NET_ERR_SIGNALING_LOST"
+msgstr ""
+
+#. Connection to Host failed. Returning to main menu.
+msgid "NET_ERR_CONNECTION_FAILED"
+msgstr ""
+
 #. Tip: %s
 msgid "LOADING_TIP_FMT"
 msgstr ""
@@ -3330,4 +3378,100 @@ msgstr ""
 
 #. Cooking Station — Needs a lit Campfire below!
 msgid "INTERACT_COOK_NEED_FIRE"
+msgstr ""
+
+#. Torch
+msgid "ITEM_TORCH"
+msgstr ""
+
+#. +%d %s
+msgid "NOTIFY_PICKED_UP_FMT"
+msgstr ""
+
+#. Refreshed %s
+msgid "NOTIFY_FOOD_REFRESHED_FMT"
+msgstr ""
+
+#. You are already full of %s!
+msgid "NOTIFY_FOOD_ALREADY_FULL_FMT"
+msgstr ""
+
+#. All 3 food slots are full! Wait until a food timer blinks (<50%).
+msgid "NOTIFY_FOOD_SLOTS_FULL"
+msgstr ""
+
+#. , +%d Eitr
+msgid "NOTIFY_FOOD_EITR_FMT"
+msgstr ""
+
+#. Ate %s (+%d HP, +%d Stam%s)
+msgid "NOTIFY_FOOD_ATE_FMT"
+msgstr ""
+
+#. %s broke! Repair it for free at a Crafting Station.
+msgid "NOTIFY_ITEM_BROKE_FMT"
+msgstr ""
+
+#. Upgraded %s to ★%d!
+msgid "NOTIFY_ITEM_UPGRADED_FMT"
+msgstr ""
+
+#. Inventory full — make room to unequip!
+msgid "NOTIFY_INV_FULL_UNEQUIP"
+msgstr ""
+
+#. Inventory full — make room before crafting!
+msgid "NOTIFY_INV_FULL_CRAFT"
+msgstr ""
+
+#. Inventory full!
+msgid "NOTIFY_INV_FULL"
+msgstr ""
+
+#. Crafted %s x%d
+msgid "NOTIFY_CRAFTED_FMT"
+msgstr ""
+
+#. Requires %s within 20m!
+msgid "NOTIFY_NEED_STATION_FMT"
+msgstr ""
+
+#. Missing materials for %s!
+msgid "NOTIFY_MISSING_MATS_FMT"
+msgstr ""
+
+#. Ships must be placed in deep water!
+msgid "NOTIFY_SHIP_DEEP_WATER"
+msgstr ""
+
+#. Launched %s! Press [E] at the helm to sail.
+msgid "NOTIFY_SHIP_LAUNCHED_FMT"
+msgstr ""
+
+#. Took %s from Cooking Station!
+msgid "NOTIFY_COOK_TOOK_FMT"
+msgstr ""
+
+#. Cooking Station is full (2/2)!
+msgid "NOTIFY_COOK_FULL"
+msgstr ""
+
+#. Cooking %s...
+msgid "NOTIFY_COOK_STARTED_FMT"
+msgstr ""
+
+#. No raw meat to cook!
+msgid "NOTIFY_COOK_NO_MEAT"
+msgstr ""
+
+#. Collected %dx Honey!
+msgid "NOTIFY_COLLECTED_HONEY_FMT"
+msgstr ""
+
+#. This rock spot is mined out — try mining nearby!
+msgid "NOTIFY_ROCK_DEPLETED"
+msgstr ""
+
+#. Stone Pickaxe
+msgid "ITEM_STONE_PICKAXE"
 msgstr ""

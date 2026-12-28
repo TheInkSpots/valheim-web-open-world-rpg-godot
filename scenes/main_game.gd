@@ -34,6 +34,7 @@ var _active_ships: Dictionary = {} # ship_uid (String) -> ShipController
 var _last_ship_states: Dictionary = {} # ship_uid (String) -> Dictionary
 var _ship_sync_timer: float = 0.0
 var _autosave_timer: float = 0.0
+var _returning_to_menu: bool = false
 
 
 func _ready() -> void:
@@ -77,6 +78,8 @@ func _ready() -> void:
 	NetworkManager.ship_snapshot_received.connect(_on_ship_snapshot_received)
 	NetworkManager.ship_control_requested.connect(_on_ship_control_requested)
 	NetworkManager.full_world_state_requested.connect(_on_full_world_state_requested)
+	NetworkManager.host_connection_lost.connect(_on_host_connection_lost)
+	NetworkManager.join_failed.connect(_on_host_connection_lost)
 	WebPlatformBridge.pointer_lock_changed.connect(_on_pointer_lock_changed)
 
 	_on_peer_list_changed(NetworkManager.connected_peers)
@@ -96,8 +99,27 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if NetworkManager.host_connection_lost.is_connected(_on_host_connection_lost):
+		NetworkManager.host_connection_lost.disconnect(_on_host_connection_lost)
+	if NetworkManager.join_failed.is_connected(_on_host_connection_lost):
+		NetworkManager.join_failed.disconnect(_on_host_connection_lost)
 	DungeonPortal.reset_runtime_state()
 	WebPlatformBridge.set_leave_guard(false)
+
+
+func _on_host_connection_lost(reason: String) -> void:
+	if _returning_to_menu or not is_inside_tree():
+		return
+	_returning_to_menu = true
+	if player != null and is_instance_valid(player):
+		GameSession.save_character_now(player)
+	if not reason.is_empty():
+		NetworkManager.pending_menu_notice = reason
+	WebPlatformBridge.release_pointer_lock()
+	WebPlatformBridge.set_leave_guard(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if get_tree() != null:
+		get_tree().change_scene_to_file(GameSession.MAIN_MENU_SCENE)
 
 
 func _ensure_initial_pointer_lock() -> void:

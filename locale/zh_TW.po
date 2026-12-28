@@ -688,6 +688,54 @@ msgstr "背包"
 msgid "LOADING_TITLE"
 msgstr "進入米德加德"
 
+#. JOINING MULTIPLAYER WORLD
+msgid "LOADING_JOIN_TITLE"
+msgstr "正在加入多人世界"
+
+#. Connecting to Host in '%s' (NAT/ICE handshake)... (%ds)
+msgid "LOADING_JOIN_STAGE_P2P_FMT"
+msgstr "正在連線至「%s」房主 (NAT/ICE 交握)... (%d秒)"
+
+#. Connected to Host! Syncing world data...
+msgid "LOADING_JOIN_STAGE_SYNC"
+msgstr "已連線至房主！正在同步世界資料..."
+
+#. World synced! Entering Midgard...
+msgid "LOADING_JOIN_STAGE_ENTER"
+msgstr "世界同步完成！正在進入米德加德..."
+
+#. Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host.
+msgid "NET_ERR_NAT_BLOCKED"
+msgstr "無法加入房主（NAT/防火牆阻擋了 WebRTC P2P 連線），請嘗試由另一位玩家開房。"
+
+#. P2P connection timed out (NAT/firewall blocked direct connection to Host). Try having the other player host.
+msgid "NET_ERR_P2P_TIMEOUT"
+msgstr "P2P 連線逾時（NAT/防火牆阻擋了與房主的直連），請嘗試由另一位玩家開房。"
+
+#. Connection to server timed out. Returning to main menu.
+msgid "NET_ERR_WS_TIMEOUT"
+msgstr "連線至伺服器逾時，已返回主選單。"
+
+#. Connected to Host, but world data sync timed out. Returning to main menu.
+msgid "NET_ERR_WORLD_SYNC_TIMEOUT"
+msgstr "已連線至房主，但世界資料同步逾時，已返回主選單。"
+
+#. Disconnected from Host. Returned to main menu.
+msgid "NET_ERR_HOST_DISCONNECTED"
+msgstr "已與房主斷線，返回主選單。"
+
+#. Lost P2P connection to Host (network/NAT error). Returned to main menu.
+msgid "NET_ERR_HOST_LOST_NAT"
+msgstr "與房主的 P2P 連線中斷（網路/NAT 異常），已返回主選單。"
+
+#. Signaling connection lost before P2P handshake completed.
+msgid "NET_ERR_SIGNALING_LOST"
+msgstr "在 P2P 交握完成前信令連線中斷。"
+
+#. Connection to Host failed. Returning to main menu.
+msgid "NET_ERR_CONNECTION_FAILED"
+msgstr "連線至房主失敗，返回主選單。"
+
 #. Tip: %s
 msgid "LOADING_TIP_FMT"
 msgstr "提示: %s"
@@ -3364,7 +3412,7 @@ msgstr "已食用 %s (+%d 生命、+%d 體力%s)"
 msgid "NOTIFY_ITEM_BROKE_FMT"
 msgstr "%s 已損壞！請在工作台免費修理。"
 
-#. Upgraded %s to Lv.%d!
+#. Upgraded %s to ★%d!
 msgid "NOTIFY_ITEM_UPGRADED_FMT"
 msgstr "已將 %s 強化至 ★%d！"
 

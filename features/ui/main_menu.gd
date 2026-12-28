@@ -45,6 +45,7 @@ var _host_load_saved: bool = false
 var _audio_unlocked: bool = false
 var _is_muted: bool = false
 var _is_transitioning: bool = false
+var _transition_tween: Tween = null
 var _settings_cache: Dictionary = {}
 
 
@@ -60,6 +61,11 @@ func _ready() -> void:
 	_build_backdrop()
 	_build_ui_overlay()
 	_apply_launch_query_params()
+	var pending_notice: String = NetworkManager.consume_pending_menu_notice()
+	if not pending_notice.is_empty() and _status_label != null:
+		_status_is_default = false
+		_status_label.modulate = Color(1.0, 0.45, 0.38)
+		_status_label.text = pending_notice
 	_refresh_continue_state()
 	_wire_network_signals()
 	EventBus.language_changed.connect(_on_language_changed)
@@ -76,6 +82,8 @@ func _exit_tree() -> void:
 		NetworkManager.signaling_room_ready.disconnect(_on_signaling_room_ready)
 	if NetworkManager.signaling_failed.is_connected(_on_signaling_failed):
 		NetworkManager.signaling_failed.disconnect(_on_signaling_failed)
+	if NetworkManager.join_failed.is_connected(_on_join_failed):
+		NetworkManager.join_failed.disconnect(_on_join_failed)
 	if NetworkManager.tunnel_test_completed.is_connected(_on_tunnel_test_completed):
 		NetworkManager.tunnel_test_completed.disconnect(_on_tunnel_test_completed)
 
@@ -159,7 +167,7 @@ func _build_ui_overlay() -> void:
 	overlay.add_child(top_bar)
 
 	var ver_lbl: Label = Label.new()
-	ver_lbl.text = "v17 WebGL2"
+	ver_lbl.text = "v17.5 WebGL2"
 	ver_lbl.add_theme_font_size_override("font_size", 11)
 	ver_lbl.modulate = Color(0.82, 0.78, 0.68, 0.85)
 	top_bar.add_child(ver_lbl)
@@ -411,11 +419,11 @@ func _build_ui_overlay() -> void:
 
 	_loading_screen = LoadingScreen.new()
 	_loading_screen.load_failed.connect(func(reason: String) -> void:
-		_is_transitioning = false
-		_fade_rect.visible = false
-		_status_label.modulate = Color(1.0, 0.44, 0.36)
-		_status_label.text = reason
+		if NetworkManager.is_joining_host():
+			NetworkManager.disconnect_session()
+		_abort_transition_to_menu(reason, true)
 	)
+	_loading_screen.join_cancelled.connect(_on_loading_join_cancelled)
 	overlay.add_child(_loading_screen)
 
 	_fade_rect = ColorRect.new()
@@ -535,6 +543,7 @@ func _wire_network_signals() -> void:
 	NetworkManager.connection_status_changed.connect(_on_net_status)
 	NetworkManager.signaling_room_ready.connect(_on_signaling_room_ready)
 	NetworkManager.signaling_failed.connect(_on_signaling_failed)
+	NetworkManager.join_failed.connect(_on_join_failed)
 	NetworkManager.tunnel_test_completed.connect(_on_tunnel_test_completed)
 
 
@@ -761,14 +770,41 @@ func _on_signaling_room_ready(is_host: bool, _r_code: String, _r_id: String) -> 
 			ProfileStore.save_world_meta(SaveManager.active_world_name, _active_seed_text, ProfileStore.active_world_modifiers, 1, 0)
 			ProfileStore.save_last_session(ProfileStore.active_character_id, SaveManager.active_world_name)
 		_host_load_saved = false
-	_begin_world_transition("res://scenes/main_game.tscn")
+	_begin_world_transition("res://scenes/main_game.tscn", not is_host)
 
 
 func _on_signaling_failed(reason: String) -> void:
+	_abort_transition_to_menu(reason, true)
+
+
+func _on_join_failed(reason: String) -> void:
+	NetworkManager.consume_pending_menu_notice()
+	_abort_transition_to_menu(reason, true)
+
+
+func _on_loading_join_cancelled() -> void:
+	NetworkManager.disconnect_session()
+	_abort_transition_to_menu(tr("MENU_STATUS_CANCELLED"), false)
+
+
+func _abort_transition_to_menu(reason: String, is_error: bool = true) -> void:
+	if _transition_tween != null and _transition_tween.is_valid():
+		_transition_tween.kill()
+	_transition_tween = null
+	_is_transitioning = false
+	if _loading_screen != null:
+		_loading_screen.cancel_loading()
+	if _fade_rect != null:
+		_fade_rect.visible = false
+	if _backdrop != null:
+		_backdrop.cancel_push_in()
 	WebPlatformBridge.release_pointer_lock()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_set_connecting_state(false, "")
-	_status_label.modulate = Color(1.0, 0.45, 0.38)
-	_status_label.text = reason
+	if _status_label != null and not reason.is_empty():
+		_status_is_default = false
+		_status_label.modulate = Color(1.0, 0.45, 0.38) if is_error else Color(0.76, 0.90, 0.78)
+		_status_label.text = reason
 
 
 func _on_host_ws_panel(wname: String, seed_txt: String, room_code: String, modifiers: Dictionary, is_load: bool = false) -> void:
@@ -803,7 +839,8 @@ func _on_join_ws_panel(ws_url: String) -> void:
 		WebPlatformBridge.request_pointer_lock()
 	_resolve_player_name()
 	if NetworkManager.join_websocket_server(ws_url) == OK:
-		_begin_world_transition("res://scenes/main_game.tscn")
+		_set_connecting_state(true, tr("MENU_STATUS_CONNECTING_FMT") % ws_url)
+		_begin_world_transition("res://scenes/main_game.tscn", true)
 
 
 func _on_net_status(status_text: String, _connected: bool) -> void:
@@ -811,7 +848,7 @@ func _on_net_status(status_text: String, _connected: bool) -> void:
 		_status_label.text = status_text
 
 
-func _begin_world_transition(scene_path: String) -> void:
+func _begin_world_transition(scene_path: String, require_network_sync: bool = false) -> void:
 	if _is_transitioning:
 		return
 	_is_transitioning = true
@@ -819,10 +856,13 @@ func _begin_world_transition(scene_path: String) -> void:
 		_backdrop.begin_push_in()
 	_fade_rect.visible = true
 	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	var tw: Tween = create_tween()
-	tw.tween_property(_fade_rect, "color:a", 1.0, 0.50).set_trans(Tween.TRANS_SINE)
-	tw.finished.connect(func() -> void:
-		_loading_screen.begin_async_load(scene_path)
+	_transition_tween = create_tween()
+	_transition_tween.tween_property(_fade_rect, "color:a", 1.0, 0.50).set_trans(Tween.TRANS_SINE)
+	_transition_tween.finished.connect(func() -> void:
+		_transition_tween = null
+		if not _is_transitioning:
+			return
+		_loading_screen.begin_async_load(scene_path, require_network_sync)
 	)
 
 

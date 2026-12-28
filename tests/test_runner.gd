@@ -45,6 +45,7 @@ func _run_all_tests() -> void:
 	await _test_v13_features()
 	await _test_v16_shaders_and_atmosphere()
 	await _test_v17_features()
+	await _test_p2p_join_gate_and_redirect()
 
 	print("=== Results: %d passed, %d failed ===" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -3883,6 +3884,124 @@ func _test_v17_features() -> void:
 	bs.queue_free()
 	p.queue_free()
 	await get_tree().process_frame
+
+
+func _test_p2p_join_gate_and_redirect() -> void:
+	var join_fails: Array[String] = []
+	var host_lost: Array[String] = []
+	var meta_syncs: Array[bool] = []
+	var on_jf: Callable = func(r: String) -> void: join_fails.append(r)
+	var on_hl: Callable = func(r: String) -> void: host_lost.append(r)
+	var on_ms: Callable = func() -> void: meta_syncs.append(true)
+	NetworkManager.join_failed.connect(on_jf)
+	NetworkManager.host_connection_lost.connect(on_hl)
+	NetworkManager.world_meta_synced.connect(on_ms)
+
+	# 1. Guest 'joined' enters handshake state and timeout triggers join_failed + disconnect + pending_menu_notice
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = ""
+	NetworkManager.call(&"_handle_signaling_message", {"type": "joined", "room": "NATTEST", "roomId": "RM-NAT01", "id": 2})
+	NetworkManager.set(&"_pending_join_fail_reason", "") # Simulate browser where WebRTC init succeeded but NAT blocks ICE
+	var in_handshake: bool = (
+		NetworkManager.is_joining_host()
+		and not NetworkManager.is_world_authority()
+		and not NetworkManager.is_world_meta_synced()
+	)
+	NetworkManager.call(&"_tick_join_handshake", NetworkManager.P2P_JOIN_TIMEOUT_SEC + 0.1)
+	var timeout_ok: bool = (
+		in_handshake
+		and join_fails.size() == 1
+		and not NetworkManager.is_joining_host()
+		and not NetworkManager.is_multiplayer_active
+		and NetworkManager.pending_menu_notice == join_fails[0]
+		and join_fails[0].contains("NAT")
+	)
+	_assert(timeout_ok, "P2P Join Gate #1: NAT timeout emits join_failed, disconnects session, and stores pending_menu_notice")
+
+	# 2. host_disconnected during join fails immediately; after _rpc_sync_world_meta it emits host_connection_lost
+	join_fails.clear()
+	host_lost.clear()
+	meta_syncs.clear()
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = ""
+	NetworkManager.call(&"_handle_signaling_message", {"type": "joined", "room": "NATTEST", "roomId": "RM-NAT02", "id": 2})
+	NetworkManager.set(&"_pending_join_fail_reason", "")
+	NetworkManager.call(&"_handle_signaling_message", {"type": "host_disconnected"})
+	var dc_during_join_ok: bool = join_fails.size() == 1 and not NetworkManager.is_joining_host() and not NetworkManager.is_multiplayer_active
+
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = ""
+	NetworkManager.call(&"_handle_signaling_message", {"type": "joined", "room": "NATTEST", "roomId": "RM-NAT03", "id": 2})
+	NetworkManager.set(&"_pending_join_fail_reason", "")
+	NetworkManager.call(&"_rpc_sync_world_meta", 123456, "Midgard", {"world_id": "wid_nat_test"}, {})
+	var synced_ok: bool = (
+		NetworkManager.is_world_meta_synced()
+		and not NetworkManager.is_joining_host()
+		and meta_syncs.size() == 1
+	)
+	NetworkManager.call(&"_handle_signaling_message", {"type": "host_disconnected"})
+	var lost_after_sync_ok: bool = (
+		host_lost.size() == 1
+		and not NetworkManager.is_multiplayer_active
+		and NetworkManager.pending_menu_notice == host_lost[0]
+	)
+	_assert(dc_during_join_ok and synced_ok and lost_after_sync_ok, "P2P Join Gate #2: world_meta sync clears join gate & host disconnect triggers join_failed/host_connection_lost")
+
+	# 3. LoadingScreen gates entry on network sync & MainMenu redirects cleanly back on join_failed
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = ""
+	var mm: Control = (load("res://features/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	add_child(mm)
+	await get_tree().process_frame
+	NetworkManager.call(&"_handle_signaling_message", {"type": "joined", "room": "NATTEST", "roomId": "RM-NAT04", "id": 2})
+	NetworkManager.set(&"_pending_join_fail_reason", "")
+	var ls: LoadingScreen = mm.get(&"_loading_screen") as LoadingScreen
+	ls.begin_async_load("res://scenes/main_game.tscn", true)
+	mm.set(&"_is_transitioning", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var waiting_ok: bool = (
+		ls.visible
+		and ls.is_waiting_for_network()
+		and ls._cancel_btn != null
+		and ls._cancel_btn.visible
+		and mm.is_inside_tree()
+	)
+	# Now trigger NAT timeout while LoadingScreen is waiting
+	NetworkManager.call(&"_tick_join_handshake", NetworkManager.P2P_JOIN_TIMEOUT_SEC + 0.1)
+	await get_tree().process_frame
+	var status_lbl: Label = mm.get(&"_status_label") as Label
+	var join_btn: Button = mm.get(&"_join_p2p_btn") as Button
+	var redirect_ok: bool = (
+		not ls.visible
+		and not ls.is_loading()
+		and not bool(mm.get(&"_is_transitioning"))
+		and status_lbl != null
+		and status_lbl.text.contains("NAT")
+		and join_btn != null
+		and not join_btn.disabled
+	)
+	mm.queue_free()
+	await get_tree().process_frame
+	_assert(waiting_ok and redirect_ok, "P2P Join Gate #3: LoadingScreen holds guest with joining bar/Cancel and returns to MainMenu with NAT notice on failure")
+
+	# 4. MainMenu._ready() consumes and displays pending_menu_notice after in-game redirect
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = "Lost P2P connection to Host (NAT test)."
+	var mm2: Control = (load("res://features/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	add_child(mm2)
+	await get_tree().process_frame
+	var status2: Label = mm2.get(&"_status_label") as Label
+	var notice_ok: bool = status2 != null and status2.text == "Lost P2P connection to Host (NAT test)." and NetworkManager.pending_menu_notice.is_empty()
+	mm2.queue_free()
+	await get_tree().process_frame
+	_assert(notice_ok, "P2P Join Gate #4: MainMenu displays & clears pending_menu_notice after in-game disconnect redirect")
+
+	NetworkManager.join_failed.disconnect(on_jf)
+	NetworkManager.host_connection_lost.disconnect(on_hl)
+	NetworkManager.world_meta_synced.disconnect(on_ms)
+	NetworkManager.disconnect_session()
+	NetworkManager.pending_menu_notice = ""
 
 
 func _make_key_ev(kc: Key, ctrl: bool, meta: bool, alt: bool) -> InputEventKey:

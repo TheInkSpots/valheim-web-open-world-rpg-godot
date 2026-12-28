@@ -27,6 +27,8 @@ const ROSTER_SYNC_INTERVAL: float = 2.0
 const CLOCK_SYNC_INTERVAL: float = 5.0
 const SIGNALING_KEEPALIVE_SEC: float = 25.0
 const SIGNALING_CONNECT_TIMEOUT_SEC: float = 10.0
+const P2P_JOIN_TIMEOUT_SEC: float = 15.0
+const WEBRTC_DISCONNECT_GRACE_SEC: float = 4.0
 const MAX_STATE_RPC_PER_SECOND: int = 35
 const MAX_ACTION_RPC_PER_SECOND: int = 45
 const MAX_CHAT_HISTORY: int = 100
@@ -128,6 +130,9 @@ signal room_hosted(room_code: String, signaling_url: String)
 signal debug_log_added(line: String)
 signal signaling_room_ready(is_host: bool, room_code: String, room_id: String)
 signal signaling_failed(reason: String)
+signal world_meta_synced()
+signal join_failed(reason: String)
+signal host_connection_lost(reason: String)
 signal tunnel_test_completed(ok: bool, message: String)
 signal enemy_snapshot_received(enemies: Array, is_full_sync: bool)
 signal enemy_event_received(event_type: StringName, payload: Dictionary)
@@ -155,6 +160,7 @@ var connected_peers: Dictionary = {} # peer_id (int) -> {"id": int, "name": Stri
 var chat_history: Array[Dictionary] = []
 var sleeping_peers: Dictionary = {} # peer_id (int) -> bool
 var debug_logs: PackedStringArray = PackedStringArray()
+var pending_menu_notice: String = ""
 
 var _state_rate_counts: Dictionary = {} # peer_id -> int
 var _action_rate_counts: Dictionary = {} # peer_id -> int
@@ -176,6 +182,11 @@ var _last_sent_public_status: Dictionary = {}
 var _last_sent_state_flags: int = -1
 var _pending_terrain_ready: bool = false
 var _local_proj_seq: int = 0
+var _joining_host: bool = false
+var _join_elapsed: float = 0.0
+var _world_meta_synced: bool = false
+var _host_disconnected_timer: float = 0.0
+var _pending_join_fail_reason: String = ""
 
 # WebRTC P2P signaling state
 var _sig_ws: WebSocketPeer = null
@@ -216,6 +227,7 @@ func _process(delta: float) -> void:
 
 	_poll_signaling(delta)
 	_tick_ice_flush_timers(delta)
+	_tick_join_handshake(delta)
 
 	if is_multiplayer_active and multiplayer.multiplayer_peer != null and multiplayer.is_server():
 		if not _hydration_wait_timers.is_empty():
@@ -246,6 +258,8 @@ func _process(delta: float) -> void:
 func is_world_authority() -> bool:
 	if not is_multiplayer_active:
 		return true
+	if _joining_host:
+		return false
 	if local_peer_id > 1:
 		return false
 	if multiplayer.multiplayer_peer == null:
@@ -259,6 +273,77 @@ func _is_peer_connected() -> bool:
 		and multiplayer.multiplayer_peer != null
 		and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 	)
+
+
+func is_joining_host() -> bool:
+	return _joining_host
+
+
+func is_p2p_peer_connected() -> bool:
+	return _is_peer_connected()
+
+
+func is_world_meta_synced() -> bool:
+	return _world_meta_synced
+
+
+func get_join_timeout_ratio() -> float:
+	if P2P_JOIN_TIMEOUT_SEC <= 0.0:
+		return 1.0
+	return clampf(_join_elapsed / P2P_JOIN_TIMEOUT_SEC, 0.0, 1.0)
+
+
+func get_join_time_remaining() -> float:
+	return maxf(0.0, P2P_JOIN_TIMEOUT_SEC - _join_elapsed)
+
+
+func consume_pending_menu_notice() -> String:
+	var msg: String = pending_menu_notice
+	pending_menu_notice = ""
+	return msg
+
+
+func _tr_net(key: String, fallback: String) -> String:
+	return LocaleManager.tr_key_or(key, fallback)
+
+
+func _tick_join_handshake(delta: float) -> void:
+	if not _joining_host:
+		return
+	if not _pending_join_fail_reason.is_empty():
+		var pending_reason: String = _pending_join_fail_reason
+		_pending_join_fail_reason = ""
+		_fail_join(pending_reason)
+		return
+	_join_elapsed += delta
+	if _join_elapsed >= P2P_JOIN_TIMEOUT_SEC:
+		if not _is_peer_connected():
+			if transport_mode == TransportMode.WEBRTC_P2P:
+				_fail_join(_tr_net("NET_ERR_P2P_TIMEOUT", "P2P connection timed out (NAT/firewall blocked direct connection to Host). Try having the other player host."))
+			else:
+				_fail_join(_tr_net("NET_ERR_WS_TIMEOUT", "Connection to server timed out. Returning to main menu."))
+		else:
+			_fail_join(_tr_net("NET_ERR_WORLD_SYNC_TIMEOUT", "Connected to Host, but world data sync timed out. Returning to main menu."))
+
+
+func _fail_join(reason: String) -> void:
+	if not _joining_host and not is_multiplayer_active:
+		return
+	_log_debug("ERROR", "Join failed: %s" % reason)
+	disconnect_session()
+	pending_menu_notice = reason
+	connection_status_changed.emit(reason, false)
+	join_failed.emit(reason)
+
+
+func _handle_host_lost(reason: String) -> void:
+	if not is_multiplayer_active or is_world_authority():
+		return
+	_log_debug("ERROR", "Host connection lost: %s" % reason)
+	disconnect_session()
+	pending_menu_notice = reason
+	connection_status_changed.emit(reason, false)
+	host_connection_lost.emit(reason)
 
 
 static func normalize_signaling_url(raw_url: String) -> String:
@@ -411,6 +496,7 @@ func get_transport_label() -> String:
 
 func start_single_player() -> void:
 	disconnect_session()
+	pending_menu_notice = ""
 	transport_mode = TransportMode.SINGLE_PLAYER
 	is_multiplayer_active = false
 	local_peer_id = 1
@@ -437,6 +523,7 @@ func quick_play_webrtc_room(raw_signaling_url: String, room_label: String = DEFA
 func _connect_signaling(raw_url: String, room_label: String) -> Error:
 	var role: String = _pending_role
 	disconnect_session()
+	pending_menu_notice = ""
 	_pending_role = role
 
 	var norm_url: String = normalize_signaling_url(raw_url)
@@ -473,6 +560,7 @@ func _connect_signaling(raw_url: String, room_label: String) -> Error:
 
 func host_websocket_server(port: int = DEFAULT_WS_PORT, room_label: String = "") -> Error:
 	disconnect_session()
+	pending_menu_notice = ""
 	var peer: WebSocketMultiplayerPeer = WebSocketMultiplayerPeer.new()
 	var err: Error = peer.create_server(port)
 	if err != OK:
@@ -491,6 +579,7 @@ func host_websocket_server(port: int = DEFAULT_WS_PORT, room_label: String = "")
 
 func join_websocket_server(url: String) -> Error:
 	disconnect_session()
+	pending_menu_notice = ""
 	var target_url: String = url.strip_edges()
 	if target_url.is_empty():
 		target_url = "ws://127.0.0.1:%d" % DEFAULT_WS_PORT
@@ -504,11 +593,24 @@ func join_websocket_server(url: String) -> Error:
 	multiplayer.multiplayer_peer = peer
 	transport_mode = TransportMode.WEBSOCKET
 	is_multiplayer_active = true
+	local_peer_id = 0
+	_joining_host = true
+	_join_elapsed = 0.0
+	_world_meta_synced = false
+	_host_disconnected_timer = 0.0
+	_pending_join_fail_reason = ""
 	connection_status_changed.emit("Connecting to %s..." % target_url, false)
 	return OK
 
 
 func disconnect_session() -> void:
+	_joining_host = false
+	_join_elapsed = 0.0
+	_world_meta_synced = false
+	_host_disconnected_timer = 0.0
+	_pending_join_fail_reason = ""
+	is_multiplayer_active = false
+	transport_mode = TransportMode.SINGLE_PLAYER
 	_cleanup_diag_http()
 	if _sig_ws != null:
 		_sig_ws.close()
@@ -531,8 +633,6 @@ func disconnect_session() -> void:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 
-	is_multiplayer_active = false
-	transport_mode = TransportMode.SINGLE_PLAYER
 	room_id = ""
 	local_peer_id = 1
 	_force_immediate_sync = false
@@ -1652,7 +1752,12 @@ func _rpc_sync_world_meta(world_seed: int, world_name: String, world_meta: Dicti
 	if not clock_data.is_empty():
 		WorldClock.deserialize(clock_data)
 		world_clock_synced.emit(clock_data)
+	_world_meta_synced = true
+	_joining_host = false
+	_join_elapsed = 0.0
+	_host_disconnected_timer = 0.0
 	_pending_terrain_ready = true
+	world_meta_synced.emit()
 	EventBus.game_started.emit(world_seed, world_name)
 
 
@@ -1887,18 +1992,36 @@ func _append_chat_entry(entry: Dictionary) -> void:
 
 func _poll_signaling(delta: float) -> void:
 	if transport_mode == TransportMode.WEBRTC_P2P and not _rtc_peers.is_empty():
+		var is_guest: bool = not is_world_authority()
 		for pid_var: Variant in _rtc_peers.keys():
 			var pid: int = int(pid_var)
-			var conn: WebRTCPeerConnection = _rtc_peers[pid] as WebRTCPeerConnection
+			var conn: WebRTCPeerConnection = _rtc_peers.get(pid, null) as WebRTCPeerConnection
 			if conn == null:
 				continue
 			var st: int = int(conn.get_connection_state())
 			if st != int(_rtc_last_states.get(pid, -1)):
 				_rtc_last_states[pid] = st
-				if st == WebRTCPeerConnection.STATE_FAILED or st == WebRTCPeerConnection.STATE_DISCONNECTED:
+				if st == WebRTCPeerConnection.STATE_FAILED or st == WebRTCPeerConnection.STATE_DISCONNECTED or st == WebRTCPeerConnection.STATE_CLOSED:
 					_log_debug("ERROR", "WebRTC P2P Peer #%d state=%d (NAT/firewall may require TURN)" % [pid, st])
 					if st == WebRTCPeerConnection.STATE_FAILED:
 						_append_system_chat("WebRTC P2P connection to Peer #%d failed (NAT/firewall blocked direct UDP)." % pid)
+			if is_guest and pid == 1:
+				if st == WebRTCPeerConnection.STATE_FAILED or st == WebRTCPeerConnection.STATE_CLOSED:
+					if _joining_host:
+						_fail_join(_tr_net("NET_ERR_NAT_BLOCKED", "Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host."))
+					else:
+						_handle_host_lost(_tr_net("NET_ERR_HOST_LOST_NAT", "Lost P2P connection to Host (network/NAT error). Returned to main menu."))
+					return
+				elif st == WebRTCPeerConnection.STATE_DISCONNECTED:
+					_host_disconnected_timer += delta
+					if _host_disconnected_timer >= WEBRTC_DISCONNECT_GRACE_SEC:
+						if _joining_host:
+							_fail_join(_tr_net("NET_ERR_NAT_BLOCKED", "Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host."))
+						else:
+							_handle_host_lost(_tr_net("NET_ERR_HOST_DISCONNECTED", "Disconnected from Host. Returned to main menu."))
+						return
+				else:
+					_host_disconnected_timer = 0.0
 	if _sig_ws == null:
 		return
 	_sig_ws.poll()
@@ -1945,6 +2068,8 @@ func _poll_signaling(delta: float) -> void:
 			signaling_failed.emit(closed_msg)
 			if close_code == 1006 and DisplayServer.get_name() != "headless":
 				_run_signaling_health_probe(signaling_url, close_code)
+		elif _joining_host and not _is_peer_connected():
+			_fail_join(_tr_net("NET_ERR_SIGNALING_LOST", "Signaling connection lost before P2P handshake completed."))
 
 
 func _tick_ice_flush_timers(delta: float) -> void:
@@ -2031,7 +2156,14 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 				signaling_failed.emit("WebRTC client init failed (err %d)" % client_err)
 				return
 			multiplayer.multiplayer_peer = _rtc_mp
+			transport_mode = TransportMode.WEBRTC_P2P
+			is_multiplayer_active = true
 			local_peer_id = my_id
+			_joining_host = true
+			_join_elapsed = 0.0
+			_world_meta_synced = false
+			_host_disconnected_timer = 0.0
+			_pending_join_fail_reason = ""
 			connected_peers = {my_id: _make_peer_entry(my_id, local_player_name, _local_zone, false)}
 			_create_rtc_peer(1, false)
 			peer_list_changed.emit(connected_peers)
@@ -2083,7 +2215,13 @@ func _handle_signaling_message(msg: Dictionary) -> void:
 
 		"host_disconnected":
 			_append_system_chat("Host disconnected from room '%s'." % room_code)
-			_on_server_disconnected()
+			var dc_msg: String = _tr_net("NET_ERR_HOST_DISCONNECTED", "Disconnected from Host. Returned to main menu.")
+			if _joining_host:
+				_fail_join(dc_msg)
+			elif is_multiplayer_active and not is_world_authority():
+				_handle_host_lost(dc_msg)
+			else:
+				_on_server_disconnected()
 
 		"error":
 			var emsg: String = String(msg.get("message", "Signaling error"))
@@ -2107,6 +2245,8 @@ func _create_rtc_peer(peer_id: int, send_offer: bool) -> void:
 		var hint: String = "WebRTC unavailable on Desktop without webrtc-native GDExtension (works natively in Web browser!)."
 		connection_status_changed.emit(hint, false)
 		EventBus.notification_posted.emit(hint, Color(0.95, 0.55, 0.25))
+		if peer_id == 1 and _joining_host:
+			_pending_join_fail_reason = hint
 		return
 
 	_rtc_peers[peer_id] = conn
@@ -2118,7 +2258,10 @@ func _create_rtc_peer(peer_id: int, send_offer: bool) -> void:
 	var add_err: Error = _rtc_mp.add_peer(conn, peer_id)
 	if add_err != OK:
 		_cleanup_rtc_peer(peer_id)
-		connection_status_changed.emit("WebRTC add_peer failed (err %d)" % add_err, false)
+		var add_msg: String = "WebRTC add_peer failed (err %d)" % add_err
+		connection_status_changed.emit(add_msg, false)
+		if peer_id == 1 and _joining_host:
+			_pending_join_fail_reason = add_msg
 		return
 
 	if send_offer:
@@ -2262,11 +2405,21 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
+	if _joining_host:
+		_fail_join(_tr_net("NET_ERR_CONNECTION_FAILED", "Connection to Host failed. Returning to main menu."))
+		return
 	connection_status_changed.emit("Connection Failed", false)
 	is_multiplayer_active = false
 
 
 func _on_server_disconnected() -> void:
+	var dc_msg: String = _tr_net("NET_ERR_HOST_DISCONNECTED", "Disconnected from Host. Returned to main menu.")
+	if _joining_host:
+		_fail_join(dc_msg)
+		return
+	if is_multiplayer_active and not is_world_authority():
+		_handle_host_lost(dc_msg)
+		return
 	connection_status_changed.emit("Server Disconnected", false)
 	is_multiplayer_active = false
 

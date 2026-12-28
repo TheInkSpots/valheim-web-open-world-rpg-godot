@@ -688,6 +688,54 @@ msgstr "Inventory"
 msgid "LOADING_TITLE"
 msgstr "ENTERING MIDGARD"
 
+#. JOINING MULTIPLAYER WORLD
+msgid "LOADING_JOIN_TITLE"
+msgstr "JOINING MULTIPLAYER WORLD"
+
+#. Connecting to Host in '%s' (NAT/ICE handshake)... (%ds)
+msgid "LOADING_JOIN_STAGE_P2P_FMT"
+msgstr "Connecting to Host in '%s' (NAT/ICE handshake)... (%ds)"
+
+#. Connected to Host! Syncing world data...
+msgid "LOADING_JOIN_STAGE_SYNC"
+msgstr "Connected to Host! Syncing world data..."
+
+#. World synced! Entering Midgard...
+msgid "LOADING_JOIN_STAGE_ENTER"
+msgstr "World synced! Entering Midgard..."
+
+#. Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host.
+msgid "NET_ERR_NAT_BLOCKED"
+msgstr "Could not join Host (NAT/firewall blocked WebRTC P2P). Try having the other player host."
+
+#. P2P connection timed out (NAT/firewall blocked direct connection to Host). Try having the other player host.
+msgid "NET_ERR_P2P_TIMEOUT"
+msgstr "P2P connection timed out (NAT/firewall blocked direct connection to Host). Try having the other player host."
+
+#. Connection to server timed out. Returning to main menu.
+msgid "NET_ERR_WS_TIMEOUT"
+msgstr "Connection to server timed out. Returning to main menu."
+
+#. Connected to Host, but world data sync timed out. Returning to main menu.
+msgid "NET_ERR_WORLD_SYNC_TIMEOUT"
+msgstr "Connected to Host, but world data sync timed out. Returning to main menu."
+
+#. Disconnected from Host. Returned to main menu.
+msgid "NET_ERR_HOST_DISCONNECTED"
+msgstr "Disconnected from Host. Returned to main menu."
+
+#. Lost P2P connection to Host (network/NAT error). Returned to main menu.
+msgid "NET_ERR_HOST_LOST_NAT"
+msgstr "Lost P2P connection to Host (network/NAT error). Returned to main menu."
+
+#. Signaling connection lost before P2P handshake completed.
+msgid "NET_ERR_SIGNALING_LOST"
+msgstr "Signaling connection lost before P2P handshake completed."
+
+#. Connection to Host failed. Returning to main menu.
+msgid "NET_ERR_CONNECTION_FAILED"
+msgstr "Connection to Host failed. Returning to main menu."
+
 #. Tip: %s
 msgid "LOADING_TIP_FMT"
 msgstr "Tip: %s"
@@ -3364,7 +3412,7 @@ msgstr "Ate %s (+%d HP, +%d Stam%s)"
 msgid "NOTIFY_ITEM_BROKE_FMT"
 msgstr "%s broke! Repair it for free at a Crafting Station."
 
-#. Upgraded %s to Lv.%d!
+#. Upgraded %s to ★%d!
 msgid "NOTIFY_ITEM_UPGRADED_FMT"
 msgstr "Upgraded %s to ★%d!"
 

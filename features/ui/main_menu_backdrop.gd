@@ -46,6 +46,10 @@ func begin_push_in() -> void:
 	_pushing_in = true
 
 
+func cancel_push_in() -> void:
+	_pushing_in = false
+
+
 func apply_character_appearance(char_data: Dictionary) -> void:
 	if _viking_rig == null:
 		return
@@ -85,6 +89,9 @@ func _process(delta: float) -> void:
 		if _pushing_in:
 			goal_pos = goal_pos.lerp(goal_look, 0.45)
 			_cam_fov = lerpf(_cam_fov, 46.0, clampf(delta * 3.0, 0.0, 1.0))
+			camera.fov = _cam_fov
+		elif absf(_cam_fov - 56.0) > 0.05:
+			_cam_fov = lerpf(_cam_fov, 56.0, clampf(delta * 4.0, 0.0, 1.0))
 			camera.fov = _cam_fov
 		_cam_pos = _cam_pos.lerp(goal_pos, clampf(delta * 2.2, 0.0, 1.0))
 		_cam_look = _cam_look.lerp(goal_look, clampf(delta * 2.5, 0.0, 1.0))
